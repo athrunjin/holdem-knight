@@ -355,6 +355,7 @@ export const game: Messages["game"] = {
     backToIncome: "Back to income",
     backToTransfers: "Back to transfers",
     backToPlayer: "Back to the player",
+    backToMe: "Back to Me",
     someTransfersAreMarkedDoneUntick:
       "Some transfers are marked done. Untick them to switch plans.",
   },

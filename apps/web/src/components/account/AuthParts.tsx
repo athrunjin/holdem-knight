@@ -18,7 +18,7 @@ import { cn } from "@/lib/cn";
 interface AuthPageProps {
   title: string;
   /** Where the arrow before the title goes back to. 我的 unless said */
-  back?: "/me" | "/me/sign-in" | "/me/sign-up" | "/me/reset";
+  back?: "/me" | "/me/settings" | "/me/sign-in" | "/me/sign-up" | "/me/reset";
   /** Who the page is for. Anyone else is sent to where they belong. */
   audience: "guests" | "accounts" | "anyone";
   onSubmit?: (event: FormEvent) => void;

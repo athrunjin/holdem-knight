@@ -9,7 +9,6 @@ import {
 } from "@holdem-knight/core";
 import { Check, ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
-import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { Modal } from "@/components/insurance/Modal";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -106,22 +105,20 @@ const left = new Map<
  * marked with a few amounts and days, and the line ends in a dot at where the player stands. The
  * curve is drawn again from the left whenever its days or its games change.
  */
-export function ResultCurve({
-  preview = false,
-  ...props
-}: CurveProps & {
-  /**
-   * As a preview inside a link to the player's page: the same card from the first game to now in
-   * the default currency, its title as text with the currency's mark, and no control in it. It
-   * neither reads nor keeps how the curve was left, and is narrowed by nothing.
-   */
-  preview?: boolean;
-}) {
-  return preview ? <CurveCard {...props} /> : <KeptCurve {...props} />;
+export function ResultCurve(props: CurveProps) {
+  const key = props.memoryKey ?? props.playerId;
+  // A day picked, or missing for the first game and for now
+  const [from, setFrom] = useState(() => left.get(key)?.from);
+  const [to, setTo] = useState(() => left.get(key)?.to);
+  const [withCharges, setWithCharges] = useState(() => left.get(key)?.withCharges ?? false);
+  left.set(key, { from, to, withCharges });
+  return <CurveCard {...props} kept={{ from, setFrom, to, setTo, withCharges, setWithCharges }} />;
 }
 
 interface CurveProps {
   playerId: string;
+  /** Where how the curve was left is kept, the player's id unless said, as for 我的 */
+  memoryKey?: string;
   /** Every settled game the player was in */
   summaries: readonly GameSummary[];
   today: string;
@@ -139,31 +136,9 @@ interface Kept {
   readonly setWithCharges: (on: boolean) => void;
 }
 
-/** The curve of the player's page, as it was left. */
-function KeptCurve(props: CurveProps) {
-  const { playerId } = props;
-  // A day picked, or missing for the first game and for now
-  const [from, setFrom] = useState(() => left.get(playerId)?.from);
-  const [to, setTo] = useState(() => left.get(playerId)?.to);
-  const [withCharges, setWithCharges] = useState(() => left.get(playerId)?.withCharges ?? false);
-  left.set(playerId, { from, to, withCharges });
-  return <CurveCard {...props} kept={{ from, setFrom, to, setTo, withCharges, setWithCharges }} />;
-}
-
-function CurveCard({
-  playerId,
-  summaries,
-  today,
-  filter,
-  kept,
-}: CurveProps & {
-  /** Missing for the preview: from the first game to now, no second line */
-  kept?: Kept;
-}) {
-  const view: Partial<IncomeFilter> = (kept && filter) || {};
-  const from = kept?.from;
-  const to = kept?.to;
-  const withCharges = kept?.withCharges ?? false;
+function CurveCard({ playerId, summaries, today, filter, kept }: CurveProps & { kept: Kept }) {
+  const view: Partial<IncomeFilter> = filter ?? {};
+  const { from, to, withCharges } = kept;
   const [picking, setPicking] = useState<"from" | "to">();
   const fill = useId();
 
@@ -228,37 +203,21 @@ function CurveCard({
   const revealed = "[clip-path:inset(-1rem_-1rem_-1rem_0)]";
 
   return (
-    <section
-      className={cn(kept && "mt-3", "rounded-2xl border border-line bg-surface px-4 pt-1 pb-3")}
-    >
-      {kept ? (
-        // The title, then from which day to which: a tap on either opens the days to pick from
-        <div className="flex min-w-0 items-center text-sm">
-          <h2 className="shrink-0 text-muted">{t.players.playerPage.curve}</h2>
-          <span className="mx-1.5 text-muted" aria-hidden>
-            ·
-          </span>
-          <DayButton label={t.players.playerPage.rangeStart} onClick={() => setPicking("from")}>
-            {dayName(from ?? earliest)}
-          </DayButton>
-          <span className="mx-1.5 text-muted">{t.players.playerPage.to}</span>
-          <DayButton label={t.players.playerPage.rangeEnd} onClick={() => setPicking("to")}>
-            {to ? dayName(to) : t.players.playerPage.now}
-          </DayButton>
-        </div>
-      ) : (
-        // As text: the whole card is one link, so nothing in it is a target of its own
-        <div className="flex min-h-11 min-w-0 items-center text-sm">
-          <h2 className="shrink-0 text-muted">{t.players.playerPage.curve}</h2>
-          <span className="mx-1.5 text-muted" aria-hidden>
-            ·
-          </span>
-          <span className="truncate font-medium">
-            {t.me.playerFace.sinceFirst(dayName(earliest))}
-          </span>
-          <CurrencyIcon currency={currency} className="ml-2 size-4.5 shrink-0 text-muted" />
-        </div>
-      )}
+    <section className="rounded-2xl border border-line bg-surface px-4 pt-1 pb-3">
+      {/* The title, then from which day to which: a tap on either opens the days to pick from */}
+      <div className="flex min-w-0 items-center text-sm">
+        <h2 className="shrink-0 text-muted">{t.players.playerPage.curve}</h2>
+        <span className="mx-1.5 text-muted" aria-hidden>
+          ·
+        </span>
+        <DayButton label={t.players.playerPage.rangeStart} onClick={() => setPicking("from")}>
+          {dayName(from ?? earliest)}
+        </DayButton>
+        <span className="mx-1.5 text-muted">{t.players.playerPage.to}</span>
+        <DayButton label={t.players.playerPage.rangeEnd} onClick={() => setPicking("to")}>
+          {to ? dayName(to) : t.players.playerPage.now}
+        </DayButton>
+      </div>
 
       {/* Right under the title, laid out as the card over this one is */}
       <ResultHead
@@ -271,29 +230,25 @@ function CurveCard({
         tableFee={tableFee}
         money={money}
       />
-      {/* Always there on the player's page. Its tick draws it as a second line */}
-      {kept && (
-        <button
-          type="button"
-          aria-pressed={withCharges}
-          aria-label={t.players.playerPage.showAfterCharges}
-          onClick={() => kept.setWithCharges(!withCharges)}
-          className="-mb-1 flex min-h-11 items-center gap-2 text-sm"
+      {/* Always there. Its tick draws it as a second line */}
+      <button
+        type="button"
+        aria-pressed={withCharges}
+        aria-label={t.players.playerPage.showAfterCharges}
+        onClick={() => kept.setWithCharges(!withCharges)}
+        className="-mb-1 flex min-h-11 items-center gap-2 text-sm"
+      >
+        <span className="text-muted">{t.players.playerPage.afterCharges}</span>
+        <span className="text-highlight tabular-nums">{money(whole(afterShown, after), true)}</span>
+        <span
+          className={cn(
+            "grid size-5 place-items-center rounded-md border transition-colors",
+            withCharges ? "border-highlight bg-highlight text-accent-text" : "border-muted",
+          )}
         >
-          <span className="text-muted">{t.players.playerPage.afterCharges}</span>
-          <span className="text-highlight tabular-nums">
-            {money(whole(afterShown, after), true)}
-          </span>
-          <span
-            className={cn(
-              "grid size-5 place-items-center rounded-md border transition-colors",
-              withCharges ? "border-highlight bg-highlight text-accent-text" : "border-muted",
-            )}
-          >
-            {withCharges && <Check className="size-3.5" strokeWidth={3} aria-hidden />}
-          </span>
-        </button>
-      )}
+          {withCharges && <Check className="size-3.5" strokeWidth={3} aria-hidden />}
+        </span>
+      </button>
 
       {shown.length === 0 ? (
         <p className="grid h-36 place-items-center text-sm text-muted">
@@ -419,7 +374,7 @@ function CurveCard({
         </div>
       )}
 
-      {kept && picking && (
+      {picking && (
         <DayDialog
           title={
             picking === "from" ? t.players.playerPage.rangeStart : t.players.playerPage.rangeEnd
@@ -437,6 +392,25 @@ function CurveCard({
           onClose={() => setPicking(undefined)}
         />
       )}
+    </section>
+  );
+}
+
+/**
+ * The curve card's own structure with nothing in it, while the games are read: its title line, the
+ * result and the line under it, the tick's row and the chart's room, so nothing moves on arrival.
+ */
+export function CurvePlaceholder() {
+  return (
+    <section
+      className="invisible rounded-2xl border border-line bg-surface px-4 pt-1 pb-3"
+      aria-hidden
+    >
+      <div className="flex min-h-11 items-center text-sm">{t.players.playerPage.curve}</div>
+      <p className="text-4xl font-semibold tracking-tight tabular-nums">0</p>
+      <p className="text-xs leading-snug">0</p>
+      <div className="-mb-1 min-h-11" />
+      <div className="mt-3 h-[9.25rem]" />
     </section>
   );
 }

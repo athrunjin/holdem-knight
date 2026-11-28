@@ -37,7 +37,10 @@ export const me: Messages["me"] = {
   },
   playerFace: {
     noSettled: "No settled games yet.",
-    sinceFirst: (from) => `${from} to now`,
+  },
+  settings: {
+    data: "Data",
+    about: "About",
   },
   guestOnly: {
     body: "Records are kept on this device only. Signing in will keep your players and past games, and sync them across devices.",
@@ -128,6 +131,7 @@ export const me: Messages["me"] = {
   income: {
     title: "Income",
     back: "Back to Me",
+    view: "View income",
     period: "Period",
     periods: {
       thisWeek: "This week",
@@ -177,6 +181,8 @@ export const me: Messages["me"] = {
   },
   transfers: {
     title: "Transfers",
+    viewAll: (count) => `View all ${count}`,
+    view: "View transfers",
     status: "Status",
     open: "Open",
     made: "Done",

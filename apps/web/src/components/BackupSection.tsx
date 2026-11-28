@@ -62,11 +62,18 @@ export function useBackupExport() {
 }
 
 /**
- * Two rows of the settings list, to export and to restore a backup of the books in use: the
+ * Two rows of the settings page's data card, to export and to restore a backup of the books in use: the
  * guest's, which exist only on this device, so are backed up before changing devices or clearing
  * the browser, or the account's, as a copy to keep. What came of it shows under them.
  */
-export function BackupSection({ account }: { account: boolean }) {
+export function BackupSection({
+  account,
+  first = false,
+}: {
+  account: boolean;
+  /** The first rows of their card, with no rule over them */
+  first?: boolean;
+}) {
   const text = t.me.backup;
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -134,7 +141,7 @@ export function BackupSection({ account }: { account: boolean }) {
 
   return (
     <>
-      <div className="flex items-center border-t border-line">
+      <div className={cn("flex items-center", !first && "border-t border-line")}>
         <button type="button" disabled={busy} onClick={handleExport} className={rowClass}>
           {text.export}
         </button>

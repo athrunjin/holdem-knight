@@ -1,10 +1,16 @@
 import { parseDisplayName } from "@holdem-knight/core";
-import { Check, Copy } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Check, ChevronRight, Copy } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
+import { InfoButton } from "@/components/InfoButton";
 import { TextField } from "@/components/TextField";
 import { useAccount, useRenameAccount } from "@/data/session";
 import { t } from "@/i18n";
+import { cn } from "@/lib/cn";
+import { IdentityAvatar, useIdentity } from "./Identity";
 import { UnsentStep, useSignOut } from "./SignOutStep";
+
+const cardClass = "rounded-2xl border border-line bg-surface";
 
 const rowClass = "flex min-h-11 items-center justify-between gap-3";
 
@@ -71,15 +77,18 @@ function AccountCode({ code }: { code: string }) {
 const buttonClass = "min-h-11 rounded-xl border border-line px-4 font-medium disabled:opacity-60";
 
 /**
- * The account signed in: the name it shows, which can be changed here, its code for others to
- * check it by, its address, and the way out.
+ * The settings page's account card, signed in: the avatar of the host's own record, the account's
+ * name, which can be changed here, and under it the record's number and the address; then its code
+ * for others to check it by.
  */
 export function AccountCard({ userId, email }: { userId: string; email: string }) {
   const { data: account, isError } = useAccount(userId);
   const rename = useRenameAccount(userId);
+  const identity = useIdentity();
   const [editing, setEditing] = useState<string>();
   const [nameIssue, setNameIssue] = useState<string>();
-  const leaving = useSignOut();
+  const ready = identity.status === "ready" ? identity : undefined;
+  const name = account?.displayName || ready?.name || " ";
 
   function handleRename(event: FormEvent) {
     event.preventDefault();
@@ -92,25 +101,43 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
   }
 
   return (
-    <section className="rounded-2xl border border-line bg-surface p-5">
+    <section className={cardClass}>
       {editing === undefined ? (
-        <div className={rowClass}>
-          <p className="min-w-0 truncate text-lg font-medium">{account?.displayName ?? " "}</p>
-          <button
-            type="button"
-            disabled={!account}
-            onClick={() => {
-              setEditing(account?.displayName ?? "");
-              setNameIssue(undefined);
-              rename.reset();
-            }}
-            className="min-h-11 shrink-0 text-sm font-medium text-highlight disabled:opacity-60"
-          >
-            {t.me.account.rename}
-          </button>
+        <div className="flex min-h-16 items-center gap-2.5 py-2 pl-4">
+          <IdentityAvatar name={name} avatar={ready?.avatar} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-base leading-6 font-semibold">{name}</p>
+            {/* The address gives way before the number does */}
+            <p className="flex min-w-0 text-sm text-muted">
+              {ready?.number !== undefined && (
+                <span className="shrink-0 tabular-nums">
+                  {ready.number}
+                  <span aria-hidden className="mx-1.5">
+                    ·
+                  </span>
+                </span>
+              )}
+              <span className="min-w-0 truncate">{email}</span>
+            </p>
+          </div>
+          <span className="flex shrink-0 items-center pr-4">
+            <InfoButton title={ready?.line ?? t.me.header.synced} text={t.me.account.note} target />
+            <button
+              type="button"
+              disabled={!account}
+              onClick={() => {
+                setEditing(account?.displayName ?? "");
+                setNameIssue(undefined);
+                rename.reset();
+              }}
+              className="min-h-11 shrink-0 text-sm font-medium text-highlight disabled:opacity-60"
+            >
+              {t.me.account.rename}
+            </button>
+          </span>
         </div>
       ) : (
-        <form onSubmit={handleRename} noValidate className="flex flex-col gap-3">
+        <form onSubmit={handleRename} noValidate className="flex flex-col gap-3 p-4">
           <TextField
             id="display-name"
             label={t.account.name}
@@ -138,38 +165,92 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
         </form>
       )}
 
-      <dl className="mt-2 divide-y divide-line text-sm">
-        <div className={rowClass}>
+      <dl className="border-t border-line px-4 text-sm">
+        <div className={cn(rowClass, "min-h-12")}>
           <dt className="shrink-0 text-muted">{t.me.account.code}</dt>
           {account ? <AccountCode code={account.code} /> : <dd />}
         </div>
-        <div className={rowClass}>
-          <dt className="shrink-0 text-muted">{t.me.account.email}</dt>
-          <dd className="min-w-0 truncate">{email}</dd>
-        </div>
       </dl>
       {isError && (
-        <p role="alert" className="mt-2 text-sm text-highlight">
+        <p role="alert" className="border-t border-line px-4 py-3 text-sm text-highlight">
           {t.me.account.unread}
         </p>
       )}
+    </section>
+  );
+}
 
-      {leaving.unsent === undefined ? (
-        <button
-          type="button"
-          disabled={leaving.leaving}
-          onClick={leaving.ask}
-          className={`${buttonClass} mt-4 w-full`}
+/**
+ * The settings page's account card for a guest: the dashed avatar, 游客 and that the records are on
+ * this device, with an (i). One who can sign in has the row as one link to the sign-in page, with
+ * the pill and a chevron; the (i) stands over it as a target of its own.
+ */
+export function GuestAccountCard() {
+  const identity = useIdentity();
+  // While the session is read, the card keeps its height so nothing moves when it arrives
+  if (identity.status === "loading") return <section className={cn(cardClass, "h-16")} />;
+  const { name, line, about, signIn } = identity;
+
+  const block = (
+    <>
+      <IdentityAvatar name={name} />
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate text-base leading-6 font-semibold">{name}</span>
+          {signIn && (
+            <span className="shrink-0 rounded-lg border border-highlight px-1.5 text-xs leading-5 font-medium text-highlight">
+              {t.common.signIn}
+            </span>
+          )}
+        </span>
+        <span className="truncate text-sm text-muted">{line}</span>
+      </span>
+    </>
+  );
+  const blockClass = "flex min-w-0 flex-1 items-center gap-2.5";
+
+  return (
+    <section className={cn(cardClass, "relative flex min-h-16 items-center gap-1 py-2 pl-4")}>
+      {signIn ? (
+        // The whole card leads to signing in, but for the (i) over it
+        <Link
+          to="/me/sign-in"
+          className={cn(blockClass, "after:absolute after:inset-0 after:rounded-2xl")}
         >
-          {t.common.signOut}
-        </button>
+          {block}
+        </Link>
       ) : (
+        <div className={blockClass}>{block}</div>
+      )}
+      <span className={cn("relative z-10 shrink-0", !signIn && "pr-1")}>
+        <InfoButton title={line} text={about} target />
+      </span>
+      {signIn && <ChevronRight className="mr-4 size-4 shrink-0 text-muted" aria-hidden />}
+    </section>
+  );
+}
+
+/** The way out of the account, as a card of one row; the step for records unsent opens under it. */
+export function SignOutCard() {
+  const leaving = useSignOut();
+
+  return (
+    <section className={cardClass}>
+      <button
+        type="button"
+        disabled={leaving.leaving}
+        onClick={leaving.ask}
+        className="flex min-h-12 w-full items-center px-4 text-left font-medium disabled:opacity-60"
+      >
+        {t.common.signOut}
+      </button>
+      {leaving.unsent !== undefined && (
         <UnsentStep
           unsent={leaving.unsent}
           leaving={leaving.leaving}
           onCancel={leaving.cancel}
           onKeep={leaving.keep}
-          className="mt-4"
+          className="mx-3 mb-3"
         />
       )}
     </section>

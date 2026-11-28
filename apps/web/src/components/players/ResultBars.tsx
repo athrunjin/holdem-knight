@@ -1,5 +1,5 @@
 import { type Cents, cents, type PlayerGame, type PlayerReport } from "@holdem-knight/core";
-import { ResultHead } from "@/components/players/ResultHead";
+import { ResultHead, resultNotes } from "@/components/players/ResultHead";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useCountUp, useEntered, usePlaysIn } from "@/lib/motion";
@@ -11,41 +11,72 @@ export const BARS = 20;
 
 const toneOf = (value: number) => (value > 0 ? "text-win" : value < 0 ? "text-loss" : "");
 
+/** How a result runs up to its value: whole amounts on the way, and the cents only of the end. */
+function useResultShown(result: Cents, playKey: string): Cents {
+  const shown = useCountUp(result, { duration: 800, resetKey: playKey });
+  return shown === result ? result : cents(Math.round(shown / 100) * 100);
+}
+
+/**
+ * The net of the games shown, at the right of a card's title line: signed, green or red by its
+ * sign, counting up as the card plays in. It never shrinks; where the line has no room for it, it
+ * goes to a line of its own, at the right.
+ */
+export function ResultNet({
+  result,
+  money,
+  playKey,
+}: {
+  result: Cents;
+  money: Money;
+  playKey: string;
+}) {
+  const shown = useResultShown(result, playKey);
+  return (
+    <p
+      className={cn(
+        "ml-auto shrink-0 text-xl font-semibold tracking-tight tabular-nums",
+        toneOf(result),
+      )}
+    >
+      {money(shown, true)}
+    </p>
+  );
+}
+
 /**
  * What the player won or lost over the games shown, as the page's one large figure, with its sign
  * and color. Under it how many games and how they went, a bar for each of them, and the charges
- * they paid, which are no part of the figure.
+ * they paid, which are no part of the figure. Without its head, the figure is the card's to show
+ * (`ResultNet`), and the charges join the one small line instead.
  */
 export function Result({
   report,
   hideGames,
   money,
   playKey,
+  head = true,
 }: {
   report: PlayerReport;
   /** The title says how many games, as for the latest ten */
   hideGames: boolean;
   money: Money;
   playKey: string;
+  /** False where the card's title line carries the figure */
+  head?: boolean;
 }) {
-  const { games, result, won, average, wage, tableFee, share } = report;
+  const { games, won, average, wage, tableFee, share } = report;
   const playsIn = usePlaysIn(playKey);
-  const shown = useCountUp(result, { duration: 800, resetKey: playKey });
-  // Whole amounts on the way, and the cents only of the amount arrived at
-  const figure = shown === result ? result : cents(Math.round(shown / 100) * 100);
   return (
     <>
-      <ResultHead
-        result={result}
-        shown={figure}
-        games={games.length}
-        hideGames={hideGames}
-        won={won}
-        average={average}
-        wage={wage}
-        tableFee={tableFee}
-        money={money}
-      />
+      {head ? (
+        <ResultFigure report={report} hideGames={hideGames} money={money} playKey={playKey} />
+      ) : (
+        // It wraps rather than cut a figure off
+        <p className="text-xs leading-snug text-muted tabular-nums">
+          {resultNotes({ games: games.length, hideGames, won, average, wage, tableFee, money })}
+        </p>
+      )}
       {/* Made again for other games, so every bar grows from the line each time */}
       {games.length > 0 && <Bars key={playKey} games={games} money={money} playKey={playKey} />}
       {games.length > BARS && (
@@ -69,6 +100,35 @@ export function Result({
         </div>
       )}
     </>
+  );
+}
+
+/** The result as the card's large figure, with what goes with it, counting up. */
+function ResultFigure({
+  report,
+  hideGames,
+  money,
+  playKey,
+}: {
+  report: PlayerReport;
+  hideGames: boolean;
+  money: Money;
+  playKey: string;
+}) {
+  const { games, result, won, average, wage, tableFee } = report;
+  const figure = useResultShown(result, playKey);
+  return (
+    <ResultHead
+      result={result}
+      shown={figure}
+      games={games.length}
+      hideGames={hideGames}
+      won={won}
+      average={average}
+      wage={wage}
+      tableFee={tableFee}
+      money={money}
+    />
   );
 }
 
