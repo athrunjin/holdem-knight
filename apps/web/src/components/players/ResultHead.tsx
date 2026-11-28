@@ -10,7 +10,7 @@ const toneOf = (value: number) => (value > 0 ? "text-win" : value < 0 ? "text-lo
  * The small line under a result: how many games, unless the title says, how many won and at what
  * rate, and the average a game; then, given, the wages and table fees paid, where there are any.
  */
-export function resultNotes({
+export function resultNoteItems({
   games,
   hideGames = false,
   won,
@@ -26,7 +26,7 @@ export function resultNotes({
   wage?: Cents;
   tableFee?: Cents;
   money: Money;
-}): string {
+}): string[] {
   const notes = [
     ...(hideGames ? [] : [t.players.playerPage.headGames(games)]),
     ...(games > 0
@@ -41,8 +41,12 @@ export function resultNotes({
       ? [`${t.common.timeCharge} ${money(tableFee)}`]
       : []),
   ];
-  return notes.join(" · ") || t.players.playerPage.headGames(games);
+  return notes.length > 0 ? notes : [t.players.playerPage.headGames(games)];
 }
+
+/** The same notes as one line, each after a `·` */
+export const resultNotes = (...args: Parameters<typeof resultNoteItems>) =>
+  resultNoteItems(...args).join(" · ");
 
 /**
  * What stands over a chart of a player's results, the same in every card: the result as the

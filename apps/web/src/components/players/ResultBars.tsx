@@ -1,5 +1,6 @@
 import { type Cents, cents, type PlayerGame, type PlayerReport } from "@holdem-knight/core";
-import { ResultHead, resultNotes } from "@/components/players/ResultHead";
+import { Fragment } from "react";
+import { ResultHead, resultNoteItems } from "@/components/players/ResultHead";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useCountUp, useEntered, usePlaysIn } from "@/lib/motion";
@@ -72,9 +73,22 @@ export function Result({
       {head ? (
         <ResultFigure report={report} hideGames={hideGames} money={money} playKey={playKey} />
       ) : (
-        // It wraps rather than cut a figure off
+        // It wraps rather than cut a figure off, and only between notes: a label keeps its figure
         <p className="text-xs leading-snug text-muted tabular-nums">
-          {resultNotes({ games: games.length, hideGames, won, average, wage, tableFee, money })}
+          {resultNoteItems({
+            games: games.length,
+            hideGames,
+            won,
+            average,
+            wage,
+            tableFee,
+            money,
+          }).map((note, i) => (
+            <Fragment key={note}>
+              {i > 0 && " · "}
+              <span className="whitespace-nowrap">{note}</span>
+            </Fragment>
+          ))}
         </p>
       )}
       {/* Made again for other games, so every bar grows from the line each time */}

@@ -136,16 +136,17 @@ export function HistorySection({
               type="button"
               aria-expanded={false}
               onClick={() => setOpen(true)}
-              className="flex min-h-11 w-full items-baseline px-1 text-left font-medium"
+              // The title line of the cards above it: a muted name, `·`, then what it is of
+              className="flex min-h-11 w-full items-center px-1 text-left text-sm"
             >
-              <span className="shrink-0">{title}</span>
-              <span aria-hidden className="px-1.5 text-muted">
+              <span className="shrink-0 text-muted">{title}</span>
+              <span aria-hidden className="mx-1.5 text-muted">
                 ·
               </span>
-              <span className="min-w-0 truncate">
+              <span className="min-w-0 truncate font-medium">
                 {`${periodName(view.period, today)} (${historyGames(listed, view, today, summaries).length})`}
               </span>
-              <ChevronDown className={cn(chevronClass(false), "ml-auto self-center")} aria-hidden />
+              <ChevronDown className={cn(chevronClass(false), "ml-auto shrink-0")} aria-hidden />
             </button>
           </h2>
         ) : (
