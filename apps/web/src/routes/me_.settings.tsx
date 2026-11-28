@@ -112,9 +112,10 @@ function SettingsPage() {
           <BackupSection account={signedIn} first={!signedIn} />
         </Group>
 
-        <Group title={t.me.language.title}>
+        {/* The language alone in a card, with no heading: its row says what it is */}
+        <section className={cn(cardClass, "mt-5")}>
           <LanguageRow />
-        </Group>
+        </section>
 
         <Group title={t.me.settings.about}>
           <LinkRow to="/me/terms">{t.account.terms}</LinkRow>
