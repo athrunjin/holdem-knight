@@ -24,7 +24,9 @@ A pass must mean the organizer can accept the change on their phone without find
 
 ## Before you start
 
-1. Read `CLAUDE.md`, `docs/design/README.md` (the visual guide) and `docs/design/review.md` (the review and its checklist).
+1. The project `CLAUDE.md` is already in your context. Read `docs/design/review.md` (the review and its checklist)
+   in full, and the sections of `docs/design/README.md` (the visual guide) that `gan-harness/spec.md` lists; if the
+   spec lists none, read the whole guide.
 2. Read `gan-harness/spec.md`, `gan-harness/eval-rubric.md` if there is one, and `gan-harness/generator-state.md`.
 3. Record the mode you can really run. If the Playwright tools cannot be called, fall back to `screenshot` or
    `code-only`, say so in the feedback, and never score a reading of the code as a review of the running app.
