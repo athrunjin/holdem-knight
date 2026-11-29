@@ -152,23 +152,12 @@ function useCashOrChips(game: Pick<Game, "chipRatio" | "currency">) {
 
 type TileGame = Pick<Game, "chipRatio" | "currency" | "handChips">;
 
-/**
- * Everything bought in: how many Buy-ins, then their cash value or, after a tap, their chips.
- * `readOnly`, on a page with nothing to tap but what opens, it stays in cash and is no button.
- */
-export function BuyInTile({
-  game,
-  boughtChips,
-  readOnly = false,
-}: {
-  game: TileGame;
-  boughtChips: number;
-  readOnly?: boolean;
-}) {
+/** Everything bought in: how many Buy-ins, then their cash value or, after a tap, their chips. */
+export function BuyInTile({ game, boughtChips }: { game: TileGame; boughtChips: number }) {
   const { show, labelRef, hint, toggle, mark } = useCashOrChips(game);
   const { handChips } = game;
-  const body = (
-    <>
+  return (
+    <button type="button" onClick={toggle} className={cn(tileClass, "relative")}>
       {mark}
       <span ref={labelRef} className={labelClass}>
         {t.game.gameTiles.totalBuyIn(
@@ -178,12 +167,6 @@ export function BuyInTile({
       <span className="block">
         <Figure text={show(boughtChips)} />
       </span>
-    </>
-  );
-  if (readOnly) return <div className={cn(tileClass, "relative")}>{body}</div>;
-  return (
-    <button type="button" onClick={toggle} className={cn(tileClass, "relative")}>
-      {body}
       <span className="sr-only">{hint}</span>
     </button>
   );
@@ -194,16 +177,7 @@ export function BuyInTile({
  * so in red over how far and which way: more chips on the table than were bought, or fewer. A tap
  * switches that figure between cash and chips, apart from the Buy-in box.
  */
-export function BalanceTile({
-  game,
-  balanceChips,
-  readOnly = false,
-}: {
-  game: TileGame;
-  balanceChips: number;
-  /** In cash, and no button, as the Buy-in box `readOnly` */
-  readOnly?: boolean;
-}) {
+export function BalanceTile({ game, balanceChips }: { game: TileGame; balanceChips: number }) {
   const { show, labelRef, hint, toggle, mark } = useCashOrChips(game);
   if (balanceChips === 0) {
     return (
@@ -213,8 +187,8 @@ export function BalanceTile({
       </div>
     );
   }
-  const body = (
-    <>
+  return (
+    <button type="button" onClick={toggle} className={cn(tileClass, "relative text-loss")}>
       {mark}
       <span ref={labelRef} className="flex items-center justify-center text-xs whitespace-nowrap">
         {t.game.gameTiles.notBalanced}
@@ -226,12 +200,6 @@ export function BalanceTile({
           lead={balanceChips > 0 ? t.game.gameTiles.over : t.game.gameTiles.short}
         />
       </span>
-    </>
-  );
-  if (readOnly) return <div className={cn(tileClass, "relative text-loss")}>{body}</div>;
-  return (
-    <button type="button" onClick={toggle} className={cn(tileClass, "relative text-loss")}>
-      {body}
       <span className="sr-only">{hint}</span>
     </button>
   );

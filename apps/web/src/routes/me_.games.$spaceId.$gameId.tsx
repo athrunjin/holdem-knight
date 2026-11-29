@@ -22,19 +22,31 @@ import { type CopyShown, copyShown } from "@/lib/played-games";
 
 export const Route = createFileRoute("/me_/games/$spaceId/$gameId")({
   component: PlayedGamePage,
+  // Opened from 牌局, the page leads back there instead of to 我的
+  validateSearch: (search: Record<string, unknown>): { from?: "games" } =>
+    search.from === "games" ? { from: "games" } : {},
 });
+
+/** Where the page leads back to, and what that is called: 牌局 when opened from it, else 我的. */
+function useBack() {
+  const { from } = Route.useSearch();
+  return from === "games"
+    ? ({ to: "/", label: t.game.transfers.backToTheMainView } as const)
+    : ({ to: "/me", label: t.me.income.back } as const);
+}
 
 const cardClass = "rounded-2xl border border-line bg-surface px-4 pt-1 pb-3";
 
 /** The options the option line lists: the rake is the host's, and stays out (ADR 0057). */
 const PLAYER_OPTIONS: readonly GameOption[] = ["insurance", "wage", "tableFee"];
 
-/** The emblem at the right of the header, which leads back to 我的. */
+/** The emblem at the right of the header, which leads back to 我的, or to 牌局 when opened from it. */
 function BackToMe() {
+  const back = useBack();
   return (
     <Link
-      to="/me"
-      aria-label={t.me.income.back}
+      to={back.to}
+      aria-label={back.label}
       className="grid min-h-11 shrink-0 place-items-center"
     >
       <img src="/emblem-on-dark.svg" alt="" className="h-12 w-auto" />
@@ -89,6 +101,7 @@ function gameOf(copy: PlayerGameView) {
 function PlayedGamePage() {
   const { spaceId, gameId } = Route.useParams();
   const shown = useShown(spaceId, gameId);
+  const back = useBack();
   // Closed on arrival, as on the settlement page
   const [rulesOpen, setRulesOpen] = useState(false);
 
@@ -100,8 +113,8 @@ function PlayedGamePage() {
           <p className="text-sm text-muted">
             {shown.kind === "offline" ? t.me.played.needsConnection : t.me.played.notFound}
           </p>
-          <Link to="/me" className="inline-flex min-h-11 items-center text-sm text-highlight">
-            {t.me.income.back}
+          <Link to={back.to} className="inline-flex min-h-11 items-center text-sm text-highlight">
+            {back.label}
           </Link>
         </section>
       </Page>
@@ -138,7 +151,8 @@ function PlayedGamePage() {
 /**
  * The host line and the three boxes of the settlement page, from the copy: the host and the start,
  * how a chip difference was handled as plain words, then the table's Buy-in, the length and the
- * chip balance. A copy written before it held the table's figures has 「—」 for them.
+ * chip balance, the first and last switching between cash and chips on a tap as there. A copy
+ * written before it held the table's figures has 「—」 for them.
  */
 function TableFigures({ copy, host }: { copy: PlayerGameView; host: string }) {
   const game = gameOf(copy);
@@ -162,7 +176,7 @@ function TableFigures({ copy, host }: { copy: PlayerGameView; host: string }) {
         {tableBoughtChips === undefined ? (
           <Tile label={t.game.gameTiles.totalBuyIn("")}>—</Tile>
         ) : (
-          <BuyInTile game={game} boughtChips={tableBoughtChips} readOnly />
+          <BuyInTile game={game} boughtChips={tableBoughtChips} />
         )}
         <Tile label={t.game.settlementSummary.length}>
           {copy.playedMs === undefined ? "—" : formatElapsed(copy.playedMs)}
@@ -170,7 +184,7 @@ function TableFigures({ copy, host }: { copy: PlayerGameView; host: string }) {
         {differenceChips === undefined ? (
           <Tile label={t.game.gameTiles.chipBalance}>—</Tile>
         ) : (
-          <BalanceTile game={game} balanceChips={differenceChips} readOnly />
+          <BalanceTile game={game} balanceChips={differenceChips} />
         )}
       </GameTiles>
     </section>

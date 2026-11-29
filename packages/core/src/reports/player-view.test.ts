@@ -864,7 +864,7 @@ describe("the table's figures in a player's copy", () => {
     ),
   });
 
-  it("are chips bought by the people, and cashed out less bought over every seat", () => {
+  it("are the chips the people bought, and cashed out less bought over the seats the balance box counts", () => {
     fc.assert(
       fc.property(books, (b) => {
         const ids = b.players.map((_, i) =>
@@ -892,7 +892,8 @@ describe("the table's figures in a player's copy", () => {
         const summary = gameSummary(settled, events, context);
         const views = playerGameViews(settled, summary, { events, clock }, names);
 
-        // Worked out from the chips alone: the rake seat buys nothing and leaves with the rake
+        // Worked out from the chips alone, over every seat the settlement page's balance box counts:
+        // the people, the insurance seat, and the rake seat, which buys nothing and leaves with the rake
         const bought = b.players.reduce((total, p) => total + p.bought + p.rebought, 0);
         const difference =
           b.players.reduce((total, p) => total + p.left - p.bought - p.rebought, 0) +
