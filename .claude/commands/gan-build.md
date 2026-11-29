@@ -48,15 +48,18 @@ while iteration <= max_iterations:
 
     # Evaluate
     Launch the gan-evaluator agent with the eval mode and the pass threshold:
-    - reviews the running app by docs/design/review.md
+    - reviews the running app by docs/design/review.md, in two stages:
+      stage 1 (the gate: the spec's "Done when", measurements, console) and stage 2 (screenshots, the checklist)
+    - a Blocker in stage 1 ends the evaluation early: stage 2 is not run, and the next iteration starts again at stage 1
     - writes feedback/feedback-{iteration}.md
 
     Read the feedback: the total score, the open blockers, the mode achieved.
 
     if score >= pass_threshold and open blockers == 0:
         PASSED; break
-    if iteration >= 3 and the score has not improved in the last 2 iterations:
+    if iteration >= 2 and both this iteration and the one before reached stage 2 and the score has not improved on the iteration before:
         PLATEAU; break
+    # an iteration that stopped at a stage-1 Blocker is not a plateau: the generator is still fixing
     iteration += 1
 ```
 
@@ -98,7 +101,7 @@ Write `gan-harness/build-report.md` and show it:
 - what the evaluator could not look at
 
 ### Time
-| Phase | Start | End | Tool calls, tokens |
+| Phase | Start | End | Tool calls |
 | --- | --- | --- | --- |
 ```
 
