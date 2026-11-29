@@ -59,8 +59,9 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0052](0052-sign-in-with-google-and-a-first-entry-agreement.md) | Sign-in with Google, and agreeing to the terms on first entry | Accepted |
 | [0053](0053-guest-records-brought-into-an-account.md) | A guest's records are brought into an account as a copy, when the person asks | Accepted |
 | [0054](0054-account-books-written-to-the-device-first.md) | An account's books are written to the device first and sent after | Accepted |
-| [0055](0055-a-copy-of-each-game-for-each-player.md) | A settled game keeps a copy for each player in it, read by the account linked to the record | Accepted |
+| [0055](0055-a-copy-of-each-game-for-each-player.md) | A settled game keeps a copy for each player in it, read by the account linked to the record | Superseded in part by 0057 |
 | [0056](0056-a-record-assigned-to-an-account-by-its-code.md) | A record is assigned to an account by the account's code, and linked once the account confirms | Accepted |
+| [0057](0057-a-players-copy-carries-their-card.md) | A player's copy of a game carries their card from the settlement page | Accepted |
 
 ## Template
 
