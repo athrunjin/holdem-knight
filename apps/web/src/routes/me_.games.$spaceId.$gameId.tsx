@@ -182,7 +182,11 @@ function PlayerCard({ copy }: { copy: PlayerGameView }) {
   return (
     <div className="flex flex-col gap-2">
       <ColumnTitles first={t.common.player} />
-      <PersonCard card={card} currency={currency} open={open} onToggle={() => setOpen(!open)} />
+      {/* The card cuts off what is drawn round it, so its row's focus ring is drawn inside the row;
+          the record's 带入 line has room round it in the card and keeps its own */}
+      <div className="[&>section>button:focus-visible]:-outline-offset-2">
+        <PersonCard card={card} currency={currency} open={open} onToggle={() => setOpen(!open)} />
+      </div>
     </div>
   );
 }

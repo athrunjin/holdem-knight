@@ -94,8 +94,16 @@ interface FilterBarProps {
   onClear?: () => void;
   /** Which edge of the currency chip its list hangs from: the right one at the right end of a line */
   align?: "left" | "right";
+  /**
+   * Where whether the panel was left open is kept while the app is open, the page's own view key,
+   * so a page come back to from a game has it as it was left. Missing, it starts closed each time
+   */
+  memoryKey?: string;
   className?: string;
 }
+
+/** Whether each page's panel was left open, kept while the app is open, by the page's view key. */
+const leftOpen = new Map<string, boolean>();
 
 const chip =
   "h-9 gap-1 rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out";
@@ -176,7 +184,7 @@ function Option({
   return (
     <label
       className={cn(
-        "flex min-h-11 cursor-pointer items-center rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out",
+        "flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out",
         "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-highlight",
         className ?? (checked ? lit : quiet),
         disabled &&
@@ -311,8 +319,21 @@ const inOrder = (options: readonly (Currency | "all")[]) =>
  * while any is on. It stays open while choices are made, and closes on the button or Escape.
  * Without filters the currency stands alone.
  */
-export function FilterBar({ currency, filters, onClear, align, className }: FilterBarProps) {
-  const [open, setOpen] = useState(false);
+export function FilterBar({
+  currency,
+  filters,
+  onClear,
+  align,
+  memoryKey,
+  className,
+}: FilterBarProps) {
+  const [open, setOpenState] = useState(
+    () => (memoryKey !== undefined && leftOpen.get(memoryKey)) || false,
+  );
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    if (memoryKey !== undefined) leftOpen.set(memoryKey, next);
+  };
   const button = useRef<HTMLButtonElement>(null);
   const panel = useId();
   const on = filters.filter(isOn).length;

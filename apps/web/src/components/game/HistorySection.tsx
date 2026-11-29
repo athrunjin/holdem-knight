@@ -250,6 +250,7 @@ export function HistorySection({
         </div>
       </div>
       <FilterBar
+        memoryKey={storageKey}
         {...(!narrowedTo && {
           currency: {
             value: view.currency,
