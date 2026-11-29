@@ -1,13 +1,19 @@
-import type { Game } from "@holdem-knight/core";
+import { cents, type Game, playerResult } from "@holdem-knight/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { GameListRow } from "@/components/game/GameListRow";
 import { FoldHeading, HistorySection } from "@/components/game/HistorySection";
-import { InDevelopment } from "@/components/InDevelopment";
 import { Page } from "@/components/Page";
+import { PlayedHistory } from "@/components/players/PlayedHistory";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
+import { type MyAssignment, useMyAssignments } from "@/data/assignments";
 import { useGames } from "@/data/games";
+import { ownSpaces, usePlayerGames } from "@/data/player-games";
+import { useSession } from "@/data/session";
+import { useGameSummaries } from "@/data/summaries";
 import { t } from "@/i18n";
+import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
 import { useListReturn } from "@/lib/list-return";
+import { hostNameOf, hostNames, type PlayedGame, playedGames } from "@/lib/played-games";
 import { parseBoolean, useStoredState } from "@/lib/stored-state";
 
 export const Route = createFileRoute("/")({
@@ -74,12 +80,96 @@ function HostGameList({ games }: { games: readonly Game[] }) {
   );
 }
 
-function PlayerGames() {
+/** The played games unfolded, over everything they span, newest first. */
+const PLAYED_HISTORY: HistoryState = {
+  open: true,
+  view: { ...DEFAULT_HISTORY_VIEW, period: "all" },
+};
+
+/** Said where there is no game to list: signed out, a guest, or none played yet. */
+function NoPlayedGames() {
   return (
-    <section className="flex flex-col items-center gap-3 py-16 text-center">
-      <InDevelopment milestone="M7" />
-      <p className="max-w-sm text-muted">{t.gamePages.list.gamesYouPlayInAsA}</p>
-    </section>
+    <p className="px-1 py-6 text-center text-sm text-muted">{t.gamePages.list.gamesYouPlayInAsA}</p>
+  );
+}
+
+/**
+ * The settled games the account played, its own and every host's that assigned it a record (ADR
+ * 0058), as 我的's Player face lists them in its 牌局 card: each tagged with whose it is, opening
+ * its settlement page or its read-only page. Only signed in; games in progress stay out.
+ */
+function PlayerGames() {
+  const session = useSession();
+  const { data: summaries } = useGameSummaries();
+  const assignments = useMyAssignments();
+  const copies = usePlayerGames();
+  const signedIn = session.status === "signed-in";
+  if (!signedIn) return session.status === "loading" ? null : <NoPlayedGames />;
+  // Until what is listed is read, nothing, so the list does not grow under the reader
+  if (summaries === undefined || assignments.isLoading || copies.isLoading) return null;
+  const mine = ownSpaces(session.userId);
+  // Never one of the account's own spaces, whose copies are other players'
+  const hosts = (assignments.data ?? []).filter(
+    ({ status, spaceId }) => status === "confirmed" && !mine.has(spaceId),
+  );
+  const games = playedGames(summaries, hosts.length > 0 ? (copies.data ?? []) : [], mine);
+  // Known to be there, and not read, as on 我的
+  const offline = hosts.length > 0 && copies.data === null && (
+    <p className="mb-2 text-xs text-muted">{t.me.played.offline}</p>
+  );
+  if (games.length === 0) {
+    return (
+      <>
+        {offline}
+        <NoPlayedGames />
+      </>
+    );
+  }
+  return (
+    <>
+      {offline}
+      <PlayedList games={games} hosts={hosts} />
+    </>
+  );
+}
+
+/** The games once they are read, so the page can go back to where it was left. */
+function PlayedList({
+  games,
+  hosts,
+}: {
+  games: readonly PlayedGame[];
+  /** The confirmed assignments, oldest first */
+  hosts: readonly MyAssignment[];
+}) {
+  useListReturn("/");
+  const names = hostNames(hosts);
+  return (
+    <div className="pb-6">
+      <PlayedHistory
+        games={games.map((game) => ({
+          id: game.id,
+          startedAt: game.startedAt,
+          row: {
+            day: game.day,
+            host: game.own ? t.me.played.me : hostNameOf(names, game.spaceId),
+            currency: game.currency,
+            chipRatio: game.chipRatio,
+            smallBlindChips: game.smallBlindChips,
+            bigBlindChips: game.bigBlindChips,
+            playedMs: game.playedMs,
+            result: game.players[0] ? playerResult(game.players[0]) : cents(0),
+            opens: game.own
+              ? { own: true, gameId: game.gameId }
+              : { own: false, spaceId: game.spaceId, gameId: game.gameId },
+          },
+        }))}
+        anyGames={games.length > 0}
+        title={t.players.playerPage.gamesTitle}
+        storageKey="games-list.played"
+        initial={PLAYED_HISTORY}
+      />
+    </div>
   );
 }
 

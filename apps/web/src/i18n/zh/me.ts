@@ -41,28 +41,14 @@ export const me = {
     bracketed: (host: string, record: string) => `${host}（${record}）`,
     // Over the cards while other hosts' games could not be read
     offline: "其他 Host 的牌局需要联网才能查看",
-    readOnly: "只读",
     transfers: "我的转账",
     payTo: (name: string) => `付给 ${name}`,
     paysMe: (name: string) => `${name} 付给我`,
     noTransfers: "没有转账",
     // A transfer made, with the day it was marked
     madeOn: (made: string, day: string) => `${made} ${day}`,
-    setup: "牌局设定",
-    pointsRatio: "积分 · 比例",
-    blindsBuyIn: "盲注 · Buy-in",
-    length: "时长",
-    noOptions: "这局没有开启保险、工资或台费",
-    balance: "整桌配平",
-    difference: "筹码差额",
-    over: (amount: string) => `多 ${amount}`,
-    short: (amount: string) => `少 ${amount}`,
-    handling: "处理方式",
-    // After how a split was made, what came to the player
-    myShare: (amount: string) => `我分到 ${amount}`,
-    // How a difference the host took on was handled, as the settlement page words it
-    hostCovers: (host: string) => `${host} 承担`,
-    hostKeeps: (host: string) => `${host} 收取`,
+    // The rules shown on a player's page of a game with none on, the rake left out as the host's
+    noOptions: "这局没有开启保险、工资或台费。",
     // Said to a reader while another host's game is read
     reading: "正在读取",
     notFound: "这局现在看不到了",
