@@ -850,6 +850,9 @@ describe("the table's figures in a player's copy", () => {
         bought: fc.integer({ min: 1, max: 50_000 }),
         rebought: fc.integer({ min: 0, max: 20_000 }),
         left: fc.integer({ min: 0, max: 80_000 }),
+        // A Buy-in handed back: the rebuy taken off again (reduce), or every Buy-in, the player
+        // leaving with nothing (remove)
+        handedBack: fc.constantFrom("none", "reduce", "remove"),
       }),
       { minLength: 1, maxLength: 8 },
     ),
@@ -870,11 +873,25 @@ describe("the table's figures in a player's copy", () => {
         const ids = b.players.map((_, i) =>
           i === 1 && b.hostPlays ? ORGANIZER_PLAYER_ID : `p${i}`,
         );
+        // The first player always keeps their Buy-ins, so the table is never empty
+        const back = (i: number) => (i === 0 ? "none" : (b.players[i]?.handedBack ?? "none"));
+        const buys = b.players.map((p, i) => buy(ids[i] ?? "", 0, p.bought));
+        const rebuys = b.players.map((p, i) =>
+          p.rebought > 0 ? rebuy(ids[i] ?? "", 10, p.rebought) : undefined,
+        );
+        const handedBack = b.players.flatMap((_, i) => {
+          const rebought = rebuys[i];
+          const bought = buys[i];
+          if (back(i) === "reduce") return rebought ? [undo(rebought, 20)] : [];
+          if (back(i) === "remove" && bought) {
+            return [undo(bought, 20), ...(rebought ? [undo(rebought, 20)] : [])];
+          }
+          return [];
+        });
         const events: LedgerEvent[] = [
-          ...b.players.map((p, i) => buy(ids[i] ?? "", 0, p.bought)),
-          ...b.players.flatMap((p, i) =>
-            p.rebought > 0 ? [rebuy(ids[i] ?? "", 10, p.rebought)] : [],
-          ),
+          ...buys,
+          ...rebuys.filter((e) => e !== undefined),
+          ...handedBack,
           ...(b.insuranceLeft === undefined
             ? []
             : [
@@ -882,7 +899,10 @@ describe("the table's figures in a player's copy", () => {
                 leave(INSURANCE_PLAYER_ID, 130, b.insuranceLeft),
               ]),
           ...(b.rakeChips > 0 ? [rake(b.rakeChips)] : []),
-          ...b.players.map((p, i) => leave(ids[i] ?? "", 60 + i * 20, p.left)),
+          // A player whose Buy-ins were all handed back leaves the table with nothing
+          ...b.players.flatMap((p, i) =>
+            back(i) === "remove" ? [] : [leave(ids[i] ?? "", 60 + i * 20, p.left)],
+          ),
         ];
         const settled = game({
           ...(b.handling && { imbalanceHandling: b.handling }),
@@ -894,9 +914,14 @@ describe("the table's figures in a player's copy", () => {
 
         // Worked out from the chips alone, over every seat the settlement page's balance box counts:
         // the people, the insurance seat, and the rake seat, which buys nothing and leaves with the rake
-        const bought = b.players.reduce((total, p) => total + p.bought + p.rebought, 0);
+        const kept = b.players.map((p, i) => {
+          if (back(i) === "remove") return { bought: 0, left: 0 };
+          const bought = p.bought + (back(i) === "reduce" ? 0 : p.rebought);
+          return { bought, left: p.left };
+        });
+        const bought = kept.reduce((total, p) => total + p.bought, 0);
         const difference =
-          b.players.reduce((total, p) => total + p.left - p.bought - p.rebought, 0) +
+          kept.reduce((total, p) => total + p.left - p.bought, 0) +
           (b.insuranceLeft === undefined ? 0 : b.insuranceLeft - 1000) +
           b.rakeChips;
         const { ledger } = settleBooks(settled, events, clock);
