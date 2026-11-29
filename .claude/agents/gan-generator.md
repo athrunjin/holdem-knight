@@ -3,6 +3,7 @@ name: gan-generator
 description: "Review loop: generator. Builds the change of gan-harness/spec.md in this repository by its rules, then fixes what the evaluator's feedback lists."
 tools: Read, Write, Edit, Bash, Grep, Glob
 model: opus
+effort: medium
 color: green
 ---
 
