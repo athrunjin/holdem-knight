@@ -59,6 +59,26 @@ export const me: Messages["me"] = {
     unread: "Couldn’t read your account. Check your network and try again.",
     note: "Signed in. Games and players are kept in your account in the cloud and need a connection to read and write. The guest records made on this device before signing in stay on it, and are still here after you sign out; what is brought into the account is a copy.",
   },
+  records: {
+    wantsToAssign: "wants to assign you a record",
+    record: (record) => `Record “${record}”`,
+    games: (count) => (count === 1 ? "1 game" : `${count} games`),
+    span: (first, last) => `${first} to ${last}`,
+    noGames: "No settled games yet",
+    note: "Once you confirm, you can see your own results in these games and their settings. You can leave at any time.",
+    decline: "Decline",
+    confirm: "Confirm",
+    withdrawn: "This was withdrawn",
+    failed: "That didn’t go through. Try again later",
+    offline: "Needs a connection",
+    title: "My records",
+    since: (record, day) => `Record “${record}” · since ${day}`,
+    leave: "Leave",
+    leaveNote: (host) =>
+      `Once you leave, you no longer see the games at ${host}’s. The records stay with them.`,
+    confirmLeave: "Leave",
+    leaveFailed: "Not left. Try again later",
+  },
   guestImport: {
     title: "Guest records",
     // Short, so it stays on one line beside the button at 360px

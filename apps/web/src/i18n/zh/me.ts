@@ -51,6 +51,27 @@ export const me = {
     unread: "账户信息没有读出来，请检查网络后重试。",
     note: "已登录。牌局和玩家记录保存在云端的账户里，需要联网才能读写。这台设备上登录前的游客记录留在本机，退出登录后还在；带进账户的是一份副本。",
   },
+  /** Records hosts assign to this account (ADR 0056): the requests on 我的 and the settings group */
+  records: {
+    // After the host's name, which is set apart
+    wantsToAssign: "想把一份档案分配给你",
+    record: (record: string) => `档案「${record}」`,
+    games: (count: number) => `${count} 局`,
+    span: (first: string, last: string) => `${first} 至 ${last}`,
+    noGames: "还没有结算的牌局",
+    note: "确认后，你可以看到自己在这些牌局里的结果和牌局设定。之后可以随时退出。",
+    decline: "拒绝",
+    confirm: "确认",
+    withdrawn: "这份分配已撤回",
+    failed: "没有完成，请稍后再试",
+    offline: "需要联网",
+    title: "我的档案",
+    since: (record: string, day: string) => `档案「${record}」 · ${day} 起`,
+    leave: "退出",
+    leaveNote: (host: string) => `退出后，你不再能看到 ${host} 那里的牌局，记录留在对方那里。`,
+    confirmLeave: "确认退出",
+    leaveFailed: "没有退出，请稍后再试",
+  },
   guestImport: {
     title: "游客记录",
     // What the card leads with: the games, or the records alone where there is no game

@@ -53,6 +53,39 @@ export const players: Messages["players"] = {
     explain:
       "The net result is chips won or lost, without any share of a difference or insurance. Wages, table fees and shares of differences are listed apart. The running result adds the games up in order, from the first game to now unless other days are picked after its title; a tick at After fees draws a second line with wages and table fees taken off. It is narrowed by itself. Payments cover every period: the transfers still open and the bad debts, which can be ticked and confirmed here; late means paid more than 7 days after settlement, counted only where the time of the tick was kept.",
   },
+  assign: {
+    entry: "Assign to account",
+    account: "Account",
+    waiting: "Waiting for confirmation",
+    withdraw: "Withdraw",
+    withdrawFailed: "Not withdrawn. Try again later",
+    offline: "Needs a connection",
+    title: (record) => `Assign “${record}” to an account`,
+    codeLabel: "Their account code",
+    codeNote: "They can find and copy their code in Me › Settings.",
+    notACode: "A code is 8 letters or digits",
+    noAccount: "No account has this code",
+    ownCode: "This is your own code",
+    taken: (record, waiting) =>
+      `This account already has “${record}”${waiting ? " · waiting" : ""}`,
+    codeLine: (code) => `Account code ${code}`,
+    unavailable: "Can’t assign right now. Try again later",
+    unsent: (count) =>
+      count === 1
+        ? "1 record isn’t sent yet. Send it first"
+        : `${count} records aren’t sent yet. Send them first`,
+    noRecord: "This player isn’t in the account yet. Try again later",
+    explain: (games) =>
+      games > 0
+        ? `Once they confirm, they can see their own results in your ${games === 1 ? "1 game" : `${games} games`} and the game settings, but not others’ results, the rake or the books. Either of you can undo it at any time.`
+        : "Once they confirm, they can see their own results in your games and the game settings, but not others’ results, the rake or the books. Either of you can undo it at any time.",
+    send: "Send request",
+    unassign: "Unassign",
+    unassignNote:
+      "Once unassigned, they no longer see your games. The records all stay with you, and you can assign it again later.",
+    confirmUnassign: "Unassign",
+    unassignFailed: "Not unassigned. Try again later",
+  },
   library: {
     searchOrAddAPlayer: "Search or add a player",
     searchOrAddNameOrInitials: "Search or add: name or initials",

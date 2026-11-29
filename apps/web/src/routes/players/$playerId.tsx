@@ -11,12 +11,15 @@ import {
 } from "@holdem-knight/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
+import { useState } from "react";
 import { HistorySection } from "@/components/game/HistorySection";
 import { InfoButton } from "@/components/InfoButton";
 import { Page } from "@/components/Page";
+import { AssignDialog } from "@/components/players/AssignDialog";
 import { OwnTag } from "@/components/players/OwnTag";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { PlayerResults } from "@/components/players/PlayerResults";
+import { AccountLine, useRecordAccount, WaitingRow } from "@/components/players/RecordAccount";
 import { PartyRow, TransferBack, useTransferDraft } from "@/components/transfers/TransferRows";
 import { useGames } from "@/data/games";
 import { isOwnRecord, usePlayers } from "@/data/players";
@@ -57,30 +60,57 @@ function PlayerPage() {
     );
   }
 
+  return <PlayerPageFound player={player} summaries={summaries} games={games} />;
+}
+
+function PlayerPageFound({
+  player,
+  summaries,
+  games,
+}: {
+  player: Player;
+  summaries: readonly GameSummary[] | undefined;
+  games: readonly Game[] | undefined;
+}) {
+  const playerId = player.id;
+  // How the record stands to an account, where that is known (ADR 0056)
+  const account = useRecordAccount(player);
+  const [assigning, setAssigning] = useState(false);
+
   return (
     <Page
-      title={
-        <span className="flex min-w-0 items-center gap-3">
+      title={player.name}
+      heading={
+        // The avatar centred beside the name's line and the line under it, which starts where the name does
+        <div className="flex min-w-0 items-center gap-3">
           <PlayerAvatar id={player.id} name={player.name} size="lg" />
-          <span className="min-w-0 truncate">{player.name}</span>
-        </span>
-      }
-      titleNote={
-        <span className="flex items-center gap-1 text-sm font-normal text-muted tabular-nums">
-          {isOwnRecord(player) && <OwnTag className="mr-1" />}
-          {player.number !== undefined && playerNumberText(player.number)}
-          <Link
-            to="/players/$playerId/edit"
-            params={{ playerId }}
-            aria-label={t.players.playerPage.edit}
-            className="grid size-11 place-items-center text-highlight"
-          >
-            <Pencil className="size-4" strokeWidth={1.75} aria-hidden />
-          </Link>
-          <InfoButton title={t.players.playerPage.result} small>
-            <p className="text-sm text-muted">{t.players.playerPage.explain}</p>
-          </InfoButton>
-        </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-2">
+              <p
+                aria-hidden
+                className="min-w-0 truncate text-2xl font-semibold tracking-tight md:text-3xl"
+              >
+                {player.name}
+              </p>
+              <span className="flex items-center gap-1 text-sm font-normal text-muted tabular-nums">
+                {isOwnRecord(player) && <OwnTag className="mr-1" />}
+                {player.number !== undefined && playerNumberText(player.number)}
+                <Link
+                  to="/players/$playerId/edit"
+                  params={{ playerId }}
+                  aria-label={t.players.playerPage.editPlayer}
+                  className="grid size-11 place-items-center text-highlight"
+                >
+                  <Pencil className="size-4" strokeWidth={1.75} aria-hidden />
+                </Link>
+                <InfoButton title={t.players.playerPage.result} small>
+                  <p className="text-sm text-muted">{t.players.playerPage.explain}</p>
+                </InfoButton>
+              </span>
+            </div>
+            {account && <AccountLine state={account} onAssign={() => setAssigning(true)} />}
+          </div>
+        </div>
       }
       actions={
         <Link
@@ -93,11 +123,21 @@ function PlayerPage() {
         </Link>
       }
     >
+      {account?.status === "pending" && <WaitingRow assignment={account.assignment} />}
       {summaries === undefined ? (
         // While the games are read, the total's place stays empty for a moment
         <section className={cn(cardClass, "min-h-36")} />
       ) : (
         <History player={player} summaries={summaries} games={games ?? []} />
+      )}
+      {assigning && (
+        <AssignDialog
+          player={player}
+          games={
+            (summaries ?? []).filter((s) => s.players.some((p) => p.playerId === player.id)).length
+          }
+          onClose={() => setAssigning(false)}
+        />
       )}
     </Page>
   );
