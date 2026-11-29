@@ -135,9 +135,10 @@ $$;
 
 /**
  * The owner of a space assigns one of its records to the account with this code. Refused, in this
- * order: `own-record` (the host's own), `no-record` (not on the server), `no-account`, `own` (a
- * member of the space), `record-taken` (the record has an account), `account-taken` (the account
- * has a record here). Otherwise the request waits for the account: `assigned`.
+ * order: `closed` (the space is being deleted), `own-record` (the host's own), `no-record` (not on
+ * the server), `no-account`, `own` (a member of the space), `record-taken` (the record has an
+ * account), `account-taken` (the account has a record here). Otherwise the request waits for the
+ * account: `assigned`.
  */
 create function public.assign_record(space uuid, record text, code text) returns text
 language plpgsql volatile security definer
@@ -151,7 +152,10 @@ begin
     raise exception 'Only the owner of a space assigns its records'
       using errcode = 'insufficient_privilege';
   end if;
-  perform 1 from public.organizers o where o.id = space for no key update;
+  if (select o.deleted_at from public.organizers o where o.id = space for no key update)
+    is not null then
+    return 'closed';
+  end if;
 
   if record = 'organizer' then
     return 'own-record';
@@ -195,14 +199,19 @@ begin
 end;
 $$;
 
-/** The owner withdraws a request the account has not confirmed: `withdrawn`, else `changed`. */
-create function public.withdraw_assignment(space uuid, record text) returns text
+/**
+ * The owner withdraws a request the account has not confirmed: `withdrawn`. The request is named by
+ * its ID, as the page that shows it read it, so a page left open over a reassignment never ends
+ * another account's: `changed` when that request is not waiting any more.
+ */
+create function public.withdraw_assignment(space uuid, assignment uuid) returns text
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
   me uuid := (select auth.uid());
   target uuid;
+  record text;
 begin
   if me is null or not public.has_role(space, array['owner']) then
     raise exception 'Only the owner of a space withdraws its assignments'
@@ -211,8 +220,8 @@ begin
   perform 1 from public.organizers o where o.id = space for no key update;
 
   delete from public.record_assignments a
-  where a.organizer_id = space and a.player_id = record and a.status = 'pending'
-  returning a.user_id into target;
+  where a.organizer_id = space and a.id = assignment and a.status = 'pending'
+  returning a.user_id, a.player_id into target, record;
   if target is null then
     return 'changed';
   end if;
@@ -222,14 +231,18 @@ begin
 end;
 $$;
 
-/** The owner cancels a confirmed assignment, and unlinks the record: `cancelled`, else `changed`. */
-create function public.cancel_assignment(space uuid, record text) returns text
+/**
+ * The owner cancels a confirmed assignment, named by its ID as `withdraw_assignment` names one, and
+ * unlinks the record: `cancelled`, else `changed`.
+ */
+create function public.cancel_assignment(space uuid, assignment uuid) returns text
 language plpgsql volatile security definer
 set search_path = ''
 as $$
 declare
   me uuid := (select auth.uid());
   target uuid;
+  record text;
 begin
   if me is null or not public.has_role(space, array['owner']) then
     raise exception 'Only the owner of a space cancels its assignments'
@@ -238,8 +251,8 @@ begin
   perform 1 from public.organizers o where o.id = space for no key update;
 
   delete from public.record_assignments a
-  where a.organizer_id = space and a.player_id = record and a.status = 'confirmed'
-  returning a.user_id into target;
+  where a.organizer_id = space and a.id = assignment and a.status = 'confirmed'
+  returning a.user_id, a.player_id into target, record;
   if target is null then
     return 'changed';
   end if;
@@ -253,7 +266,8 @@ $$;
 
 /**
  * The account a request is addressed to confirms it, and the record is linked to it: `confirmed`.
- * `gone` when there is no such request for the account (withdrawn meanwhile, or not its own).
+ * `gone` when there is no such request for the account (withdrawn meanwhile, or not its own), or
+ * its space is being deleted.
  */
 create function public.confirm_assignment(assignment uuid) returns text
 language plpgsql volatile security definer
@@ -274,7 +288,10 @@ begin
   if space is null then
     return 'gone';
   end if;
-  perform 1 from public.organizers o where o.id = space for no key update;
+  if (select o.deleted_at from public.organizers o where o.id = space for no key update)
+    is not null then
+    return 'gone';
+  end if;
 
   update public.record_assignments a set status = 'confirmed', confirmed_at = now()
   where a.id = assignment and a.user_id = me and a.status = 'pending'
@@ -363,9 +380,13 @@ begin
 end;
 $$;
 
-/** The assignments of a space, oldest first, with each account's name and code as they are now. */
+/**
+ * The assignments of a space, oldest first, by their ID, with each account's name and code as
+ * they are now.
+ */
 create function public.space_assignments(space uuid)
 returns table (
+  id uuid,
   player_id text,
   status text,
   display_name text,
@@ -382,7 +403,7 @@ begin
       using errcode = 'insufficient_privilege';
   end if;
   return query
-  select a.player_id::text, a.status, p.display_name, p.code, a.assigned_at, a.confirmed_at
+  select a.id, a.player_id::text, a.status, p.display_name, p.code, a.assigned_at, a.confirmed_at
   from public.record_assignments a
   join public.profiles p on p.id = a.user_id
   where a.organizer_id = space
@@ -394,7 +415,12 @@ $$;
  * The assignments addressed to the signed-in account, oldest first, with what it cannot read
  * itself: the name of the space's owner (as the owner shows it now), the record's name and
  * number, and how many settled games the record played there, from the first day to the last.
- * Nothing else of the space.
+ * Nothing else of the space. A request of a space being deleted is left out; a record confirmed
+ * there is still listed, so the account can leave it.
+ *
+ * What a host wrote into the books is read so that nothing in it can fail the call or reach the
+ * account at any length: a number only where it is a whole number of up to 9 digits, names cut to
+ * the 30 characters a name may have, and days only where they are written as days.
  */
 create function public.my_assignments()
 returns table (
@@ -421,20 +447,22 @@ begin
       using errcode = 'insufficient_privilege';
   end if;
   return query
-  select a.id, a.organizer_id, a.status, owner.display_name, r.data ->> 'name',
-    case when jsonb_typeof(r.data -> 'number') = 'number' then (r.data ->> 'number')::integer end,
+  select a.id, a.organizer_id, a.status, left(owner.display_name, 30), left(r.data ->> 'name', 30),
+    case when r.data ->> 'number' ~ '^[0-9]{1,9}$' then (r.data ->> 'number')::integer end,
     played.games, played.first_day, played.last_day, a.assigned_at, a.confirmed_at
   from public.record_assignments a
   join public.players r on r.organizer_id = a.organizer_id and r.id = a.player_id
   join public.organizers o on o.id = a.organizer_id
   join public.profiles owner on owner.id = o.owner_id
   cross join lateral (
-    select count(*)::integer as games, min(s.day)::text as first_day, max(s.day)::text as last_day
+    select count(*)::integer as games,
+      min(s.day) filter (where s.day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')::text as first_day,
+      max(s.day) filter (where s.day ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')::text as last_day
     from public.game_summaries s
     where s.organizer_id = a.organizer_id
       and s.data -> 'players' @> jsonb_build_array(jsonb_build_object('playerId', a.player_id::text))
   ) played
-  where a.user_id = me
+  where a.user_id = me and (a.status = 'confirmed' or o.deleted_at is null)
   order by a.assigned_at, a.id;
 end;
 $$;
@@ -442,8 +470,8 @@ $$;
 revoke execute on function
   public.account_by_code(uuid, text),
   public.assign_record(uuid, text, text),
-  public.withdraw_assignment(uuid, text),
-  public.cancel_assignment(uuid, text),
+  public.withdraw_assignment(uuid, uuid),
+  public.cancel_assignment(uuid, uuid),
   public.confirm_assignment(uuid),
   public.decline_assignment(uuid),
   public.leave_record(uuid),
@@ -454,8 +482,8 @@ from public, anon;
 grant execute on function
   public.account_by_code(uuid, text),
   public.assign_record(uuid, text, text),
-  public.withdraw_assignment(uuid, text),
-  public.cancel_assignment(uuid, text),
+  public.withdraw_assignment(uuid, uuid),
+  public.cancel_assignment(uuid, uuid),
   public.confirm_assignment(uuid),
   public.decline_assignment(uuid),
   public.leave_record(uuid),

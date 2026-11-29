@@ -181,9 +181,16 @@ describe("assigning a record through the API", () => {
     expect(await copies(target)).toEqual([]);
     expect(await pending()).toEqual([]);
     expect(await assign(target.code)).toBe("assigned");
-    expect(await rpc(host, "withdraw_assignment", { space: host.space, record: "p1" })).toBe(
-      "withdrawn",
-    );
+    const [listed] = (await rpc(host, "space_assignments", { space: host.space })) as {
+      id: string;
+    }[];
+    expect(
+      await rpc(host, "withdraw_assignment", { space: host.space, assignment: listed?.id }),
+    ).toBe("withdrawn");
+    // A page left open over that withdraw finds nothing to withdraw
+    expect(
+      await rpc(host, "withdraw_assignment", { space: host.space, assignment: listed?.id }),
+    ).toBe("changed");
   });
 
   it("is closed to a visitor, and no account writes the table or reads the log", async () => {

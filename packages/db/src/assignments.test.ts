@@ -64,10 +64,18 @@ async function call<T = string>(
 
 const assign = (record: string, to: string, by: TestAccount | null = host, space = host.space) =>
   call(by, "public.assign_record($1, $2, $3)", [space, record, to]);
-const withdraw = (record: string, by: TestAccount = host) =>
-  call(by, "public.withdraw_assignment($1, $2)", [host.space, record]);
-const cancel = (record: string, by: TestAccount = host) =>
-  call(by, "public.cancel_assignment($1, $2)", [host.space, record]);
+/** The ID of the record's current assignment, or one of none, as a page that read it would have */
+const NONE = "00000000-0000-0000-0000-000000000000";
+const idOf = async (record: string) =>
+  (await rows()).find((r) => r.player_id === record)?.id ?? NONE;
+const withdrawId = (id: string, by: TestAccount = host, space = host.space) =>
+  call(by, "public.withdraw_assignment($1, $2)", [space, id]);
+const cancelId = (id: string, by: TestAccount = host, space = host.space) =>
+  call(by, "public.cancel_assignment($1, $2)", [space, id]);
+/** Withdraws or cancels the record's assignment as a page that has just read it would */
+const withdraw = async (record: string, by: TestAccount = host) =>
+  withdrawId(await idOf(record), by);
+const cancel = async (record: string, by: TestAccount = host) => cancelId(await idOf(record), by);
 const confirm = (id: string, by: TestAccount = target) =>
   call(by, "public.confirm_assignment($1)", [id]);
 const decline = (id: string, by: TestAccount = target) =>
@@ -653,8 +661,8 @@ describe("what no account may do", () => {
       for (const [sql, params] of [
         ["public.account_by_code($1, 'X')", [host.space]],
         ["public.assign_record($1, 'p1', 'X')", [host.space]],
-        ["public.withdraw_assignment($1, 'p1')", [host.space]],
-        ["public.cancel_assignment($1, 'p1')", [host.space]],
+        ["public.withdraw_assignment($1, $2)", [host.space, id]],
+        ["public.cancel_assignment($1, $2)", [host.space, id]],
         ["public.confirm_assignment($1)", [id]],
         ["public.decline_assignment($1)", [id]],
         ["public.leave_record($1)", [id]],
@@ -696,5 +704,136 @@ describe("deleting", () => {
     );
     expect(Number(left.rows[0]?.n)).toBe(0);
     expect(await mine()).toEqual([]);
+  });
+});
+
+describe("a page left open over a reassignment", () => {
+  it("withdraws nothing of another request", async () => {
+    expect(await assign("p1", code(target))).toBe("assigned");
+    const seen = await idOf("p1");
+    expect(await withdrawId(seen)).toBe("withdrawn");
+    // Another device assigns the record again, to someone else
+    expect(await assign("p1", code(third))).toBe("assigned");
+    expect(await withdrawId(seen)).toBe("changed");
+    expect(await rows()).toEqual([
+      expect.objectContaining({ player_id: "p1", user_id: third.id, status: "pending" }),
+    ]);
+    expect((await log()).map((entry) => entry.action)).toEqual(["assign", "withdraw", "assign"]);
+  });
+
+  it("cancels nothing of another account's link", async () => {
+    const seen = await linked();
+    expect(await cancelId(seen)).toBe("cancelled");
+    expect(await assign("p1", code(third))).toBe("assigned");
+    expect(await confirm(await idOf("p1"), third)).toBe("confirmed");
+    expect(await cancelId(seen)).toBe("changed");
+    expect(await withdrawId(seen)).toBe("changed");
+    expect(await linkOf("p1")).toBe(third.id);
+    expect(await rows()).toEqual([
+      expect.objectContaining({ user_id: third.id, status: "confirmed" }),
+    ]);
+  });
+
+  it("finds nothing of another space by its ID", async () => {
+    expect(await assign("p1", code(target), hostB, hostB.space)).toBe("assigned");
+    const theirs = await idOf("p1");
+    expect(await withdrawId(theirs)).toBe("changed");
+    expect(await withdrawId(theirs, hostB, hostB.space)).toBe("withdrawn");
+  });
+});
+
+describe("what a host wrote into a record", () => {
+  const odd = [
+    ["q-fraction", { name: "小数", number: 1.5 }],
+    ["q-huge", { name: "很大", number: 1e12 }],
+    ["q-text", { name: "文字", number: "12" }],
+    ["q-long", { name: "长".repeat(5000), number: 7 }],
+  ] as const;
+
+  beforeAll(async () => {
+    await asAccount(db, host, async () => {
+      for (const [id, data] of odd) {
+        await addRow("players", row(host.space, id, { initials: "x", createdAt: 1, ...data }));
+      }
+    });
+  });
+
+  it("cannot fail the account's list, and reaches it within a name's length", async () => {
+    for (const [id] of odd) {
+      expect(await assign(id, code(target))).toBe("assigned");
+      const [request, ...more] = await mine();
+      expect(more).toEqual([]);
+      // Digits written as text read as the number they are; nothing else is a number
+      expect(request?.record_number, id).toBe({ "q-long": 7, "q-text": 12 }[id as string] ?? null);
+      expect(request?.record_name.length, id).toBeLessThanOrEqual(30);
+      expect(await decline(request?.id ?? "")).toBe("declined");
+
+      expect(await assign(id, code(target))).toBe("assigned");
+      expect(await confirm(await idOf(id))).toBe("confirmed");
+      expect((await mine())[0]?.status).toBe("confirmed");
+      expect(await leave(await idOf(id))).toBe("left");
+      expect(await mine()).toEqual([]);
+    }
+  });
+
+  it("gives days only where a summary's day is written as one", async () => {
+    await asAccount(db, host, async () => {
+      await addRow("games", row(host.space, "g-odd", { status: "settled", createdAt: 1 }));
+      await addRow("game_summaries", {
+        ...summary(host.space, "g-odd", "x".repeat(5000), ["q-text"]),
+      });
+    });
+    expect(await assign("q-text", code(target))).toBe("assigned");
+    expect(await mine()).toEqual([
+      expect.objectContaining({ games: 1, first_day: null, last_day: null }),
+    ]);
+  });
+});
+
+describe("a space being deleted", () => {
+  let closing: TestAccount;
+
+  beforeAll(async () => {
+    closing = await signUp(db, "closing-later@example.com", "要关门的人");
+    await asAccount(db, closing, async () => {
+      await addRow("players", player(closing.space, "c1", "阿杰"));
+      await addRow("players", player(closing.space, "c2", "老周"));
+    });
+  });
+
+  const setDeleted = (deleted: boolean) =>
+    db.query("update public.organizers set deleted_at = $2 where id = $1", [
+      closing.space,
+      deleted ? new Date() : null,
+    ]);
+
+  it("refuses to assign, hides its requests and refuses to confirm them", async () => {
+    expect(await assign("c1", code(target), closing, closing.space)).toBe("assigned");
+    const id = (await mine()).find((r) => r.organizer_id === closing.space)?.id ?? "";
+    await setDeleted(true);
+    try {
+      expect(await assign("c2", code(third), closing, closing.space)).toBe("closed");
+      expect(await mine()).toEqual([]);
+      expect(await confirm(id)).toBe("gone");
+      expect(await linkOf("c1", closing.space)).toBeNull();
+      // Ending it still works
+      expect(await decline(id)).toBe("declined");
+    } finally {
+      await setDeleted(false);
+    }
+  });
+
+  it("still lists a record confirmed there, which the account can leave", async () => {
+    expect(await assign("c1", code(target), closing, closing.space)).toBe("assigned");
+    const id = (await mine())[0]?.id ?? "";
+    expect(await confirm(id)).toBe("confirmed");
+    await setDeleted(true);
+    try {
+      expect(await mine()).toEqual([expect.objectContaining({ id, status: "confirmed" })]);
+      expect(await leave(id)).toBe("left");
+      expect(await linkOf("c1", closing.space)).toBeNull();
+    } finally {
+      await setDeleted(false);
+    }
   });
 });
