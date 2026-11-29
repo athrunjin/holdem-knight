@@ -18,10 +18,12 @@ import {
   type PlayerViewInsurance,
   type PlayerViewTerms,
   type PlayerViewTransfer,
+  RAKE_PLAYER_ID,
   type SummaryPlayer,
 } from "../domain";
-import { gameRecord, type RecordEntry } from "../ledger";
+import { gameRecord, ledgerTotals, type RecordEntry } from "../ledger";
 import { type Cents, cents, sum } from "../money";
+import { chipDifference } from "../settlement";
 import { netOf, type SettledBooks, settleBooks } from "./summary";
 
 /** What the host's books call each record, by its ID. */
@@ -51,6 +53,21 @@ export interface ViewSource {
 interface Cut {
   readonly record: readonly RecordEntry[];
   readonly books: SettledBooks;
+}
+
+/**
+ * The table's figures the settlement page shows over its cards, as it works them out from the
+ * books: the chips the people at the table bought, the insurance and rake seats left out, and the
+ * chip difference before it was handled, over every seat (ADR 0057).
+ */
+export function tableChips({ ledger }: Pick<SettledBooks, "ledger">) {
+  const people = ledger.filter(
+    ({ playerId }) => playerId !== INSURANCE_PLAYER_ID && playerId !== RAKE_PLAYER_ID,
+  );
+  return {
+    tableBoughtChips: ledgerTotals(people).boughtChips,
+    differenceChips: chipDifference(ledger),
+  };
 }
 
 /**
@@ -229,6 +246,8 @@ function cutView(
     terms: termsOf(game),
     difference: summary.difference,
     ...(summary.imbalanceHandling && { imbalanceHandling: summary.imbalanceHandling }),
+    // Not lines of their row, so a copy written without its lines has them too
+    ...tableChips(books),
     result,
     ...(waived.length > 0 && { waived }),
     plan:
@@ -260,17 +279,24 @@ export function playerGameViews(
 /**
  * Whether the copies kept of a game are the ones its summary gives: one for each of its players
  * but the host's own record, of those `kept` says are copied, each cut from a summary with the
- * same basis and holding the player's record and charges, or marked as written without them. A
- * copy written before copies held them is out of date, so it is written again with them; one
- * whose player has no entries or charges holds them empty. One marked is not written again until
- * its summary is, so a game whose lines cannot be had is not tried again and again. A name
- * changed since is not looked at: copies are written again when their summary is (ADR 0055).
+ * same basis, holding the table's Buy-in and chip difference, and holding the player's record and
+ * charges or marked as written without them. A copy written before copies held them is out of
+ * date, so it is written again with them; one whose player has no entries or charges holds them
+ * empty. One marked is not written again until its summary is, so a game whose lines cannot be
+ * had is not tried again and again; it still needs the table's figures, which are not lines. A
+ * name changed since is not looked at: copies are written again when their summary is (ADR 0055).
  */
 export function areViewsCurrent(
   summary: GameSummary,
   views: readonly Pick<
     PlayerGameView,
-    "playerId" | "basis" | "record" | "charges" | "linesLeftOut"
+    | "playerId"
+    | "basis"
+    | "record"
+    | "charges"
+    | "linesLeftOut"
+    | "tableBoughtChips"
+    | "differenceChips"
   >[],
   kept: (playerId: string) => boolean = () => true,
 ): boolean {
@@ -283,8 +309,10 @@ export function areViewsCurrent(
     there.size === expected.length &&
     expected.every((id) => there.has(id)) &&
     views.every(
-      ({ basis, record, charges, linesLeftOut }) =>
+      ({ basis, record, charges, linesLeftOut, tableBoughtChips, differenceChips }) =>
         basis === summary.basis &&
+        tableBoughtChips !== undefined &&
+        differenceChips !== undefined &&
         (linesLeftOut === true || (record !== undefined && charges !== undefined)),
     )
   );

@@ -230,6 +230,33 @@ describe("currentSummaries", () => {
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
+  it("writes again the copies written before they held the table's figures, marked ones too", async () => {
+    await refreshed(books);
+    const current = await books.playerViews.list();
+    expect(current.every((view) => view.tableBoughtChips !== undefined)).toBe(true);
+    // One without the two figures, and one marked as written without its lines and without them
+    const old = current.map(
+      ({ tableBoughtChips: _, differenceChips: __, ...view }, i) =>
+        i === 0
+          ? (({ record: ___, chargeStatus: ____, charges: _____, ...bare }) => ({
+              ...bare,
+              linesLeftOut: true as const,
+            }))(view)
+          : view,
+    );
+    await books.playerViews.replace("g", old);
+    const replace = vi.spyOn(books.playerViews, "replace");
+
+    await refreshed(books);
+    expect(replace).toHaveBeenCalledTimes(1);
+    const sorted = (views: readonly { playerId: string }[]) =>
+      views.toSorted((x, y) => x.playerId.localeCompare(y.playerId));
+    expect(sorted(await books.playerViews.list())).toEqual(sorted(current));
+
+    await refreshed(books);
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
   it("writes the copies again with their summary, and not for a name changed alone", async () => {
     await refreshed(books);
     const replace = vi.spyOn(books.playerViews, "replace");
