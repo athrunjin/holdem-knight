@@ -162,6 +162,8 @@ function PlayedList({
             opens: game.own
               ? { own: true, gameId: game.gameId }
               : { own: false, spaceId: game.spaceId, gameId: game.gameId },
+            // Each game leads back here, not to 我的
+            from: "games",
           },
         }))}
         anyGames={games.length > 0}

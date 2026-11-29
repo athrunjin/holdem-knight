@@ -30,7 +30,6 @@ export const shell = {
     title: "页面没能打开",
     body: "可能是刚发布了新版本，刷新后就能打开。数据都保存在本机，不会丢失。",
   },
-  inDevelopment: (milestone: string) => `${milestone} 开发中`,
   books: {
     opening: "正在打开账户…",
     unreachableTitle: "连不上账户",

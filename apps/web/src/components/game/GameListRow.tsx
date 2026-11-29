@@ -74,6 +74,11 @@ export interface PlayedRow {
   readonly opens:
     | { readonly own: true; readonly gameId: string }
     | { readonly own: false; readonly spaceId: string; readonly gameId: string };
+  /**
+   * Listed on 牌局, whose games lead back there: an own game's settlement page to the main view,
+   * as it does with nothing said, and another host's page to 牌局. Missing, they lead back to 我的.
+   */
+  readonly from?: "games";
 }
 
 const dayName = (day: string) => {
@@ -120,7 +125,7 @@ function PlayedGameRow({ game }: { game: PlayedRow }) {
         <Link
           to="/games/$gameId/settlement"
           params={{ gameId: opens.gameId }}
-          search={{ from: "me" as const }}
+          search={game.from === "games" ? {} : { from: "me" as const }}
           onClick={leaveList}
           className={rowClass}
         >
@@ -130,6 +135,7 @@ function PlayedGameRow({ game }: { game: PlayedRow }) {
         <Link
           to="/me/games/$spaceId/$gameId"
           params={{ spaceId: opens.spaceId, gameId: opens.gameId }}
+          search={game.from === "games" ? { from: "games" as const } : {}}
           onClick={leaveList}
           className={rowClass}
         >

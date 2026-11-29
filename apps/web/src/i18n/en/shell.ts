@@ -40,7 +40,6 @@ export const shell: Messages["shell"] = {
     title: "This page didn’t open",
     body: "A new version may have just been released; a refresh should open it. Your records are kept on this device and are not lost.",
   },
-  inDevelopment: (milestone) => `${milestone} in progress`,
   books: {
     opening: "Opening your account…",
     unreachableTitle: "Can’t reach your account",
