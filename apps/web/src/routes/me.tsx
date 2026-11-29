@@ -331,8 +331,11 @@ function TransfersPlaceholder({ className }: { className: string }) {
         gold={false}
       />
       <ToPayRow figure={FIGURE} />
-      {/* The rows of the people owing the most, 44px each */}
-      <div style={{ height: `${SHOWN_PARTIES * 2.75}rem` }} />
+      {/* The rule and the rows of the people owing the most, 44px each */}
+      <div
+        className="border-t border-line"
+        style={{ height: `calc(${SHOWN_PARTIES * 2.75}rem + 1px)` }}
+      />
       <TailRow>{t.me.transfers.view}</TailRow>
     </section>
   );
@@ -393,8 +396,9 @@ function TransfersPreview({ summaries }: { summaries: readonly GameSummary[] | u
             gold={open.toOrganizer > 0}
           />
           <ToPayRow figure={money(open.fromOrganizer)} />
+          {/* Ruled off from 待付: the people under it are those owing, not what is to be paid */}
           {owed.length > 0 && (
-            <ul>
+            <ul className="border-t border-line">
               {owed.map((party) => {
                 const { name, number } = nameOf(party.partyId);
                 const late = daysBetween(party.oldestDay, today) > LATE_DAYS;

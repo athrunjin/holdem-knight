@@ -193,19 +193,25 @@ export function HistorySection({
 
   return (
     <section className={cn(frame, card && "pb-3")}>
-      {/* The title, the period and the number share one baseline, whatever font each falls to */}
-      <div className="flex min-h-11 items-baseline font-medium">
+      {/* The title, the period and the number share one baseline, whatever font each falls to.
+          In a card, the title line of the cards above it, as when folded */}
+      <div
+        className={cn(
+          "flex min-h-11",
+          card ? "items-center text-sm" : "items-baseline font-medium",
+        )}
+      >
         <h2 className="shrink-0">
           <button
             type="button"
             aria-expanded
             onClick={() => setOpen(false)}
-            className="min-h-11 pl-1"
+            className={cn("min-h-11 pl-1", card && "text-muted")}
           >
             {title}
           </button>
         </h2>
-        <span aria-hidden className="px-1.5 text-muted">
+        <span aria-hidden className={cn("text-muted", card ? "mx-1.5" : "px-1.5")}>
           ·
         </span>
         <TextMenu
@@ -213,6 +219,7 @@ export function HistorySection({
           options={periods}
           value={view.period}
           onChange={(period) => change({ period })}
+          {...(card && { className: "font-medium" })}
         />
         <div className="ml-auto flex shrink-0 self-center">
           <button

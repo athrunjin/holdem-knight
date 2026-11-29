@@ -1,6 +1,6 @@
 import { parseDisplayName } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronRight, Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { type FormEvent, useRef, useState } from "react";
 import { InfoButton } from "@/components/InfoButton";
 import { TextField } from "@/components/TextField";
@@ -107,8 +107,8 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
           <IdentityAvatar name={name} avatar={ready?.avatar} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base leading-6 font-semibold">{name}</p>
-            {/* The address gives way before the number does */}
-            <p className="flex min-w-0 text-sm text-muted">
+            {/* The address gives way before the number does, and the (i) by it before either */}
+            <p className="flex min-w-0 items-center text-sm text-muted">
               {ready?.number !== undefined && (
                 <span className="shrink-0 tabular-nums">
                   {ready.number}
@@ -118,10 +118,17 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
                 </span>
               )}
               <span className="min-w-0 truncate">{email}</span>
+              {/* Right after the line it explains; its 44px target keeps the line's height */}
+              <span className="-my-3 shrink-0">
+                <InfoButton
+                  title={ready?.line ?? t.me.header.synced}
+                  text={t.me.account.note}
+                  target
+                />
+              </span>
             </p>
           </div>
           <span className="flex shrink-0 items-center pr-4">
-            <InfoButton title={ready?.line ?? t.me.header.synced} text={t.me.account.note} target />
             <button
               type="button"
               disabled={!account}
@@ -182,8 +189,8 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
 
 /**
  * The settings page's account card for a guest: the dashed avatar, 游客 and that the records are on
- * this device, with an (i). One who can sign in has the row as one link to the sign-in page, with
- * the pill and a chevron; the (i) stands over it as a target of its own.
+ * this device, with an (i) by that line. One who can sign in has the row as one link to the
+ * sign-in page, the pill saying so; the (i) stands over it as a target of its own.
  */
 export function GuestAccountCard() {
   const identity = useIdentity();
@@ -194,7 +201,7 @@ export function GuestAccountCard() {
   const block = (
     <>
       <IdentityAvatar name={name} />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-base leading-6 font-semibold">{name}</span>
           {signIn && (
@@ -207,7 +214,7 @@ export function GuestAccountCard() {
       </span>
     </>
   );
-  const blockClass = "flex min-w-0 flex-1 items-center gap-2.5";
+  const blockClass = "flex min-w-0 items-center gap-2.5";
 
   return (
     <section className={cn(cardClass, "relative flex min-h-16 items-center gap-1 py-2 pl-4")}>
@@ -222,10 +229,10 @@ export function GuestAccountCard() {
       ) : (
         <div className={blockClass}>{block}</div>
       )}
-      <span className={cn("relative z-10 shrink-0", !signIn && "pr-1")}>
+      {/* Moved down to the line it explains, beside the text and not over it */}
+      <span className="relative top-3 z-10 -ml-1 shrink-0 pr-1">
         <InfoButton title={line} text={about} target />
       </span>
-      {signIn && <ChevronRight className="mr-4 size-4 shrink-0 text-muted" aria-hidden />}
     </section>
   );
 }
