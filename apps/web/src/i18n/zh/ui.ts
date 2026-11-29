@@ -4,9 +4,12 @@ export const ui = {
     delete: "删除",
   },
   filterBar: {
-    // A filter bar's switches chip, with how many of them are on
+    // The group of the options a listed game may have on
     options: "设置",
-    optionsOn: (on: number, all: number) => `设置 ${on}/${all}`,
+    // The one button outside the bar, with how many filters inside it are in force
+    button: (on: number) => (on > 0 ? `筛选 · ${on}` : "筛选"),
+    // A switch's option that narrows, as 只看未结清
+    only: (label: string) => `只看${label}`,
     clear: "清除",
     clearFilters: "清除筛选",
   },

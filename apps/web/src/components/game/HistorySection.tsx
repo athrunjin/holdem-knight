@@ -259,11 +259,8 @@ export function HistorySection({
             onChange: (currency) => change({ currency, ratio: undefined, blinds: undefined }),
           },
         })}
-        // Five chips and 清除 do not fit one line at a phone's width: the two used most come first,
-        // the rest on a second row. Narrowed from above, the section's own two fit one line
-        {...(narrowedTo
-          ? { filters: [unsettled, options] }
-          : { filters: [unsettled, blinds], secondRow: [ratio, options] })}
+        // In the panel under 筛选, in this order. Narrowed from above, only the section's own two
+        filters={narrowedTo ? [unsettled, options] : [unsettled, blinds, ratio, options]}
         // Narrowed from above, only the section's own two filters go back
         onClear={() =>
           change(
