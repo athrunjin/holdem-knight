@@ -642,12 +642,14 @@ export interface RecordEntry {
 /**
  * The ledger as a timeline, oldest first. A reversal has no meaning of its own to the organizer, so it
  * is named after what it did. Events one player wrote together become one entry: reversing 3 hands
- * and buying 1 again reads as removing 2.
+ * and buying 1 again reads as removing 2. A reversal of an event already reversed, which two devices
+ * offline can both write, did nothing and is left out, as the ledger counts it once.
  */
 export function gameRecord(events: readonly LedgerEvent[]): RecordEntry[] {
   const byId = new Map(events.map((e) => [e.id, e]));
   const bought = new Map<string, number>();
   const entries: RecordEntry[] = [];
+  const undone = new Set<string>();
 
   let index = 0;
   while (index < events.length) {
@@ -664,6 +666,10 @@ export function gameRecord(events: readonly LedgerEvent[]): RecordEntry[] {
       if (!event) break;
       const target = event.type === "reversal" ? byId.get(event.reversedEventId) : event;
       if (!target || target.type === "reversal") continue;
+      if (event.type === "reversal") {
+        if (undone.has(target.id)) continue;
+        undone.add(target.id);
+      }
 
       const { id } = event;
       const { playerId, chips } = target;
