@@ -1,6 +1,7 @@
 packages:
   - "apps/*"
   - "packages/*"
+  - "scripts"
 
 # The Supabase CLI fetches its own binary when it is installed
 onlyBuiltDependencies:

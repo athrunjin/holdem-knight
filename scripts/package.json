@@ -1,0 +1,26 @@
+{
+  "name": "@holdem-knight/scripts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tools for working on the app against the local Supabase: a standard seed and a before-capture of its pages.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "seed": "tsx src/seed/main.ts",
+    "capture": "tsx src/capture/main.ts",
+    "test": "vitest run",
+    "test:local": "vitest run --config vitest.local.config.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@holdem-knight/core": "workspace:*",
+    "@holdem-knight/db": "workspace:*",
+    "@supabase/supabase-js": "^2.119.2"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "playwright": "1.66.0-alpha-2026-11-09",
+    "tsx": "4.23.15",
+    "vitest": "5.0.5"
+  }
+}

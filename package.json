@@ -21,7 +21,9 @@
     "db:start": "pnpm --filter @holdem-knight/db db:start",
     "db:stop": "pnpm --filter @holdem-knight/db db:stop",
     "db:reset": "pnpm --filter @holdem-knight/db db:reset",
-    "db:env": "pnpm --filter @holdem-knight/db db:env"
+    "db:env": "pnpm --filter @holdem-knight/db db:env",
+    "seed:local": "pnpm -s --filter @holdem-knight/scripts seed",
+    "capture:before": "pnpm -s --filter @holdem-knight/scripts capture"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
