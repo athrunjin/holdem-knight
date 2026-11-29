@@ -245,8 +245,21 @@ describe("a player's copies of a game", () => {
       .from("player_game_views")
       .insert(copy(host.space, "g1", "p2"));
     expect(added.error?.code).toBe("42501");
+    // An update or a delete finds no row it may touch, and changes nothing
+    const changed = await reader.client
+      .from("player_game_views")
+      .update({ data: { ...copy(host.space, "g1", "p1").data, result: { total: 1 } } })
+      .eq("organizer_id", host.space)
+      .select();
+    expect(changed.data ?? []).toEqual([]);
     await reader.client.from("player_game_views").delete().eq("organizer_id", host.space);
     expect(await read(host)).toHaveLength(2);
+    const kept = await host.client
+      .from("player_game_views")
+      .select("data")
+      .eq("player_id", "p1")
+      .single();
+    expect(kept.data?.data.result.total).toBe(-600);
     for (const table of ["games", "players", "ledger_events", "game_summaries"]) {
       expect((await reader.client.from(table).select("*")).data, table).toEqual([]);
     }
