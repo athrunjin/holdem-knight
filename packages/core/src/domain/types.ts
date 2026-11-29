@@ -3,6 +3,8 @@
  *
  * Every record carries an organizer ID, leaving room for multiple organizers or clubs (ADR 0005).
  */
+import type { Charge, PlayerChargeStatus } from "../charges";
+import type { RecordEntry } from "../ledger";
 import type { Cents } from "../money";
 
 /** Timestamp in milliseconds. Timing data stores timestamps and computes differences (ADR 0001). */
@@ -624,11 +626,23 @@ export interface PlayerViewTerms {
   readonly rakeInSplit?: true;
 }
 
+/** One entry of a game's record as a player's copy has it: what they did, without whose it was. */
+export type PlayerRecordEntry = Omit<RecordEntry, "playerId">;
+
+/**
+ * The insurance result of the player who takes it, as the settlement page shows it: the seat's
+ * result before any split, and its share of a split. Together they are the row's `insurance`.
+ */
+export interface PlayerViewInsurance {
+  readonly beforeSplit: Cents;
+  readonly share: Cents;
+}
+
 /**
  * What one player reads of a settled game they played in: their own result, the transfers they
- * are part of, and what the game was played under, cut from the game's summary (ADR 0055). It
- * holds nothing of any other player but the name on the other side of their own transfers, and
- * nothing of what the game brought the host.
+ * are part of, what the game was played under, cut from the game's summary, and their own entries
+ * of its record (ADR 0055). It holds nothing of any other player but the name on the other side of
+ * their own transfers, and nothing of what the game brought the host.
  */
 export interface PlayerGameView {
   readonly gameId: string;
@@ -663,6 +677,32 @@ export interface PlayerGameView {
   /** Set when they are the player who collects. */
   readonly collecting?: true;
   readonly transfers: readonly PlayerViewTransfer[];
+  /**
+   * Their own entries of the game's record, oldest first: the Buy-in record and the rest of what
+   * they did. Empty for a player with none. Missing on a copy written before copies had it, which
+   * counts as out of date and is written again.
+   */
+  readonly record?: readonly PlayerRecordEntry[];
+  /**
+   * Their time at the table and what it comes to, as the settlement page works it out. Missing in a
+   * game with no table fee or wages, and on a copy written before copies had it.
+   */
+  readonly chargeStatus?: Omit<PlayerChargeStatus, "playerId">;
+  /**
+   * Their table fee and wages at each rate, as the settlement page lists them: the ones they were
+   * let off among them, marked, with what they would have come to. Those not let off add up to
+   * the row's `wage` and `tableFee`. Empty with none. Missing on a copy written before copies had
+   * them, which counts as out of date and is written again.
+   */
+  readonly charges?: readonly Omit<Charge, "playerId">[];
+  /** Set for the player who takes the insurance result. */
+  readonly insurance?: PlayerViewInsurance;
+  /**
+   * Set on a copy written without `record`, `chargeStatus`, `charges` and `insurance` because they
+   * did not add up to the row: the books were worked out otherwise than the summary was. The rest
+   * of the copy is whole, and it is current for its summary all the same.
+   */
+  readonly linesLeftOut?: true;
 }
 
 export interface Player {

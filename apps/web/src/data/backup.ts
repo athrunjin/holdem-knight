@@ -8,6 +8,7 @@ import {
   type LegacyGame,
   ORGANIZER_PLAYER_ID,
   RAKE_PLAYER_ID,
+  type RecordKind,
   upgradeLegacyGame,
 } from "@holdem-knight/core";
 import { z } from "zod";
@@ -420,6 +421,26 @@ export const gameSummarySchema = z.object({
   ),
 });
 
+const chargeKind = z.enum(["table_fee", "wage"]);
+const wagePart = z.string().regex(/^(base|adjusted|time-[1-3]|after-[1-3])$/);
+const minutes = z.number().int().nonnegative();
+
+/** What a player's own entries of a game's record can be: everything but the rake, the host's. */
+const PLAYER_RECORD_KINDS = [
+  "buy_in",
+  "rebuy",
+  "reduce",
+  "remove",
+  "stack_set",
+  "stack_undo",
+  "cash_out",
+  "return",
+  "insurance_buy",
+  "insurance_hit",
+  "insurance_miss",
+  "insurance_undo",
+] as const satisfies readonly RecordKind[];
+
 /**
  * What a player's copy of a settled game may hold in an account's storage (ADR 0055). It is cut
  * from the game's summary, so like the summary it is no part of a backup. Every field it has is
@@ -454,17 +475,7 @@ export const playerGameViewSchema = z.object({
   difference: money,
   imbalanceHandling: gameFields.imbalanceHandling,
   result: summaryPlayerSchema,
-  waived: z
-    .array(
-      z.object({
-        kind: z.enum(["table_fee", "wage"]),
-        part: z
-          .string()
-          .regex(/^(base|adjusted|time-[1-3]|after-[1-3])$/)
-          .optional(),
-      }),
-    )
-    .optional(),
+  waived: z.array(z.object({ kind: chargeKind, part: wagePart.optional() })).optional(),
   plan: z.enum(["fewest", "organizer", "player"]),
   collecting: z.literal(true).optional(),
   transfers: z.array(
@@ -479,6 +490,33 @@ export const playerGameViewSchema = z.object({
       badAt: timestamp.optional(),
     }),
   ),
+  // Missing on a copy written before copies held them
+  record: z
+    .array(z.object({ id, kind: z.enum(PLAYER_RECORD_KINDS), chips, occurredAt: timestamp }))
+    .optional(),
+  chargeStatus: z
+    .object({
+      seatedMs: minutes,
+      tableFee: money,
+      wageParts: z.array(z.object({ part: wagePart, hourly: money, minutes, amount: money })),
+      tableFeeShortMs: minutes,
+    })
+    .optional(),
+  charges: z
+    .array(
+      z.object({
+        kind: chargeKind,
+        part: wagePart.optional(),
+        amount: money,
+        hourly: money.optional(),
+        minutes: minutes.optional(),
+        waived: z.boolean(),
+      }),
+    )
+    .optional(),
+  insurance: z.object({ beforeSplit: money, share: money }).optional(),
+  // Set where the lines did not add up to the row, and were left out
+  linesLeftOut: z.literal(true).optional(),
 });
 
 const backupSchema = z.object({ games: z.array(gameSchema), ...collections });

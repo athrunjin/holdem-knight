@@ -1,4 +1,10 @@
-import { chipsToCents, type Game, gameRecord, type LedgerEvent } from "@holdem-knight/core";
+import {
+  chipsToCents,
+  type Game,
+  gameRecord,
+  type LedgerEvent,
+  type PlayerRecordEntry,
+} from "@holdem-knight/core";
 import { ChevronRight, LogIn, LogOut } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { t } from "@/i18n";
@@ -121,13 +127,25 @@ function countOf(handChips: number | undefined) {
  * down, topped up, handed back or stepped away, what they hold after it, and what they took out.
  */
 export function buyInRecordOf(
-  { handChips }: Pick<Game, "handChips">,
+  game: Pick<Game, "handChips">,
   events: readonly LedgerEvent[],
   playerId: string,
   leaving?: BuyInRecordProps["leaving"],
 ) {
-  const count = countOf(handChips);
   const entries = gameRecord(events).filter((entry) => entry.playerId === playerId);
+  return buyInRecordFrom(game, entries, leaving);
+}
+
+/**
+ * The same rows made from one player's own entries of the game's record, oldest first: the ones
+ * the ledger gives, or the ones a player's copy of the game holds.
+ */
+export function buyInRecordFrom(
+  { handChips }: Pick<Game, "handChips">,
+  entries: readonly PlayerRecordEntry[],
+  leaving?: BuyInRecordProps["leaving"],
+) {
+  const count = countOf(handChips);
   let held = 0;
   let left = leaving;
   const rows = entries.flatMap((entry, index): RecordRow[] => {

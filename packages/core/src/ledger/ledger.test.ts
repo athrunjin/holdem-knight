@@ -572,6 +572,60 @@ describe("gameRecord", () => {
       "b cash_out",
     ]);
   });
+
+  it("leaves out a buy reversed again, as two devices offline can both write", () => {
+    const events = [
+      at(1, chip("1", "buy_in", "a", 500)),
+      at(2, chip("2", "rebuy", "a", 500)),
+      at(3, reversal("r1", "2")),
+      at(4, reversal("r2", "2")),
+    ];
+    expect(kinds(events)).toEqual(["buy_in 500", "rebuy 500", "reduce 500"]);
+    // The ledger counts it once too
+    expect(summarizeByPlayer(events)[0]?.boughtChips).toBe(500);
+  });
+
+  it("leaves out a reversal written twice in one change", () => {
+    const events = [
+      at(1, chip("1", "buy_in", "a", 1500)),
+      at(2, reversal("r1", "1")),
+      at(2, reversal("r2", "1")),
+      at(2, chip("2", "buy_in", "a", 500)),
+    ];
+    expect(kinds(events)).toEqual(["buy_in 1500", "reduce 1000"]);
+    expect(summarizeByPlayer(events)[0]?.boughtChips).toBe(500);
+  });
+
+  it("names one return for a leave taken back twice, and one undo for insurance", () => {
+    const purchase: LedgerEvent = {
+      ...base,
+      id: "i",
+      occurredAt: 2,
+      type: "insurance_buy",
+      playerId: "a",
+      chips: 50,
+      payoutChips: 100,
+      outs: 8,
+      oddsHundredths: 200,
+      street: "turn",
+    };
+    const events = [
+      at(1, chip("1", "buy_in", "a", 500)),
+      purchase,
+      at(3, reversal("u1", "i")),
+      at(4, reversal("u2", "i")),
+      at(5, chip("2", "cash_out", "a", 450)),
+      at(6, reversal("r1", "2")),
+      at(7, reversal("r2", "2")),
+    ];
+    expect(kinds(events)).toEqual([
+      "buy_in 500",
+      "insurance_buy 50",
+      "insurance_undo 50",
+      "cash_out 450",
+      "return 450",
+    ]);
+  });
 });
 
 describe("insurance", () => {

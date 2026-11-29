@@ -1,6 +1,6 @@
 # 0055. A settled game keeps a copy for each player in it, read by the account linked to the record
 
-- Status: Accepted
+- Status: Superseded in part by [0057](0057-a-players-copy-carries-their-card.md)
 - Date: 2026-11-29
 
 ## Context
