@@ -734,25 +734,77 @@ describe("the players' copies of a game", () => {
     expect(await other.repository.playerViews.list()).toEqual([]);
   });
 
-  it("stop the sender as a summary would, where the account lacks the player's record", async () => {
-    const { server, sync, repository } = device();
+  it("are let go where the account turns one down, and never hold back the books after them", async () => {
+    const { db, server, sync, repository } = device();
     sync.stop();
     await repository.games.save(game("g", { status: "settled", settledAt: 2 }));
+    await repository.players.save(player("p", "老王"));
+    // The account has no record of this player, and turns its copy down
     await repository.playerViews.replace("g", [view("g", "nobody")]);
+    await repository.ledger.append(buyIn("e", "g"));
     sync.start();
-    expect(await sync.flush()).toBe("refused");
+
+    expect(await sync.flush()).toBe("sent");
+    expect(server.snapshot().books.ledgerEvents.map(({ id }) => id)).toEqual(["e"]);
+    expect(server.snapshot().playerViews).toEqual([]);
+    expect(await db.outbox.count()).toBe(0);
+    // The device's copy goes too, so the summaries make it again
+    expect(await repository.playerViews.list()).toEqual([]);
 
     const statuses: SyncStatus[] = [];
     const unwatch = sync.watch((status) => statuses.push(status));
-    await vi.waitFor(() => expect(statuses.at(-1)?.refused).toBe(true));
+    await vi.waitFor(() => expect(statuses.at(-1)?.pending).toBe(0));
     unwatch();
-    expect(statuses.at(-1)?.stoppedAt).toEqual({
-      kind: "summary",
-      removed: false,
-      gameId: "g",
-      code: 409,
-    });
-    expect(server.snapshot().playerViews).toEqual([]);
+    expect(statuses.at(-1)?.refused).toBe(false);
+    expect(statuses.at(-1)).not.toHaveProperty("stoppedAt");
+  });
+
+  it("keep the device's copy that a later change still waits to send", async () => {
+    const { db, server, sync, repository } = device();
+    sync.stop();
+    await repository.games.save(game("g", { status: "settled", settledAt: 2 }));
+    await repository.players.save(player("p", "老王"));
+    await repository.playerViews.replace("g", [view("g", "p", 50)]);
+    await repository.playerViews.replace("g", [view("g", "p", 60)]);
+    let refused = false;
+    server.fate = (call) => {
+      if (refused || call.kind !== "send" || call.change.kind !== "save") return "ok";
+      if (call.change.list !== "playerViews") return "ok";
+      refused = true;
+      return 403;
+    };
+    sync.start();
+
+    expect(await sync.flush()).toBe("sent");
+    expect(await db.outbox.count()).toBe(0);
+    expect(await repository.playerViews.list()).toEqual([view("g", "p", 60)]);
+    expect(server.snapshot().playerViews).toEqual([
+      { id: "g", organizerId: SPACE, views: [view("g", "p", 60)] },
+    ]);
+  });
+
+  it("are left as the device has them by a pull that cannot read them, which brings the rest", async () => {
+    const { server, sync, repository } = device();
+    await repository.games.save(game("g", { status: "settled", settledAt: 2 }));
+    await repository.players.save(player("p", "老王"));
+    await repository.playerViews.replace("g", [view("g", "p")]);
+    expect(await sync.flush()).toBe("sent");
+
+    server.viewsUnreadable = true;
+    server.put("players", player("q", "小李"));
+    const fresh = device({ server });
+    await fresh.sync.pull();
+    expect(await fresh.sync.pulled()).toBe(true);
+    expect((await fresh.repository.players.list()).map(({ id }) => id).toSorted()).toEqual([
+      "p",
+      "q",
+    ]);
+    expect(await fresh.repository.playerViews.list()).toEqual([]);
+
+    // A device that has them keeps them, though the account's could not be read
+    await sync.pull();
+    expect(await repository.players.get("q")).toEqual(player("q", "小李"));
+    expect(await repository.playerViews.list()).toEqual([view("g", "p")]);
   });
 });
 

@@ -59,7 +59,7 @@ const BY_GAME = new Set<BookList>(["gameSummaries", "playerViews"]);
 export interface FakeServer extends Remote {
   readonly space: OrganizerId;
   /** What the space holds now, lists sorted by ID */
-  snapshot(): Snapshot;
+  snapshot(): Required<Snapshot>;
   /** Decides each call's fate, in the order calls come */
   fate: (call: Call) => Fate;
   /** Held before each call is done, so a test can let calls through one at a time */
@@ -68,6 +68,8 @@ export interface FakeServer extends Remote {
   readonly arrived: Change[];
   /** The most calls that were under way at once */
   readonly mostAtOnce: number;
+  /** Set to have the players' copies fail to be read, as a pull then leaves them out */
+  viewsUnreadable?: boolean;
   /** Puts records in the space as another device would have */
   put(list: BookList, record: Identified): void;
 }
@@ -125,7 +127,7 @@ export function createFakeServer(space: OrganizerId): FakeServer {
     }
   }
 
-  function snapshot(): Snapshot {
+  function snapshot(): Required<Snapshot> {
     const sorted = (list: BookList) =>
       [...table(list).values()]
         .map((record) => structuredClone(record))
@@ -153,7 +155,11 @@ export function createFakeServer(space: OrganizerId): FakeServer {
         apply(change);
         arrived.push(change);
       }),
-    pull: () => call({ kind: "pull" }, snapshot),
+    pull: () =>
+      call({ kind: "pull" }, () => {
+        const { playerViews, ...rest } = snapshot();
+        return server.viewsUnreadable ? rest : { ...rest, playerViews };
+      }),
     restore: (data) =>
       call({ kind: "restore" }, (): RestoreResult => {
         const records = LISTS.flatMap((list) =>

@@ -55,9 +55,10 @@ export function createSupabaseRemote(client: SupabaseClient, space: OrganizerId)
       const [books, summaries, views] = await Promise.all([
         account.backup.exportAll(),
         account.gameSummaries.list(),
-        account.playerViews.list(),
+        // The copies are derived: a space whose copies cannot be read still opens (ADR 0055)
+        account.playerViews.list().catch(() => undefined),
       ]);
-      return { books, summaries, playerViews: groupViews(space, views) };
+      return { books, summaries, ...(views && { playerViews: groupViews(space, views) }) };
     },
     restore: (data) => account.backup.restore(data),
   };

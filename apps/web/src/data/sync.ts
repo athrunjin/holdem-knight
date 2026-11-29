@@ -27,8 +27,11 @@ import { StorageError } from "./supabase-repository";
 export interface Snapshot {
   readonly books: BackupData;
   readonly summaries: readonly GameSummary[];
-  /** The players' copies of each game, as one record a game (ADR 0055) */
-  readonly playerViews: readonly GameViews[];
+  /**
+   * The players' copies of each game, as one record a game (ADR 0055). Missing where they could
+   * not be read: the device's copies are then left as they are.
+   */
+  readonly playerViews?: readonly GameViews[];
 }
 
 /** The account's side, as the device talks to it. Each call fails with the account's answer. */
@@ -201,6 +204,10 @@ export async function stoppedAtOf(
 
 export type FlushResult = "sent" | "waiting" | "refused";
 
+/** Whether a change is of the players' copies, which are best-effort on the way up (ADR 0055). */
+const isCopy = (change: Change) =>
+  (change.kind === "save" || change.kind === "remove") && change.list === "playerViews";
+
 interface Options {
   readonly db: AccountDatabase;
   readonly remote: Remote;
@@ -300,7 +307,25 @@ export function createSync({
       });
   }
 
-  /** Sends what is waiting, oldest first, until it is all sent or one cannot be. Under the lock. */
+  /**
+   * Lets go of a players' copy the account turned down, and of the device's copy it would have
+   * sent, unless a later change waits for it: copies are worked out from the books, and
+   * `currentSummaries` makes them again (ADR 0055). Nothing of the books waits behind one.
+   */
+  async function dropCopy({ seq, change }: OutboxEntry) {
+    await db.transaction("rw", db.outbox, db.playerViews, async () => {
+      if (seq !== undefined) await db.outbox.delete(seq);
+      if (change.kind !== "save") return;
+      const { id } = change.record;
+      const waiting = await db.outbox.where("keys").equals(recordKey("playerViews", id)).count();
+      if (waiting === 0) await db.playerViews.delete(id);
+    });
+  }
+
+  /**
+   * Sends what is waiting, oldest first, until it is all sent or one cannot be, but for players'
+   * copies the account turns down, which are let go. Under the lock.
+   */
   async function flushHeld(): Promise<FlushResult> {
     let renewed = false;
     for (;;) {
@@ -316,6 +341,10 @@ export function createSync({
         if (kind === "reauth" && !renewed) {
           renewed = true;
           if (await reauth().catch(() => false)) continue;
+        }
+        if (kind === "refused" && isCopy(entry.change)) {
+          await dropCopy(entry);
+          continue;
         }
         if (kind === "refused") {
           const message = error instanceof Error ? error.message : String(error);
@@ -357,7 +386,16 @@ export function createSync({
         books[list],
       ]),
       ["gameSummaries", db.gameSummaries as unknown as AnyTable, summaries],
-      ["playerViews", db.playerViews as unknown as AnyTable, playerViews],
+      // Copies that could not be read are left as the device has them
+      ...(playerViews
+        ? [
+            ["playerViews", db.playerViews as unknown as AnyTable, playerViews] satisfies [
+              BookList,
+              AnyTable,
+              readonly Identified[],
+            ],
+          ]
+        : []),
     ];
     const changed = await db.transaction(
       "rw",
