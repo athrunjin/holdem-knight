@@ -407,6 +407,62 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       ]);
     });
 
+    it("keeps a hand worked from counts of outs and a hand begun with the board dealt whole", async () => {
+      await repository.games.save(game("g1", me, 1));
+      const quick: InsuranceHand = {
+        ...hand("quick", me, "g1", 1),
+        status: "done",
+        step: "summary",
+        players: [
+          { playerId: "p1", chips: 1000, cover: false, cards: [] },
+          { playerId: "p2", chips: 1000, cover: true, cards: [] },
+        ],
+        quick: { leaders: { turn: "p1", river: "p2" }, winnerIds: ["p2"] },
+        purchases: [
+          {
+            id: "b1",
+            offerKey: "quick:overtake",
+            playerId: "p1",
+            street: "turn",
+            outs: [],
+            outsCount: 8,
+            oddsHundredths: 400,
+            premiumChips: 100,
+            payoutChips: 400,
+            hit: true,
+          },
+          {
+            id: "b2",
+            offerKey: "quick:tie",
+            playerId: "p2",
+            street: "river",
+            outs: [],
+            outsCount: 3,
+            tie: true,
+            oddsHundredths: 1100,
+            premiumChips: 50,
+            payoutChips: 550,
+            hit: false,
+          },
+        ],
+      };
+      const entered: InsuranceHand = {
+        ...hand("entered", me, "g1", 2),
+        step: "deal",
+        players: [
+          { playerId: "p1", chips: 1000, cover: false, cards: [0, 1] },
+          { playerId: "p2", chips: 1000, cover: true, cards: [2, 3] },
+        ],
+        board: [10, 20, 30, 40],
+        enteredBoardCards: 4,
+        declined: ["river:p1"],
+      };
+      await repository.insuranceHands.save(quick);
+      await repository.insuranceHands.save(entered);
+
+      expect(await repository.insuranceHands.listByGame("g1")).toEqual([quick, entered]);
+    });
+
     it("keeps one summary for a game, replaced on saving and deleted", async () => {
       await repository.games.save(game("g1", me, 1));
       await repository.games.save(game("g2", me, 2));

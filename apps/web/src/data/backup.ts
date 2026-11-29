@@ -280,6 +280,14 @@ const insuranceHandSchema = z.object({
   pools: z.array(chips),
   presetPools: z.boolean().optional(),
   board: z.array(card).max(5),
+  enteredBoardCards: z.number().int().min(0).max(5).optional(),
+  /** A hand worked from counts of outs, which has no cards and no board. */
+  quick: z
+    .object({
+      leaders: z.object({ turn: id.optional(), river: id.optional() }),
+      winnerIds: z.array(id).optional(),
+    })
+    .optional(),
   purchases: z.array(
     z.object({
       id,
@@ -287,6 +295,8 @@ const insuranceHandSchema = z.object({
       playerId: id,
       street,
       outs: z.array(card),
+      /** How many cards were sold, in a hand worked from counts of outs. */
+      outsCount: chips.optional(),
       tie: z.boolean().optional(),
       oddsHundredths: chips.positive(),
       premiumChips: chips,
