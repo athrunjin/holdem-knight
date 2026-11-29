@@ -397,7 +397,17 @@ export const gameSummarySchema = z.object({
   absorbed: money,
   players: z.array(summaryPlayerSchema),
   collectorId: id.optional(),
-  transfers: z.array(z.object({ from: id, to: id, amount: money, done: z.boolean() })),
+  transfers: z.array(
+    z.object({
+      from: id,
+      to: id,
+      amount: money,
+      done: z.boolean(),
+      doneAt: timestamp.optional(),
+      bad: z.literal(true).optional(),
+      badAt: timestamp.optional(),
+    }),
+  ),
 });
 
 /**

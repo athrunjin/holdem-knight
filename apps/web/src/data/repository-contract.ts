@@ -424,6 +424,21 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect((await repository.gameSummaries.list()).map(({ id }) => id)).toEqual(["g2"]);
     });
 
+    it("keeps a summary's transfers whole: when each was made, and its bad debt", async () => {
+      await repository.games.save(game("g1", me, 1));
+      const kept: GameSummary = {
+        ...summary("g1", me, 100),
+        transfers: [
+          { from: "p1", to: "organizer", amount: cents(600), done: true, doneAt: 7 },
+          { from: "p2", to: "organizer", amount: cents(300), done: false, bad: true, badAt: 9 },
+          { from: "organizer", to: "p3", amount: cents(900), done: false },
+        ],
+      };
+      await repository.gameSummaries.save(kept);
+
+      expect(await repository.gameSummaries.list()).toEqual([kept]);
+    });
+
     it("keeps summaries out of a backup", async () => {
       await repository.games.save(game("g1", me, 1));
       await repository.gameSummaries.save(summary("g1", me, 100));

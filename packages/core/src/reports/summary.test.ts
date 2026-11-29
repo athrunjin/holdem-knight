@@ -216,6 +216,11 @@ describe("isSummaryCurrent", () => {
     expect(isSummaryCurrent(timeless, gameSummary(timeless, played(), context))).toBe(true);
   });
 
+  it("ends for a summary kept by an earlier version of how summaries are made", () => {
+    const earlier = { ...summary, basis: JSON.stringify([1, SETTLED_AT, null, []]) };
+    expect(isSummaryCurrent(game(), earlier)).toBe(false);
+  });
+
   it("does not depend on the order the marks were made in", () => {
     const one = { from: "b", to: "a", amount: cents(100) };
     const two = { from: "c", to: "a", amount: cents(200) };
