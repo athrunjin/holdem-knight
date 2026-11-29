@@ -16,7 +16,8 @@ From the repository's root:
 pnpm test          # includes the in-process tests
 pnpm db:start      # start the local Supabase and apply the migrations (needs Docker); returns once it sends the emails in supabase/templates
 pnpm db:env        # point the app's dev server at it (writes apps/web/.env.local)
-pnpm test:local    # the tests that need it running, here and in apps/web
+pnpm test:local    # the tests that need it running, here, in apps/web and in scripts
+pnpm seed:local    # the standard scenario for looking at the app (see below); --clean deletes it
 pnpm db:reset      # empty the local database and apply every migration again
 pnpm db:stop       # stop it; the data stays until the next reset
 ```
@@ -31,6 +32,12 @@ While it runs:
 | Database | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
 
 `pnpm --filter @holdem-knight/db db:status` prints these with the local keys. The keys are the same on every machine and open nothing but the local stack.
+
+`pnpm seed:local` and `pnpm capture:before` live in `scripts/` (the `@holdem-knight/scripts` workspace). They read the
+stack's address from the CLI as `src/local/stack.ts` does and refuse any that is not `localhost`, `127.0.0.1` or
+`[::1]`; no address is taken from an argument or an `.env` file. The seed's accounts are on `seed.localhost` with
+one password, both in `scripts/src/seed/accounts.ts`. `pnpm test:local` seeds and clears them as well, so seed again
+after it.
 
 ## Changing the tables
 

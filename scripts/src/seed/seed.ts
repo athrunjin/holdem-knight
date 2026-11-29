@@ -1,0 +1,264 @@
+/**
+ * Writes the standard scenario to the local Supabase, and clears it away. Each account signs in
+ * with the public key and its books are written through the app's own repository, the one its
+ * sync sends every change through (`createSupabaseRemote`), so row-level security and the
+ * records' schemas apply as they do in the app. The secret key only makes and deletes the
+ * accounts, and counts what is left.
+ */
+import { formatMoney, ORGANIZER_PLAYER_ID } from "@holdem-knight/core";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createSupabaseRepository } from "@/data/supabase-repository";
+import { TERMS_VERSION } from "@/lib/terms";
+
+import type { LocalClients } from "../local/guard";
+import { HOST_A, PLAYER_C, SEED_ACCOUNTS, SEED_PASSWORD, type SeedAccount } from "./accounts";
+import {
+  C_RECORD_ID,
+  hostBooks,
+  hostFigure,
+  playerBooks,
+  type SeededBooks,
+  type SeededGame,
+} from "./scenario";
+
+/** The tables an account's books are kept in, counted for the seed's spaces and accounts. */
+const SPACE_TABLES = [
+  "games",
+  "players",
+  "ledger_events",
+  "game_summaries",
+  "player_game_views",
+  "record_assignments",
+] as const;
+
+export type Counts = Record<(typeof SPACE_TABLES)[number] | "accounts" | "spaces", number>;
+
+async function seedUsers(admin: SupabaseClient) {
+  const wanted = new Set(SEED_ACCOUNTS.map(({ email }) => email));
+  const found: { id: string; email: string }[] = [];
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    for (const user of data.users) {
+      if (user.email && wanted.has(user.email)) found.push({ id: user.id, email: user.email });
+    }
+    if (data.users.length < 1000) return found;
+  }
+}
+
+/** What the seed's accounts have in the database now: 0 everywhere once they are cleared. */
+export async function countSeed(admin: SupabaseClient): Promise<Counts> {
+  const users = (await seedUsers(admin)).map(({ id }) => id);
+  const counts = { accounts: users.length } as Counts;
+  const spaces =
+    users.length === 0
+      ? []
+      : ((await admin.from("organizers").select("id").in("owner_id", users)).data ?? []).map(
+          ({ id }) => id as string,
+        );
+  counts.spaces = spaces.length;
+  for (const table of SPACE_TABLES) {
+    if (spaces.length === 0) {
+      counts[table] = 0;
+      continue;
+    }
+    const { count, error } = await admin
+      .from(table)
+      .select("*", { count: "exact", head: true })
+      .in("organizer_id", spaces);
+    if (error) throw new Error(`${table}: ${error.message}`);
+    counts[table] = count ?? 0;
+  }
+  return counts;
+}
+
+/** Deletes the seed's accounts; their spaces and everything in them go with them. */
+export async function clean(clients: LocalClients): Promise<{ removed: Counts; left: Counts }> {
+  const removed = await countSeed(clients.admin);
+  for (const { id } of await seedUsers(clients.admin)) {
+    const { error } = await clients.admin.auth.admin.deleteUser(id);
+    if (error) throw error;
+  }
+  return { removed, left: await countSeed(clients.admin) };
+}
+
+interface Signed {
+  readonly account: SeedAccount;
+  readonly client: SupabaseClient;
+  readonly userId: string;
+  readonly space: string;
+  readonly code: string;
+}
+
+async function createAndSignIn(clients: LocalClients, account: SeedAccount): Promise<Signed> {
+  const created = await clients.admin.auth.admin.createUser({
+    email: account.email,
+    password: SEED_PASSWORD,
+    email_confirm: true,
+    user_metadata: { display_name: account.displayName, terms_version: TERMS_VERSION },
+  });
+  if (created.error) throw created.error;
+  const client = clients.app();
+  const signedIn = await client.auth.signInWithPassword({
+    email: account.email,
+    password: SEED_PASSWORD,
+  });
+  if (signedIn.error) throw signedIn.error;
+  const userId = signedIn.data.user.id;
+  const space = await client.from("organizers").select("id").eq("owner_id", userId).single();
+  if (space.error) throw new Error(`${account.email}'s space: ${space.error.message}`);
+  const profile = await client.from("profiles").select("code").eq("id", userId).single();
+  if (profile.error) throw new Error(`${account.email}'s profile: ${profile.error.message}`);
+  return {
+    account,
+    client,
+    userId,
+    space: space.data.id as string,
+    code: profile.data.code as string,
+  };
+}
+
+/** Writes the books as the device sends them: records first, then each game and what follows it. */
+async function writeBooks({ client, space }: Signed, books: SeededBooks) {
+  const repository = createSupabaseRepository(client, space);
+  for (const player of books.players) {
+    if (player.id === ORGANIZER_PLAYER_ID) await repository.players.ensure(player);
+    else await repository.players.save(player);
+  }
+  for (const { game, events, summary, views } of books.games) {
+    await repository.games.save(game);
+    await repository.ledger.appendMissing(events);
+    if (summary) {
+      await repository.gameSummaries.save(summary);
+      await repository.playerViews.replace(game.id, views);
+    }
+  }
+}
+
+async function rpc(client: SupabaseClient, fn: string, args: Record<string, unknown> = {}) {
+  const { data, error } = await client.rpc(fn, args);
+  if (error) throw new Error(`${fn}: ${error.message}`);
+  return data as unknown;
+}
+
+/** A's record 阿杰 assigned to C by C's code, and confirmed by C. */
+async function assign(host: Signed, player: Signed) {
+  const assigned = await rpc(host.client, "assign_record", {
+    space: host.space,
+    record: C_RECORD_ID,
+    code: player.code,
+  });
+  if (assigned !== "assigned") throw new Error(`assign_record answered ${String(assigned)}`);
+  const mine = (await rpc(player.client, "my_assignments")) as { id: string; status: string }[];
+  const pending = mine.find(({ status }) => status === "pending");
+  if (!pending) throw new Error("C has no assignment to confirm");
+  const confirmed = await rpc(player.client, "confirm_assignment", { assignment: pending.id });
+  if (confirmed !== "confirmed")
+    throw new Error(`confirm_assignment answered ${String(confirmed)}`);
+}
+
+const money = (amount: number) =>
+  formatMoney(amount as never, { currency: "CNY", locale: "zh-CN", signDisplay: "exceptZero" });
+
+/** What a spec names a game's row by. */
+function gameEntry(owner: SeedAccount, seeded: SeededGame) {
+  const { game, summary } = seeded;
+  const options = (["insurance", "wage", "tableFee", "rake"] as const).filter(
+    (option) => game[option] !== undefined,
+  );
+  const figure = summary && hostFigure(summary);
+  const transfers = summary?.transfers ?? [];
+  return {
+    id: seeded.id,
+    owner: owner.key,
+    name: seeded.name,
+    state: seeded.state,
+    link: `/games/${seeded.id}`,
+    day: summary?.day,
+    options,
+    ...(figure && {
+      hostFigure: money(figure.total),
+      hostFigureCents: figure.total,
+      parts: Object.fromEntries(
+        Object.entries(figure.parts)
+          .filter(([, amount]) => amount !== 0)
+          .map(([part, amount]) => [part, money(amount)]),
+      ),
+    }),
+    marks: {
+      owed: transfers.some(({ done, bad }) => !done && !bad),
+      badDebt: transfers.some(({ done, bad }) => !done && bad === true),
+    },
+    ...(summary && {
+      players: Object.fromEntries(
+        summary.players.map((player) => [
+          player.playerId,
+          {
+            total: money(player.total),
+            chipNet: money(player.chipNet),
+            ...(player.share !== 0 && { share: money(player.share) }),
+            ...(player.insurance !== 0 && { insurance: money(player.insurance) }),
+            ...(player.wage !== 0 && { wage: money(player.wage) }),
+            ...(player.tableFee !== 0 && { tableFee: money(player.tableFee) }),
+          },
+        ]),
+      ),
+    }),
+  };
+}
+
+export interface Scenario {
+  readonly note: string;
+  readonly seededAt: string;
+  readonly password: string;
+  readonly accounts: Record<
+    "a" | "c",
+    {
+      readonly displayName: string;
+      readonly email: string;
+      readonly origin: string;
+      readonly role: string;
+      readonly userId: string;
+      readonly space: string;
+      readonly code: string;
+    }
+  >;
+  readonly assignment: { readonly host: "a"; readonly record: string; readonly account: "c" };
+  readonly games: ReturnType<typeof gameEntry>[];
+  readonly counts: Counts;
+}
+
+/** Clears the seed's accounts, then makes the scenario again: the same state however often it runs. */
+export async function seed(clients: LocalClients, now = Date.now()): Promise<Scenario> {
+  await clean(clients);
+  const host = await createAndSignIn(clients, HOST_A);
+  const player = await createAndSignIn(clients, PLAYER_C);
+  const a = hostBooks(host.space, now);
+  const c = playerBooks(player.space, now);
+  await writeBooks(host, a);
+  await writeBooks(player, c);
+  await assign(host, player);
+  await Promise.all([host.client.auth.signOut(), player.client.auth.signOut()]);
+
+  const accountEntry = ({ account, userId, space, code }: Signed) => ({
+    displayName: account.displayName,
+    email: account.email,
+    origin: account.origin,
+    role: account.role,
+    userId,
+    space,
+    code,
+  });
+  return {
+    note: "Local Supabase only. Made by `pnpm seed:local`; `pnpm seed:local --clean` deletes it.",
+    seededAt: new Date(now).toISOString(),
+    password: SEED_PASSWORD,
+    accounts: { a: accountEntry(host), c: accountEntry(player) },
+    assignment: { host: "a", record: C_RECORD_ID, account: "c" },
+    games: [
+      ...a.games.map((game) => gameEntry(HOST_A, game)),
+      ...c.games.map((game) => gameEntry(PLAYER_C, game)),
+    ],
+    counts: await countSeed(clients.admin),
+  };
+}

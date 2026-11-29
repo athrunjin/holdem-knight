@@ -1,0 +1,64 @@
+/**
+ * The seed against the local Supabase (`pnpm test:local`): it makes the scenario, makes it again
+ * with the same result, and clears it away to nothing. It deletes the seed's accounts, so a
+ * session's own seed is gone afterwards: run `pnpm seed:local` again.
+ */
+import { afterAll, describe, expect, it } from "vitest";
+
+import { localClients } from "../local/guard";
+import { clean, countSeed, seed } from "./seed";
+
+const clients = localClients();
+
+afterAll(async () => {
+  await clean(clients);
+});
+
+describe("pnpm seed:local", () => {
+  it("makes the scenario, the same each time, and clears it away", async () => {
+    const first = await seed(clients);
+    const expected = {
+      accounts: 2,
+      spaces: 2,
+      games: 9,
+      players: 9,
+      game_summaries: 7,
+      record_assignments: 1,
+    };
+    expect(first.counts).toMatchObject(expected);
+    expect(first.counts.ledger_events).toBeGreaterThan(0);
+    expect(first.counts.player_game_views).toBeGreaterThan(0);
+
+    const g1 = first.games.find(({ id }) => id === "g1");
+    expect(g1).toMatchObject({
+      owner: "a",
+      state: "settled",
+      hostFigure: "+¥5,002.10",
+      options: ["insurance", "wage", "tableFee", "rake"],
+    });
+    // As the app reads it: the summary A's account keeps for g1
+    const kept = await clients.admin
+      .from("game_summaries")
+      .select("data")
+      .eq("organizer_id", first.accounts.a.space)
+      .eq("id", "g1")
+      .single();
+    expect(kept.error).toBeNull();
+    expect(kept.data?.data.income.rake).toBeGreaterThan(0);
+
+    const assignment = await clients.admin
+      .from("record_assignments")
+      .select("status, player_id")
+      .eq("organizer_id", first.accounts.a.space)
+      .single();
+    expect(assignment.data).toEqual({ status: "confirmed", player_id: "p-ajie" });
+
+    const again = await seed(clients);
+    expect(again.counts).toEqual(first.counts);
+
+    const { removed, left } = await clean(clients);
+    expect(removed).toEqual(first.counts);
+    expect(Object.values(left).every((count) => count === 0)).toBe(true);
+    expect(Object.values(await countSeed(clients.admin)).every((count) => count === 0)).toBe(true);
+  });
+});

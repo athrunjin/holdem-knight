@@ -23,6 +23,8 @@ pnpm check            # Full pre-commit check: lint + typecheck + test + build
 pnpm db:start         # Start the local Supabase and apply the migrations (needs Docker)
 pnpm db:env           # Point the dev server at it; without it the app has no sign-in and runs as a guest only
 pnpm test:local       # Tests through its sign-in and API; pnpm db:reset empties it, pnpm db:stop stops it
+pnpm seed:local       # The standard scenario on the local Supabase; --clean deletes it
+pnpm capture:before   # Screenshots and row text of the pages that list games (needs the dev server on 5174)
 ```
 
 ## Structure and layers
@@ -34,6 +36,8 @@ pnpm test:local       # Tests through its sign-in and API; pnpm db:reset empties
   the local Supabase (ADR 0044). A migration that has been applied to a project is never edited.
 - `apps/web`: React 19 + Vite + TanStack Router (file routes in `src/routes/`;
   `routeTree.gen.ts` is generated and must be committed) + Tailwind v4. Display and interaction only.
+- `scripts`: development tools for the local Supabase (`pnpm seed:local`, `pnpm capture:before`). They reuse the app's
+  repository and helpers by the `@/` alias, so the seed writes as the app does; nothing imports `scripts`.
 - Dependencies point from `apps` to `packages`, never the other way.
 
 ## Rules
@@ -77,3 +81,20 @@ The logo, icons and brand rules are in `docs/brand/README.md` (ADR 0021).
 - The session that runs the loop starts the dev server, seeds the browser's data and runs `pnpm check` again at the end; the agents do neither.
 - A new worktree asks once whether to use the Playwright server of `.mcp.json`. A person answers that; a session started unattended waits on it.
 - A pass is not acceptance. The pull request still says what was reviewed and what was not, and the organizer reads the preview on a phone.
+
+### Seed and before-capture
+
+For a change to what the app shows that needs data in accounts. Local Supabase only: the commands refuse any other.
+
+1. `pnpm db:env`, then the dev server on 5174 (`.claude/launch.json`, "web-5174").
+2. `pnpm seed:local`: host A 「老王」 on `http://player-a.localhost:5174` and player C 「阿杰K」 on
+   `http://handflow.localhost:5174`, with A's games g1–g8 (four options at `+¥5,002.10` and at `+¥1,250,002.30`,
+   three, one, none, owed with a bad debt, open, settling), A's record 阿杰 assigned to C and confirmed, and C's own c1.
+   It clears its own accounts first, so it can be run again. A spec names rows by the ids and figures in
+   `gan-harness/seed/scenario.local.json`; the emails and the password are printed and in `scripts/src/seed/accounts.ts`.
+3. `pnpm capture:before` before the first change: `gan-harness/screenshots/before-<who>-<page>-<width>.png` and
+   `gan-harness/seed/before.local.json` (each page's `main` text and each row's text, accessible name and link).
+   `--pages a:/players/p-ajie,/me` and `--widths 360,393,412` narrow it. Read the JSON; open a screenshot only to check one.
+4. At the end, `pnpm seed:local --clean`: it prints what it removed and 0 left.
+
+A scenario the spec needs beyond this one goes in `scripts/src/seed/scenario.ts`, built with `core`'s functions.
