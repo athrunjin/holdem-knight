@@ -110,7 +110,8 @@ function PlayedGamePage() {
       title={dayName(copy.day)}
       titleNote={
         <span className="flex min-w-0 items-center gap-2 self-center">
-          <OwnTag className="max-w-40">{host}</OwnTag>
+          {/* Short enough on a narrow phone that the emblem keeps its place beside the title */}
+          <OwnTag className="max-w-28 sm:max-w-40">{host}</OwnTag>
           <span className="shrink-0 text-xs text-muted">{t.me.played.readOnly}</span>
         </span>
       }
