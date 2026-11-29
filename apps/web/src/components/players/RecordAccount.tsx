@@ -41,33 +41,27 @@ export function AccountName({ assignment }: { assignment: SpaceAssignment }) {
 }
 
 /**
- * The line under a record's name on its page, starting where the name starts: the way to assign
- * it while it has no account, or the account it is assigned to. Waiting, there is no line; the
- * waiting row is at the top of the page.
+ * Whether a record's page has a line under the name: only while the record has no account, for
+ * the way to assign it. Assigned, which is how a record usually stands, the header shows nothing
+ * more than any other page's; the account is read, and the assignment ended, on the edit page.
+ * Waiting, the waiting row is at the top of the page instead.
  */
-export function AccountLine({ state, onAssign }: { state: RecordAccount; onAssign: () => void }) {
-  if (state.status === "none") {
-    return (
-      // One line of text under the name; its 44px target reaches 4px up, to where the name's
-      // controls' targets end, and 20px down, to where the content under the header begins
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={onAssign}
-        className="relative flex min-w-11 items-center text-sm font-medium text-highlight before:absolute before:inset-x-0 before:-top-1 before:-bottom-5"
-      >
-        {t.players.assign.entry}
-      </button>
-    );
-  }
-  if (state.status === "pending") return null;
+export const hasAssignEntry = (state: RecordAccount | undefined): boolean =>
+  state?.status === "none";
+
+/** The line under a record's name while it has no account, starting where the name starts. */
+export function AssignEntry({ onAssign }: { onAssign: () => void }) {
   return (
-    // It takes the width of the name's line and never sets it, so the account's name gives way
-    // rather than push the emblem off the header's line
-    <p className="flex w-0 min-w-full items-center text-sm text-muted">
-      <span className="shrink-0 pr-1">{t.players.assign.account}</span>
-      <AccountName assignment={state.assignment} />
-    </p>
+    // One line of text under the name; its 44px target reaches 4px up, to where the name's
+    // controls' targets end, and 20px down, to where the content under the header begins
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={onAssign}
+      className="relative flex min-w-11 items-center text-sm font-medium text-highlight before:absolute before:inset-x-0 before:-top-1 before:-bottom-5"
+    >
+      {t.players.assign.entry}
+    </button>
   );
 }
 

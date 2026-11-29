@@ -19,7 +19,12 @@ import { AssignDialog } from "@/components/players/AssignDialog";
 import { OwnTag } from "@/components/players/OwnTag";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { PlayerResults } from "@/components/players/PlayerResults";
-import { AccountLine, useRecordAccount, WaitingRow } from "@/components/players/RecordAccount";
+import {
+  AssignEntry,
+  hasAssignEntry,
+  useRecordAccount,
+  WaitingRow,
+} from "@/components/players/RecordAccount";
 import { PartyRow, TransferBack, useTransferDraft } from "@/components/transfers/TransferRows";
 import { useGames } from "@/data/games";
 import { isOwnRecord, usePlayers } from "@/data/players";
@@ -82,8 +87,9 @@ function PlayerPageFound({
   const playerId = player.id;
   // How the record stands to an account, where that is known (ADR 0056)
   const account = useRecordAccount(player);
-  // Waiting, the record has no line under its name: its row is at the top of the page
-  const line = account !== undefined && account.status !== "pending" ? account : undefined;
+  // Only a record with no account has a line under its name: assigned, the header is any page's;
+  // waiting, its row is at the top of the page
+  const line = hasAssignEntry(account);
   const [assigning, setAssigning] = useState(false);
 
   return (
@@ -129,7 +135,7 @@ function PlayerPageFound({
                 </InfoButton>
               </span>
             </div>
-            {line && <AccountLine state={line} onAssign={() => setAssigning(true)} />}
+            {line && <AssignEntry onAssign={() => setAssigning(true)} />}
           </div>
         </div>
       }

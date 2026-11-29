@@ -56,8 +56,10 @@ export const players = {
   /** Assigning a record to a person's account by its code (ADR 0056): the page, the dialog, the edit page */
   assign: {
     entry: "分配给账户",
-    // Before the account's name and code, on the line under the record's name
+    // Before the account's name and code, in the edit page's card of an assigned record
     account: "账户",
+    // Under it: since when the account has held the record
+    since: (day: string) => `${day} 起`,
     waiting: "等待对方确认",
     withdraw: "撤回",
     withdrawFailed: "没有撤回，请稍后再试",

@@ -56,6 +56,7 @@ export const players: Messages["players"] = {
   assign: {
     entry: "Assign to account",
     account: "Account",
+    since: (day) => `since ${day}`,
     waiting: "Waiting for confirmation",
     withdraw: "Withdraw",
     withdrawFailed: "Not withdrawn. Try again later",

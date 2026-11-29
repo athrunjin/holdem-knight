@@ -9,17 +9,12 @@ import {
 } from "@/data/assignments";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { dayLabel } from "@/lib/day-label";
 import { still } from "@/lib/motion";
 import { recordOf } from "./AssignmentRequests";
 import { LEAVE_MS, Leaving, StepBack, useOnlineAgain } from "./StepBack";
 
 const text = t.me.records;
-
-/** The day a moment falls on here, as 11月29日 */
-function dayOf(at: string): string {
-  const date = new Date(at);
-  return t.me.income.day(date.getMonth() + 1, date.getDate());
-}
 
 /**
  * One host's record the account confirmed: the host with the Host tag, the record and since when,
@@ -60,7 +55,7 @@ function RecordRow({
           <p className="text-xs text-muted tabular-nums">
             {text.since(
               recordOf(assignment),
-              dayOf(assignment.confirmedAt ?? assignment.assignedAt),
+              dayLabel(assignment.confirmedAt ?? assignment.assignedAt),
             )}
           </p>
         </div>
