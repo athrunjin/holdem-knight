@@ -7,6 +7,7 @@ import {
   type InsuranceHand,
   type LedgerEvent,
   type Player,
+  type PlayerGameView,
   type Repository,
   RULE_30,
   type SavedInsuranceRule,
@@ -150,6 +151,38 @@ const summary = (gameId: string, rake = 0): GameSummary => ({
   absorbed: cents(0),
   players: [],
   transfers: [],
+});
+
+const view = (gameId: string, playerId: string, total = -100): PlayerGameView => ({
+  gameId,
+  organizerId: SPACE,
+  playerId,
+  basis: "[]",
+  startedAt: 1,
+  day: "2026-11-28",
+  settledAt: 2,
+  currency: "CNY",
+  chipRatio: { chips: 1, amount: cents(100) },
+  smallBlindChips: 5,
+  bigBlindChips: 10,
+  playerCount: 2,
+  terms: {},
+  difference: cents(0),
+  result: {
+    playerId,
+    boughtChips: 100,
+    cashedOutChips: 99,
+    chipNet: cents(total),
+    share: cents(0),
+    insurance: cents(0),
+    wage: cents(0),
+    tableFee: cents(0),
+    total: cents(total),
+  },
+  plan: "fewest",
+  transfers: [
+    { direction: "pay", amount: cents(-total), with: "player", withName: "老王", done: false },
+  ],
 });
 
 const byId = (list: readonly { readonly id: string }[]) =>
@@ -669,6 +702,112 @@ describe("the pull", () => {
   });
 });
 
+describe("the players' copies of a game", () => {
+  it("go to the account as one change a game, and come back from it as they went", async () => {
+    const { server, sync, repository } = device();
+    await repository.games.save(game("g", { status: "settled", settledAt: 2 }));
+    await repository.players.save(player("p", "老王"));
+    await repository.players.save(player("q", "小李"));
+    await repository.playerViews.replace("g", [view("g", "q", 100), view("g", "p")]);
+    await repository.playerViews.replace("g", [view("g", "q", 200), view("g", "p")]);
+    expect(await sync.flush()).toBe("sent");
+
+    expect(server.snapshot().playerViews).toEqual([
+      { id: "g", organizerId: SPACE, views: [view("g", "p"), view("g", "q", 200)] },
+    ]);
+    expect(
+      server.arrived.filter((c) => c.kind === "save" && c.list === "playerViews"),
+    ).toHaveLength(2);
+
+    // Another device reads them as this one wrote them, and a second read changes nothing
+    const other = device({ server });
+    await other.sync.pull();
+    expect(other.onPulled).toHaveBeenCalledTimes(1);
+    expect(await other.repository.playerViews.list()).toEqual(await repository.playerViews.list());
+    await other.sync.pull();
+    expect(other.onPulled).toHaveBeenCalledTimes(1);
+
+    // Removed on one device, gone from the other at its next read
+    await repository.playerViews.remove("g");
+    expect(await sync.flush()).toBe("sent");
+    await other.sync.pull();
+    expect(await other.repository.playerViews.list()).toEqual([]);
+  });
+
+  it("are let go where the account turns one down, and never hold back the books after them", async () => {
+    const { db, server, sync, repository } = device();
+    sync.stop();
+    await repository.games.save(game("g", { status: "settled", settledAt: 2 }));
+    await repository.players.save(player("p", "老王"));
+    // The account has no record of this player, and turns its copy down
+    await repository.playerViews.replace("g", [view("g", "nobody")]);
+    await repository.ledger.append(buyIn("e", "g"));
+    sync.start();
+
+    expect(await sync.flush()).toBe("sent");
+    expect(server.snapshot().books.ledgerEvents.map(({ id }) => id)).toEqual(["e"]);
+    expect(server.snapshot().playerViews).toEqual([]);
+    expect(await db.outbox.count()).toBe(0);
+    // The device's copy goes too, so the summaries make it again
+    expect(await repository.playerViews.list()).toEqual([]);
+
+    const statuses: SyncStatus[] = [];
+    const unwatch = sync.watch((status) => statuses.push(status));
+    await vi.waitFor(() => expect(statuses.at(-1)?.pending).toBe(0));
+    unwatch();
+    expect(statuses.at(-1)?.refused).toBe(false);
+    expect(statuses.at(-1)).not.toHaveProperty("stoppedAt");
+  });
+
+  it("keep the device's copy that a later change still waits to send", async () => {
+    const { db, server, sync, repository } = device();
+    sync.stop();
+    await repository.games.save(game("g", { status: "settled", settledAt: 2 }));
+    await repository.players.save(player("p", "老王"));
+    await repository.playerViews.replace("g", [view("g", "p", 50)]);
+    await repository.playerViews.replace("g", [view("g", "p", 60)]);
+    let refused = false;
+    server.fate = (call) => {
+      if (refused || call.kind !== "send" || call.change.kind !== "save") return "ok";
+      if (call.change.list !== "playerViews") return "ok";
+      refused = true;
+      return 403;
+    };
+    sync.start();
+
+    expect(await sync.flush()).toBe("sent");
+    expect(await db.outbox.count()).toBe(0);
+    expect(await repository.playerViews.list()).toEqual([view("g", "p", 60)]);
+    expect(server.snapshot().playerViews).toEqual([
+      { id: "g", organizerId: SPACE, views: [view("g", "p", 60)] },
+    ]);
+  });
+
+  it("are left as the device has them by a pull that cannot read them, which brings the rest", async () => {
+    const { server, sync, repository } = device();
+    await repository.games.save(game("g", { status: "settled", settledAt: 2 }));
+    await repository.players.save(player("p", "老王"));
+    await repository.playerViews.replace("g", [view("g", "p")]);
+    expect(await sync.flush()).toBe("sent");
+
+    server.viewsUnreadable = true;
+    server.put("players", player("q", "小李"));
+    const fresh = device({ server });
+    await fresh.sync.pull();
+    expect(await fresh.sync.pulled()).toBe(true);
+    expect((await fresh.repository.players.list()).map(({ id }) => id).toSorted()).toEqual([
+      "p",
+      "q",
+    ]);
+    expect(await fresh.repository.playerViews.list()).toEqual([]);
+
+    // A device that has them keeps them, though the account's could not be read
+    await sync.pull();
+    expect(await repository.players.get("q")).toEqual(player("q", "小李"));
+    expect(await repository.playerViews.list()).toEqual([view("g", "p")]);
+  });
+});
+
 describe("a step that has to reach the account", () => {
   it("is not run when the account cannot be read first, and nothing changes on either side", async () => {
     const { server, sync, repository } = device();
@@ -1048,6 +1187,17 @@ describe("what the interface reads of the sync", () => {
       removed: true,
     });
     expect(await of({ kind: "remove", list: "gameSummaries", id: "g" })).toEqual({
+      kind: "summary",
+      removed: true,
+      gameId: "g",
+    });
+    const views = { id: "g", organizerId: SPACE, views: [view("g", "p")] };
+    expect(await of({ kind: "save", list: "playerViews", record: views })).toEqual({
+      kind: "summary",
+      removed: false,
+      gameId: "g",
+    });
+    expect(await of({ kind: "remove", list: "playerViews", id: "g" })).toEqual({
       kind: "summary",
       removed: true,
       gameId: "g",

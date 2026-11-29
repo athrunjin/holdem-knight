@@ -5,13 +5,15 @@ import {
   type LedgerEvent,
   type LedgerRepository,
   type OrganizerId,
+  type PlayerGameView,
   type Repository,
   type RestoreResult,
 } from "@holdem-knight/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 
-import { gameSummarySchema, recordSchemas } from "./backup";
+import { gameSummarySchema, playerGameViewSchema, recordSchemas } from "./backup";
+import { gameViews } from "./dexie-repository";
 
 /** The app's lists of records, by the names a backup has for them. */
 type Collection = keyof typeof recordSchemas;
@@ -217,6 +219,77 @@ export function createSupabaseRepository(
     },
   };
 
+  /** A player's copy of a game as its schema allows it. Like a summary, no backup has it. */
+  function checkedView(record: unknown): PlayerGameView {
+    const parsed = playerGameViewSchema.safeParse(record);
+    if (!parsed.success) {
+      throw new StorageError(`A player's game view is not valid: ${parsed.error.message}`);
+    }
+    return parsed.data as PlayerGameView;
+  }
+
+  const views = () => client.from("player_game_views");
+
+  async function removeViews(gameId: string) {
+    const { error, status } = await views()
+      .delete()
+      .eq("organizer_id", organizerId)
+      .eq("game_id", gameId);
+    if (error) throw new StorageError(error.message, status);
+  }
+
+  const playerViews: Repository["playerViews"] = {
+    list: async () => {
+      const found: PlayerGameView[] = [];
+      for (let from = 0; ; from += PAGE) {
+        const { data, error, status } = await views()
+          .select("data")
+          .eq("organizer_id", organizerId)
+          .order("game_id")
+          .order("player_id")
+          .range(from, from + PAGE - 1);
+        if (error) throw new StorageError(error.message, status);
+        for (const row of data) found.push(checkedView(row.data));
+        if (data.length < PAGE) return found;
+      }
+    },
+    /**
+     * Writes the copies, then deletes the game's others. Each step can be made again with the same
+     * result, so a replace that stops halfway is put right by making it again.
+     */
+    replace: async (gameId, given) => {
+      const { views: copies } = gameViews(organizerId, gameId, given.map(checkedView));
+      if (copies.length === 0) return removeViews(gameId);
+      const written = await views().upsert(
+        copies.map((view) => ({
+          organizer_id: organizerId,
+          game_id: gameId,
+          player_id: view.playerId,
+          data: view,
+        })),
+        { onConflict: "organizer_id,game_id,player_id" },
+      );
+      if (written.error) throw new StorageError(written.error.message, written.status);
+      const kept = await views()
+        .select("player_id")
+        .eq("organizer_id", organizerId)
+        .eq("game_id", gameId);
+      if (kept.error) throw new StorageError(kept.error.message, kept.status);
+      const wanted = new Set(copies.map(({ playerId }) => playerId));
+      const stale = kept.data
+        .map(({ player_id }) => player_id as string)
+        .filter((id) => !wanted.has(id));
+      if (stale.length === 0) return;
+      const { error, status } = await views()
+        .delete()
+        .eq("organizer_id", organizerId)
+        .eq("game_id", gameId)
+        .in("player_id", stale);
+      if (error) throw new StorageError(error.message, status);
+    },
+    remove: removeViews,
+  };
+
   // Ties go by ID, as the device's own storage orders them, so both read a list the same way
   const oldestFirst = (query: Query) => query.order("created_at").order("id");
   const byTime = (query: Query) => query.order("occurred_at").order("id");
@@ -270,6 +343,7 @@ export function createSupabaseRepository(
     oddsTables: saved("oddsTables"),
     chargeRules: saved("chargeRules"),
     gameSummaries,
+    playerViews,
     backup: {
       exportAll: async () => {
         const lists = await Promise.all(

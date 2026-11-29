@@ -6,6 +6,7 @@ import {
   type LedgerEvent,
   markTransfers,
   ORGANIZER_COLLECTOR,
+  ORGANIZER_PLAYER_ID,
   type Repository,
   reviseGame,
 } from "@holdem-knight/core";
@@ -55,6 +56,14 @@ const events = [
   event("e4", "cash_out", "b", 500),
 ];
 
+const player = (id: string, name: string) => ({
+  id,
+  organizerId: "me",
+  name,
+  initials: name,
+  createdAt: 1,
+});
+
 describe("currentSummaries", () => {
   let db: ReturnType<typeof createGuestDatabase>;
   let books: Repository;
@@ -64,6 +73,8 @@ describe("currentSummaries", () => {
     books = createDexieRepository(db, "me");
     await books.games.save(game);
     await books.ledger.appendAll(events);
+    await books.players.save(player("a", "阿安"));
+    await books.players.save(player("b", "小白"));
   });
 
   afterEach(async () => {
@@ -96,10 +107,82 @@ describe("currentSummaries", () => {
     expect(summary?.transfers).toContainEqual({ ...paid, done: true });
   });
 
+  it("writes the players' copies of a settled game with its summary, the host's own record left out", async () => {
+    await books.players.save(player(ORGANIZER_PLAYER_ID, "老王"));
+    await books.ledger.appendAll([
+      event("e5", "buy_in", ORGANIZER_PLAYER_ID, 1000),
+      event("e6", "cash_out", ORGANIZER_PLAYER_ID, 1000),
+    ]);
+    const [summary] = await currentSummaries(books);
+    const views = await books.playerViews.list();
+    expect(views.map((v) => v.playerId).toSorted()).toEqual(["a", "b"]);
+    for (const view of views) {
+      expect(view.basis).toBe(summary?.basis);
+      expect(view.result).toEqual(summary?.players.find((p) => p.playerId === view.playerId));
+    }
+    // A table fee goes through the host, named as their own record is
+    expect(views.find((v) => v.playerId === "b")?.transfers).toEqual([
+      expect.objectContaining({ direction: "pay", with: "organizer", withName: "老王" }),
+    ]);
+  });
+
+  it("writes the copies of a game whose summary is kept but which has none, as after the deploy", async () => {
+    await currentSummaries(books);
+    await books.playerViews.remove("g");
+    const listByGame = vi.spyOn(books.ledger, "listByGame");
+    await currentSummaries(books);
+    // From the summary kept, with no ledger read
+    expect(listByGame).not.toHaveBeenCalled();
+    expect(await books.playerViews.list()).toHaveLength(2);
+  });
+
+  it("writes the copies again with their summary, and not for a name changed alone", async () => {
+    await currentSummaries(books);
+    const replace = vi.spyOn(books.playerViews, "replace");
+
+    await books.players.save(player("a", "安哥"));
+    await currentSummaries(books);
+    expect(replace).not.toHaveBeenCalled();
+
+    const paid = { from: "b", to: ORGANIZER_COLLECTOR, amount: cents(55000) };
+    await books.games.save(markTransfers(game, [paid], true));
+    await currentSummaries(books);
+    expect(replace).toHaveBeenCalledTimes(1);
+    const view = (await books.playerViews.list()).find((v) => v.playerId === "b");
+    expect(view?.transfers).toEqual([expect.objectContaining({ done: true })]);
+    const named = (await books.playerViews.list()).find((v) => v.playerId === "a");
+    expect(named?.name).toBe("安哥");
+  });
+
+  it("makes no copy for a player the books have no record of, and takes the rest as current", async () => {
+    await books.ledger.appendAll([
+      event("e7", "buy_in", "c", 100),
+      event("e8", "cash_out", "c", 100),
+    ]);
+    await currentSummaries(books);
+    expect((await books.playerViews.list()).map((v) => v.playerId).toSorted()).toEqual(["a", "b"]);
+    const replace = vi.spyOn(books.playerViews, "replace");
+    await currentSummaries(books);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("shows the summaries when the copies cannot be read or written", async () => {
+    vi.spyOn(books.playerViews, "list").mockRejectedValue(new Error("gone"));
+    expect(await currentSummaries(books)).toHaveLength(1);
+    vi.restoreAllMocks();
+    vi.spyOn(books.playerViews, "replace").mockRejectedValue(new Error("full"));
+    expect(await currentSummaries(books)).toHaveLength(1);
+    vi.restoreAllMocks();
+    // Made the next time the summaries are brought up to date
+    await currentSummaries(books);
+    expect(await books.playerViews.list()).toHaveLength(2);
+  });
+
   it("drops the summary of a game whose results were opened again", async () => {
     await currentSummaries(books);
     await books.games.save(reviseGame(game));
     expect(await currentSummaries(books)).toEqual([]);
     expect(await books.gameSummaries.list()).toEqual([]);
+    expect(await books.playerViews.list()).toEqual([]);
   });
 });

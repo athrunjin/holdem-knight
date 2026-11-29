@@ -646,3 +646,213 @@ describe("a record", () => {
     expect(left.rows[0]?.n).toBe(0);
   });
 });
+
+describe("a player's copies of a game", () => {
+  let hostA: TestAccount;
+  let hostB: TestAccount;
+  let linked: TestAccount;
+  let stranger: TestAccount;
+
+  /** A copy as the app keeps it, under its space, its game and its record. */
+  const view = (space: string, gameId: string, playerId: string, total = -600) => ({
+    organizer_id: space,
+    game_id: gameId,
+    player_id: playerId,
+    data: JSON.stringify({ gameId, organizerId: space, playerId, result: { total } }),
+  });
+  const addView = (copy: ReturnType<typeof view>) =>
+    db.query(
+      `insert into public.player_game_views (organizer_id, game_id, player_id, data)
+       values ($1, $2, $3, $4)`,
+      [copy.organizer_id, copy.game_id, copy.player_id, copy.data],
+    );
+  const player = (space: string, id: string, name: string) =>
+    row(space, id, { name, initials: "x", createdAt: 1 });
+  const visible = async () =>
+    (
+      await db.query<{ organizer_id: string; game_id: string; player_id: string }>(
+        `select organizer_id, game_id, player_id from public.player_game_views
+         order by organizer_id, game_id, player_id`,
+      )
+    ).rows.map(({ organizer_id, game_id, player_id }) => [organizer_id, game_id, player_id]);
+  const allViews = async () =>
+    (await db.query<{ n: number }>("select count(*)::int as n from public.player_game_views"))
+      .rows[0]?.n;
+  const link = (space: string, id: string, account: TestAccount | null) =>
+    db.query("update public.players set linked_user_id = $1 where organizer_id = $2 and id = $3", [
+      account?.id ?? null,
+      space,
+      id,
+    ]);
+
+  beforeAll(async () => {
+    hostA = await signUp(db, "view-host-a@example.com", "阿明");
+    hostB = await signUp(db, "view-host-b@example.com", "老李");
+    linked = await signUp(db, "view-linked@example.com", "小张");
+    stranger = await signUp(db, "view-stranger@example.com", "路人");
+    await asAccount(db, hostA, async () => {
+      await insert("games", game(hostA.space, "ga1"));
+      await insert("games", game(hostA.space, "ga2"));
+      await insert("players", player(hostA.space, "pa1", "张三"));
+      await insert("players", player(hostA.space, "pa2", "李四"));
+      await insert("ledger_events", event(hostA.space, "ea1", "ga1"));
+      await insert("insurance_hands", row(hostA.space, "ha1", { gameId: "ga1", createdAt: 2 }));
+      await insert(
+        "saved_configs",
+        row(hostA.space, "ca1", { name: "工资", createdAt: 3 }),
+        "chargeRules",
+      );
+      await insert("game_summaries", summary(hostA.space, "ga1"));
+      await addView(view(hostA.space, "ga1", "pa1"));
+      await addView(view(hostA.space, "ga2", "pa1"));
+      await addView(view(hostA.space, "ga1", "pa2"));
+    });
+    // The same record ID in another space, which the account is not linked in
+    await asAccount(db, hostB, async () => {
+      await insert("games", game(hostB.space, "ga1"));
+      await insert("players", player(hostB.space, "pa1", "张三"));
+      await addView(view(hostB.space, "ga1", "pa1"));
+    });
+    // No path of the app links a record yet: set as the service role would
+    await link(hostA.space, "pa1", linked);
+  });
+
+  it("are read by the linked account: its own record's, in that space, and no others", async () => {
+    await asAccount(db, linked, async () => {
+      expect(await visible()).toEqual([
+        [hostA.space, "ga1", "pa1"],
+        [hostA.space, "ga2", "pa1"],
+      ]);
+      const data = await db.query<{ data: { result: { total: number } } }>(
+        "select data from public.player_game_views where game_id = 'ga1'",
+      );
+      expect(data.rows.map((r) => r.data.result.total)).toEqual([-600]);
+    });
+  });
+
+  it("cannot be written by the linked account", async () => {
+    await asAccount(db, linked, async () => {
+      await expect(addView(view(hostA.space, "ga2", "pa2"))).rejects.toThrow(/row-level security/);
+      await expect(addView(view(hostA.space, "ga1", "pa1", 999))).rejects.toThrow(
+        /row-level security|duplicate key/,
+      );
+      // An update or a delete finds no row it may touch, and changes nothing
+      await db.query(`update public.player_game_views set data = data || '{"result":{"total":1}}'`);
+      await db.query("delete from public.player_game_views");
+    });
+    expect(await allViews()).toBe(4);
+    const kept = await db.query<{ total: number }>(
+      `select (data -> 'result' ->> 'total')::int as total from public.player_game_views
+       where organizer_id = $1 and game_id = 'ga1' and player_id = 'pa1'`,
+      [hostA.space],
+    );
+    expect(kept.rows).toEqual([{ total: -600 }]);
+  });
+
+  it("open nothing else of the space to the linked account", async () => {
+    await asAccount(db, linked, async () => {
+      for (const table of [
+        "games",
+        "players",
+        "ledger_events",
+        "insurance_hands",
+        "game_summaries",
+        "saved_configs",
+      ]) {
+        expect(await count(table), table).toBe(0);
+      }
+      expect(
+        (await db.query("select id from public.organizers where id = $1", [hostA.space])).rows,
+      ).toEqual([]);
+    });
+  });
+
+  it("are read and kept by the owner, for their own space only", async () => {
+    await asAccount(db, hostA, async () => {
+      expect(await visible()).toEqual([
+        [hostA.space, "ga1", "pa1"],
+        [hostA.space, "ga1", "pa2"],
+        [hostA.space, "ga2", "pa1"],
+      ]);
+      await db.query(
+        `update public.player_game_views set data = data || '{"basis":"b2"}'
+         where game_id = 'ga1' and player_id = 'pa2'`,
+      );
+      await db.query(
+        "delete from public.player_game_views where game_id = 'ga1' and player_id = 'pa2'",
+      );
+      await addView(view(hostA.space, "ga1", "pa2"));
+      await expect(addView(view(hostB.space, "ga1", "pa2"))).rejects.toThrow(/row-level security/);
+    });
+    await asAccount(db, hostB, async () => {
+      expect(await visible()).toEqual([[hostB.space, "ga1", "pa1"]]);
+      // Deleting another space's copies finds none
+      await db.query("delete from public.player_game_views where organizer_id = $1", [hostA.space]);
+    });
+    expect(await allViews()).toBe(4);
+  });
+
+  it("are read by no account with no link, nor by a visitor", async () => {
+    await asAccount(db, stranger, async () => {
+      expect(await visible()).toEqual([]);
+    });
+    await asAccount(db, null, async () => {
+      await expect(visible()).rejects.toThrow(/permission denied/);
+      await expect(
+        db.query("select public.is_linked_record($1, 'pa1')", [hostA.space]),
+      ).rejects.toThrow(/permission denied/);
+    });
+  });
+
+  it("are read no more once the record is unlinked", async () => {
+    await link(hostA.space, "pa1", null);
+    await asAccount(db, linked, async () => {
+      expect(await visible()).toEqual([]);
+    });
+    await link(hostA.space, "pa1", linked);
+    await asAccount(db, linked, async () => {
+      expect(await visible()).toHaveLength(2);
+    });
+  });
+
+  it("follow the record to another space's: a link there reads that space's only", async () => {
+    await link(hostB.space, "pa1", linked);
+    await asAccount(db, linked, async () => {
+      expect(await visible()).toEqual(
+        [
+          [hostA.space, "ga1", "pa1"],
+          [hostA.space, "ga2", "pa1"],
+          [hostB.space, "ga1", "pa1"],
+        ].toSorted((a, b) => (a.join() < b.join() ? -1 : 1)),
+      );
+    });
+    await link(hostB.space, "pa1", null);
+  });
+
+  it("have to carry the space, the game and the record they are kept under", async () => {
+    await asAccount(db, hostA, async () => {
+      const wrong = { ...view(hostA.space, "ga2", "pa2"), player_id: "pa1" };
+      await expect(addView(wrong)).rejects.toThrow(/check constraint/);
+      await expect(addView(view(hostA.space, "none", "pa1"))).rejects.toThrow(/foreign key/);
+      await expect(addView(view(hostA.space, "ga2", "nobody"))).rejects.toThrow(/foreign key/);
+    });
+  });
+
+  it("go with their record, and with their game", async () => {
+    await asAccount(db, hostA, async () => {
+      await insert("players", player(hostA.space, "pa3", "王五"));
+      await addView(view(hostA.space, "ga2", "pa3"));
+      await db.query("delete from public.players where id = 'pa3'");
+      expect(await visible()).toHaveLength(3);
+    });
+    await db.query("delete from public.games where organizer_id = $1 and id = 'ga2'", [
+      hostA.space,
+    ]);
+    await asAccount(db, hostA, async () => {
+      expect(await visible()).toEqual([
+        [hostA.space, "ga1", "pa1"],
+        [hostA.space, "ga1", "pa2"],
+      ]);
+    });
+  });
+});

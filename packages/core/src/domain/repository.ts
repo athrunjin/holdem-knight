@@ -11,6 +11,7 @@ import type {
   LedgerEvent,
   OrganizerId,
   Player,
+  PlayerGameView,
   SavedChargeRule,
   SavedGameConfig,
   SavedInsuranceRule,
@@ -101,6 +102,22 @@ export interface GameSummaryRepository {
   remove(gameId: string): Promise<void>;
 }
 
+/**
+ * The copies of settled games that their players read, one for each player in a game (ADR 0055).
+ * They are cut from the summaries, so like those a backup leaves them out, and they are made
+ * again where they are missing or out of date.
+ */
+export interface PlayerViewRepository {
+  /** In no particular order. */
+  list(): Promise<PlayerGameView[]>;
+  /**
+   * Makes these the game's copies, in place of all it had. Each has to be of this game, and of
+   * this organizer. None at all removes them.
+   */
+  replace(gameId: string, views: readonly PlayerGameView[]): Promise<void>;
+  remove(gameId: string): Promise<void>;
+}
+
 /** All of this organizer's data. */
 export interface BackupData {
   readonly games: readonly Game[];
@@ -156,5 +173,6 @@ export interface Repository {
   readonly oddsTables: OddsTableRepository;
   readonly chargeRules: ChargeRuleRepository;
   readonly gameSummaries: GameSummaryRepository;
+  readonly playerViews: PlayerViewRepository;
   readonly backup: BackupRepository;
 }

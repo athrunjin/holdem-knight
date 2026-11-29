@@ -98,8 +98,11 @@ export function settleBooks(
   };
 }
 
-/** Raised when the way summaries are worked out changes, so the ones kept are made again. */
-const SUMMARY_VERSION = 1;
+/**
+ * Raised when the way summaries are worked out or kept changes, so the ones kept are made again.
+ * 2: an account's summaries had been kept without when a transfer was made and its bad debt.
+ */
+const SUMMARY_VERSION = 2;
 
 /**
  * What of a settled game its summary depends on, besides the ledger, which a settled game no

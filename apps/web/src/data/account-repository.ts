@@ -3,6 +3,7 @@ import {
   ForeignOrganizerError,
   type GameSummary,
   type OrganizerId,
+  type PlayerGameView,
   type Repository,
   type RestoreResult,
 } from "@holdem-knight/core";
@@ -16,8 +17,8 @@ import {
   type RemovableList,
   recordKey,
 } from "./account-database";
-import { gameSummarySchema, recordSchemas } from "./backup";
-import { createDexieRepository } from "./dexie-repository";
+import { gameSummarySchema, playerGameViewSchema, recordSchemas } from "./backup";
+import { createDexieRepository, gameViews } from "./dexie-repository";
 import { StorageError } from "./supabase-repository";
 
 type Collection = keyof typeof recordSchemas;
@@ -71,6 +72,15 @@ export function createAccountRepository(
       throw new StorageError(`A game summary is not valid: ${parsed.error.message}`);
     }
     return parsed.data as GameSummary;
+  }
+
+  function checkedView(view: PlayerGameView): PlayerGameView {
+    assertOwned(view);
+    const parsed = playerGameViewSchema.safeParse(view);
+    if (!parsed.success) {
+      throw new StorageError(`A player's game view is not valid: ${parsed.error.message}`);
+    }
+    return parsed.data as PlayerGameView;
   }
 
   /** Writes to the copy and keeps the change to send, both or neither. */
@@ -197,6 +207,18 @@ export function createAccountRepository(
         );
       },
       remove: (gameId) => remove("gameSummaries", gameId),
+    },
+    playerViews: {
+      list: local.playerViews.list,
+      // A game's copies go as one record, and a game with none has no record
+      replace: async (gameId, views) => {
+        const record = gameViews(organizerId, gameId, views.map(checkedView));
+        if (record.views.length === 0) return remove("playerViews", gameId);
+        await write([db.playerViews], { kind: "save", list: "playerViews", record }, () =>
+          db.playerViews.put(record),
+        );
+      },
+      remove: (gameId) => remove("playerViews", gameId),
     },
     backup: {
       // What is on the device, sent or not

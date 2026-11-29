@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { createAccountDatabase } from "./account-database";
 import { createAccountRepository } from "./account-repository";
+import { BOOK_STORES_8 } from "./dexie-repository";
 import { createFakeServer } from "./fake-remote";
 import { describeRepository } from "./repository-contract";
 import { StorageError } from "./supabase-repository";
@@ -30,7 +31,7 @@ type DeviceBooks = ReturnType<typeof deviceBooks>;
 async function inStep({ db, server, sync, repository }: DeviceBooks) {
   expect(await sync.flush()).toBe("sent");
   expect(await db.outbox.count()).toBe(0);
-  const { books, summaries } = server.snapshot();
+  const { books, summaries, playerViews } = server.snapshot();
   const local = await repository.backup.exportAll();
   const byId = (list: readonly { readonly id: string }[]) =>
     [...list].sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -38,6 +39,7 @@ async function inStep({ db, server, sync, repository }: DeviceBooks) {
     expect(byId(local[list])).toEqual(byId(books[list]));
   }
   expect(byId(await repository.gameSummaries.list())).toEqual(byId(summaries));
+  expect(byId(await db.playerViews.toArray())).toEqual(byId(playerViews));
 }
 
 describeRepository("Account, written to the device first", async () => {
@@ -68,6 +70,26 @@ const game = (organizerId: string): Game => ({
   chipRatio: { chips: 1, amount: cents(100) },
   status: "open",
   createdAt: 1,
+});
+
+describe("an account's books on a device from before the players' copies", () => {
+  it("keep the books and what is still to send when the copies' table is added", async () => {
+    const name = `test-account-${crypto.randomUUID()}`;
+    const before = new Dexie(name);
+    before.version(1).stores({ ...BOOK_STORES_8, outbox: "++seq, *keys", meta: "key" });
+    await before.table("games").put(game("me"));
+    const change = { kind: "save", list: "games", record: game("me") } as const;
+    await before.table("outbox").add({ keys: ["games:g"], change });
+    before.close();
+
+    const db = createAccountDatabase("me", name);
+    expect(db.verno).toBe(2);
+    expect(await db.games.toArray()).toEqual([game("me")]);
+    expect((await db.outbox.toArray()).map((entry) => entry.change)).toEqual([change]);
+    expect(await db.playerViews.toArray()).toEqual([]);
+    db.close();
+    await Dexie.delete(name);
+  });
 });
 
 describe("an account's books written to the device first", () => {

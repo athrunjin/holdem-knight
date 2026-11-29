@@ -362,6 +362,18 @@ export const recordSchemas = {
 
 const summaryIncome = z.object({ rake: money, insurance: money, wage: money, tableFee: money });
 
+const summaryPlayerSchema = z.object({
+  playerId: id,
+  boughtChips: chips,
+  cashedOutChips: chips,
+  chipNet: money,
+  share: money,
+  insurance: money,
+  wage: money,
+  tableFee: money,
+  total: money,
+});
+
 /**
  * What a settled game's summary may hold in an account's storage. It is worked out from the game
  * and its ledger, so it is no part of a backup (ADR 0049).
@@ -383,21 +395,80 @@ export const gameSummarySchema = z.object({
   difference: money,
   imbalanceHandling: gameFields.imbalanceHandling,
   absorbed: money,
-  players: z.array(
+  players: z.array(summaryPlayerSchema),
+  collectorId: id.optional(),
+  transfers: z.array(
     z.object({
-      playerId: id,
-      boughtChips: chips,
-      cashedOutChips: chips,
-      chipNet: money,
-      share: money,
-      insurance: money,
-      wage: money,
-      tableFee: money,
-      total: money,
+      from: id,
+      to: id,
+      amount: money,
+      done: z.boolean(),
+      doneAt: timestamp.optional(),
+      bad: z.literal(true).optional(),
+      badAt: timestamp.optional(),
     }),
   ),
-  collectorId: id.optional(),
-  transfers: z.array(z.object({ from: id, to: id, amount: money, done: z.boolean() })),
+});
+
+/**
+ * What a player's copy of a settled game may hold in an account's storage (ADR 0055). It is cut
+ * from the game's summary, so like the summary it is no part of a backup. Every field it has is
+ * here, as a field left out would not reach the account.
+ */
+export const playerGameViewSchema = z.object({
+  gameId: id,
+  organizerId: id,
+  playerId: id,
+  basis: z.string(),
+  name: z.string().min(1).optional(),
+  startedAt: timestamp,
+  day: gameSummarySchema.shape.day,
+  settledAt: timestamp,
+  playedMs: gameSummarySchema.shape.playedMs,
+  timeZone: gameFields.timeZone,
+  currency: gameFields.currency,
+  chipRatio: gameFields.chipRatio,
+  smallBlindChips: chips.positive(),
+  bigBlindChips: chips.positive(),
+  buyInBigBlinds: gameFields.buyInBigBlinds,
+  handChips: gameFields.handChips,
+  playerCount: z.number().int().nonnegative(),
+  terms: z.object({
+    insurance: insuranceRuleSchema.omit({ oddsTableId: true }).optional(),
+    tableFee: tableFeeSchema.optional(),
+    wage: wageSchema.optional(),
+    rake: rakeSchema.optional(),
+    insuranceInSplit: z.literal(true).optional(),
+    rakeInSplit: z.literal(true).optional(),
+  }),
+  difference: money,
+  imbalanceHandling: gameFields.imbalanceHandling,
+  result: summaryPlayerSchema,
+  waived: z
+    .array(
+      z.object({
+        kind: z.enum(["table_fee", "wage"]),
+        part: z
+          .string()
+          .regex(/^(base|adjusted|time-[1-3]|after-[1-3])$/)
+          .optional(),
+      }),
+    )
+    .optional(),
+  plan: z.enum(["fewest", "organizer", "player"]),
+  collecting: z.literal(true).optional(),
+  transfers: z.array(
+    z.object({
+      direction: z.enum(["pay", "receive"]),
+      amount: money,
+      with: z.enum(["organizer", "collector", "player", "insurance"]),
+      withName: z.string().min(1).optional(),
+      done: z.boolean(),
+      doneAt: timestamp.optional(),
+      bad: z.literal(true).optional(),
+      badAt: timestamp.optional(),
+    }),
+  ),
 });
 
 const backupSchema = z.object({ games: z.array(gameSchema), ...collections });

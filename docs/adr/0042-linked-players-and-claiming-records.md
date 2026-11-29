@@ -1,6 +1,6 @@
 # 0042. Linked players read their own results and what a game was played under, and claim their records by invitation
 
-- Status: Superseded in part by 0051
+- Status: Superseded in part by 0051, 0055
 - Date: 2026-11-20
 
 ## Context

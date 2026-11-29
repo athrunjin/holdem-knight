@@ -587,6 +587,84 @@ export interface GameSummary {
   readonly transfers: readonly SummaryTransfer[];
 }
 
+/**
+ * Who is on the other side of a transfer in a player's copy of a game: the host, as the organizer
+ * seat or as the collector; another player who collects; any other player; or the insurance seat.
+ */
+export type CounterpartyRole = "organizer" | "collector" | "player" | "insurance";
+
+/** One transfer a player is part of, as their copy of the game has it. */
+export interface PlayerViewTransfer {
+  /** Whether the player pays it or receives it. */
+  readonly direction: "pay" | "receive";
+  readonly amount: Cents;
+  readonly with: CounterpartyRole;
+  /**
+   * What the host's books called the other side when the copy was written. Missing for the
+   * insurance seat, and for a record the books have no name for.
+   */
+  readonly withName?: string;
+  readonly done: boolean;
+  readonly doneAt?: Timestamp;
+  readonly bad?: true;
+  readonly badAt?: Timestamp;
+}
+
+/**
+ * The terms of the options a game was played under, as its settings state them. Only the options
+ * that were on are here, and never what they took.
+ */
+export interface PlayerViewTerms {
+  /** Without the saved odds table the odds were taken from, which is the host's own. */
+  readonly insurance?: Omit<InsuranceRule, "oddsTableId">;
+  readonly tableFee?: TableFeeRule;
+  readonly wage?: WageRule;
+  readonly rake?: RakeRule;
+  readonly insuranceInSplit?: true;
+  readonly rakeInSplit?: true;
+}
+
+/**
+ * What one player reads of a settled game they played in: their own result, the transfers they
+ * are part of, and what the game was played under, cut from the game's summary (ADR 0055). It
+ * holds nothing of any other player but the name on the other side of their own transfers, and
+ * nothing of what the game brought the host.
+ */
+export interface PlayerGameView {
+  readonly gameId: string;
+  readonly organizerId: OrganizerId;
+  readonly playerId: string;
+  /** The basis of the summary it was cut from: it is out of date exactly when that is. */
+  readonly basis: string;
+  /** What the host's books call the player. Missing for a record with no name. */
+  readonly name?: string;
+  readonly startedAt: Timestamp;
+  readonly day: string;
+  readonly settledAt: Timestamp;
+  readonly playedMs?: number;
+  readonly timeZone?: string;
+  readonly currency: Currency;
+  readonly chipRatio: ChipRatio;
+  readonly smallBlindChips: number;
+  readonly bigBlindChips: number;
+  readonly buyInBigBlinds?: number;
+  readonly handChips?: number;
+  readonly playerCount: number;
+  readonly terms: PlayerViewTerms;
+  /** The cash difference of the books before it was handled, and how it was. */
+  readonly difference: Cents;
+  readonly imbalanceHandling?: ImbalanceHandling;
+  /** Their row of the summary, as it stands there. */
+  readonly result: SummaryPlayer;
+  /** The charges they were let off. Missing where there were none. */
+  readonly waived?: readonly Omit<ChargeWaiver, "playerId">[];
+  /** How the transfers go: the fewest there can be, or through the host or a player. */
+  readonly plan: "fewest" | "organizer" | "player";
+  /** Set when they are the player who collects. */
+  readonly collecting?: true;
+  readonly transfers: readonly PlayerViewTransfer[];
+}
+
 export interface Player {
   readonly id: string;
   readonly organizerId: OrganizerId;
