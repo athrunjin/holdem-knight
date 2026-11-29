@@ -750,6 +750,9 @@ describe("a player's copy of a game", () => {
     expect(playerGameViewSchema.parse(copy)).toEqual(copy);
     const { record: _, chargeStatus: __, charges: ___, insurance: ____, ...old } = copy;
     expect(playerGameViewSchema.parse(old)).toEqual(old);
+    const marked = { ...old, linesLeftOut: true as const };
+    expect(playerGameViewSchema.parse(marked)).toEqual(marked);
+    expect(playerGameViewSchema.safeParse({ ...old, linesLeftOut: false }).success).toBe(false);
   });
 
   it("keeps whose an entry is out of what is written, and refuses the host's rake", () => {

@@ -18,7 +18,7 @@ import { createDexieRepository, createGuestDatabase } from "./dexie-repository";
 // The books in use are not what is under test here
 vi.mock(".", () => ({ repository: {} }));
 
-const { currentSummaries } = await import("./summaries");
+const { currentSummaries, followGame } = await import("./summaries");
 
 const game: Game = {
   id: "g",
@@ -48,6 +48,13 @@ const event = (id: string, type: "buy_in" | "cash_out", playerId: string, chips:
     playerId,
     chips,
   }) as LedgerEvent;
+
+const meta = (id: string, occurredAt: number) => ({
+  id,
+  organizerId: "me",
+  gameId: "g",
+  occurredAt,
+});
 
 const events = [
   event("e1", "buy_in", "a", 1000),
@@ -200,6 +207,119 @@ describe("currentSummaries", () => {
     const replace = vi.spyOn(books.playerViews, "replace");
     await currentSummaries(books);
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("writes a player's copy without lines that do not add up, marked, and does not try again", async () => {
+    // A reversal and a larger buy for A in one change, which the record has no entry for
+    const at = game.createdAt + 5_400_000;
+    const odd: LedgerEvent[] = [
+      { ...meta("e5", at), type: "reversal", reversedEventId: "e1" },
+      { ...meta("e6", at), type: "buy_in", playerId: "a", chips: 3000 },
+    ];
+    await books.ledger.appendAll(odd);
+    const save = vi.spyOn(books.gameSummaries, "save");
+    const replace = vi.spyOn(books.playerViews, "replace");
+    await followGame(game, [...events, ...odd], books);
+
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledTimes(1);
+    const written = replace.mock.calls[0]?.[1] ?? [];
+    const a = written.find((v) => v.playerId === "a");
+    expect(a?.linesLeftOut).toBe(true);
+    expect(a).not.toHaveProperty("record");
+    expect(a?.result.boughtChips).toBe(3000);
+    const b = written.find((v) => v.playerId === "b");
+    expect(b).not.toHaveProperty("linesLeftOut");
+    expect(b?.record).toHaveLength(2);
+
+    // Current for its summary, so the next refresh leaves it
+    await currentSummaries(books);
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a game settled without its time", () => {
+    const start = Date.UTC(2026, 10, 22, 12);
+    // Its clock still runs and B is still at the table, so B's wages go on with the clock's now
+    const { settledAt: _, tableFee: __, ...rest } = game;
+    const untimed: Game = {
+      ...rest,
+      id: "u",
+      createdAt: start,
+      wage: { hourly: cents(2500), unitMinutes: 1, rounding: "nearest" },
+      timer: { elapsedMs: 0, runs: [], runningSince: start },
+    };
+    const untimedEvents: LedgerEvent[] = [
+      { ...meta("u1", start), gameId: "u", type: "buy_in", playerId: "a", chips: 1000 },
+      { ...meta("u2", start), gameId: "u", type: "buy_in", playerId: "b", chips: 1000 },
+      {
+        ...meta("u3", start + 3_600_000),
+        gameId: "u",
+        type: "cash_out",
+        playerId: "a",
+        chips: 900,
+      },
+    ];
+
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(start + 2 * 3_600_000);
+      await books.games.save(untimed);
+      await books.ledger.appendAll(untimedEvents);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("cuts its copies by its summary's clock, and later marks the ones another clock moves", async () => {
+      await currentSummaries(books);
+      const copies = (await books.playerViews.list()).filter((v) => v.gameId === "u");
+      expect(copies.map((v) => v.linesLeftOut)).toEqual([undefined, undefined]);
+      // Copies from before this, then the books read an hour on
+      const old = copies.map(({ record: _, chargeStatus: __, charges: ___, ...view }) => view);
+      await books.playerViews.replace("u", old);
+      vi.setSystemTime(start + 3 * 3_600_000);
+      const save = vi.spyOn(books.gameSummaries, "save");
+      const replace = vi.spyOn(books.playerViews, "replace");
+
+      await currentSummaries(books);
+      expect(save).not.toHaveBeenCalled();
+      expect(replace).toHaveBeenCalledTimes(1);
+      const written = replace.mock.calls[0]?.[1] ?? [];
+      // B's wages by now are not the summary's; A left before either time
+      expect(written.find((v) => v.playerId === "b")?.linesLeftOut).toBe(true);
+      expect(written.find((v) => v.playerId === "a")?.charges).toHaveLength(1);
+
+      vi.setSystemTime(start + 4 * 3_600_000);
+      await currentSummaries(books);
+      expect(replace).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("writes the copies of many games one after another, and once for two pages together", async () => {
+    for (const id of ["g2", "g3"]) {
+      await books.games.save({ ...game, id });
+      await books.ledger.appendAll(events.map((e) => ({ ...e, id: `${id}-${e.id}`, gameId: id })));
+    }
+    await currentSummaries(books);
+    for (const id of ["g", "g2", "g3"]) await books.playerViews.remove(id);
+
+    const read = books.ledger.listByGame.bind(books.ledger);
+    let reading = 0;
+    let most = 0;
+    vi.spyOn(books.ledger, "listByGame").mockImplementation(async (gameId) => {
+      reading += 1;
+      most = Math.max(most, reading);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      reading -= 1;
+      return read(gameId);
+    });
+    const replace = vi.spyOn(books.playerViews, "replace");
+
+    await Promise.all([currentSummaries(books), currentSummaries(books)]);
+    expect(most).toBe(1);
+    expect(replace.mock.calls.map(([id]) => id).toSorted()).toEqual(["g", "g2", "g3"]);
+    expect(await books.playerViews.list()).toHaveLength(6);
   });
 
   it("shows the summaries when the copies cannot be read or written", async () => {

@@ -515,6 +515,8 @@ export const playerGameViewSchema = z.object({
     )
     .optional(),
   insurance: z.object({ beforeSplit: money, share: money }).optional(),
+  // Set where the lines did not add up to the row, and were left out
+  linesLeftOut: z.literal(true).optional(),
 });
 
 const backupSchema = z.object({ games: z.array(gameSchema), ...collections });

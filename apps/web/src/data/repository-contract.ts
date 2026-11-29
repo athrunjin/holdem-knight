@@ -586,6 +586,14 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect(kept[1]).not.toHaveProperty("record");
       expect(kept[1]).not.toHaveProperty("charges");
 
+      // A copy written without its lines keeps the mark
+      const marked = { ...oldView("g1", me, "p2"), linesLeftOut: true as const };
+      await repository.playerViews.replace("g1", [view("g1", me, "p1"), marked]);
+      expect(byGameAndPlayer(await repository.playerViews.list())).toEqual([
+        view("g1", me, "p1"),
+        marked,
+      ]);
+
       // A player with no entries or charges keeps them empty
       const empty = { ...view("g1", me, "p1"), record: [], charges: [] };
       await repository.playerViews.replace("g1", [empty]);

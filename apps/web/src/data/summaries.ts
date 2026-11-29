@@ -1,5 +1,6 @@
 import {
   areViewsCurrent,
+  type ChargeClock,
   type Game,
   type GameSummary,
   gameSummary,
@@ -25,9 +26,16 @@ import { repository } from ".";
 
 const SUMMARIES_KEY = ["game-summaries"] as const;
 
-/** The summary of a settled game, as the settlement page shows its results. */
-export function summarize(game: Game, events: readonly LedgerEvent[]): GameSummary {
-  return gameSummary(game, events, { clock: chargeClock(game), day: gameDay(game) });
+/**
+ * The summary of a settled game, as the settlement page shows its results. A game settled without
+ * its time is summarized at `now`, so its copies are cut by the same clock (`viewsOf`).
+ */
+export function summarize(
+  game: Game,
+  events: readonly LedgerEvent[],
+  clock: ChargeClock = chargeClock(game),
+): GameSummary {
+  return gameSummary(game, events, { clock, day: gameDay(game) });
 }
 
 /** What the books call each record now, which the players' copies name the other side by. */
@@ -40,17 +48,20 @@ const namesOf = (players: readonly Player[]): PlayerNames =>
  * settlement page is made of: their entries of the game's record, their charges and the insurance
  * they take. Only records the books have get one: the right to read a copy follows a record,
  * and the account refuses a copy of a record it does not have.
+ *
+ * `clock` is the one the summary was made by, where it is known. A summary kept from before is cut
+ * by the game's clock now, which for a game settled without its time or time zone can work its
+ * charges out otherwise: those players' copies are written without their lines, and marked.
  */
 export function viewsOf(
   game: Game,
   summary: GameSummary,
   events: readonly LedgerEvent[],
   players: readonly Player[],
+  clock: ChargeClock = chargeClock(game),
 ): PlayerGameView[] {
   const names = namesOf(players);
-  // The clock the summary is made with, so the copies' charges are the summary's
-  const source = { events, clock: chargeClock(game) };
-  return playerGameViews(game, summary, source, names).filter(({ playerId }) =>
+  return playerGameViews(game, summary, { events, clock }, names).filter(({ playerId }) =>
     names.has(playerId),
   );
 }
@@ -60,16 +71,22 @@ export function viewsOf(
  * settled game, gone for any other. One that could not be written loses nothing, since
  * `currentSummaries` makes it again.
  */
-async function followGame(game: Game, events: readonly LedgerEvent[]) {
+export async function followGame(
+  game: Game,
+  events: readonly LedgerEvent[],
+  books: Repository = repository,
+) {
   try {
     if (game.status === "settled") {
-      const summary = summarize(game, events);
-      await repository.gameSummaries.save(summary);
-      const players = await repository.players.list();
-      await repository.playerViews.replace(game.id, viewsOf(game, summary, events, players));
+      // One clock for the summary and its copies
+      const clock = chargeClock(game);
+      const summary = summarize(game, events, clock);
+      await books.gameSummaries.save(summary);
+      const players = await books.players.list();
+      await books.playerViews.replace(game.id, viewsOf(game, summary, events, players, clock));
     } else {
-      await repository.gameSummaries.remove(game.id);
-      await repository.playerViews.remove(game.id);
+      await books.gameSummaries.remove(game.id);
+      await books.playerViews.remove(game.id);
     }
   } catch {
     // The game itself is saved. Reports put the summary right the next time they are read
@@ -168,11 +185,16 @@ export async function currentSummaries(books: Repository = repository): Promise<
     return read;
   };
 
+  // The clock each summary made here was made by, for its copies
+  const clocks = new Map<string, ChargeClock>();
+
   const summaries = await Promise.all(
     settled.map(async (game) => {
       const summary = byGame.get(game.id);
       if (summary && isSummaryCurrent(game, summary)) return summary;
-      const made = summarize(game, await ledgerOf(game.id));
+      const clock = chargeClock(game);
+      clocks.set(game.id, clock);
+      const made = summarize(game, await ledgerOf(game.id), clock);
       // Shown even if it cannot be kept this time
       await books.gameSummaries.save(made).catch(() => undefined);
       return made;
@@ -184,21 +206,42 @@ export async function currentSummaries(books: Repository = repository): Promise<
     ...kept
       .filter(({ id }) => !settledIds.has(id))
       .map(({ id }) => books.gameSummaries.remove(id).catch(() => undefined)),
-    ...(views ? [followViews(books, settled, summaries, views, ledgerOf)] : []),
+    ...(views ? [followViewsOnce(books, { settled, summaries, views, ledgerOf, clocks })] : []),
   ]);
   return summaries;
 }
 
+interface Following {
+  readonly settled: readonly Game[];
+  readonly summaries: readonly GameSummary[];
+  readonly views: readonly PlayerGameView[];
+  readonly ledgerOf: (gameId: string) => Promise<LedgerEvent[]>;
+  readonly clocks: ReadonlyMap<string, ChargeClock>;
+}
+
+/** The copies being brought up to date in each set of books, which a second call waits for. */
+const following = new WeakMap<Repository, Promise<void>>();
+
 /**
- * Writes the copies of each settled game that are missing or out of date, and removes those of
+ * Brings the copies up to date once at a time in a set of books: two pages that open together
+ * share the work, rather than both reading every game's ledger and writing its copies.
+ */
+function followViewsOnce(books: Repository, state: Following): Promise<void> {
+  const running = following.get(books);
+  if (running) return running;
+  const work = followViews(books, state).finally(() => following.delete(books));
+  following.set(books, work);
+  return work;
+}
+
+/**
+ * Writes the copies of each settled game that are missing or out of date, one game after another
+ * so that the first time after an update does not read every ledger at once, and removes those of
  * games no longer settled.
  */
 async function followViews(
   books: Repository,
-  settled: readonly Game[],
-  summaries: readonly GameSummary[],
-  views: readonly PlayerGameView[],
-  ledgerOf: (gameId: string) => Promise<LedgerEvent[]>,
+  { settled, summaries, views, ledgerOf, clocks }: Following,
 ) {
   const players = await books.players.list().catch(() => undefined);
   if (!players) return;
@@ -217,17 +260,16 @@ async function followViews(
   const settledIds = new Set(settled.map(({ id }) => id));
   const left = [...viewsByGame.keys()].filter((id) => !settledIds.has(id));
 
-  await Promise.all([
-    ...stale.map(async ({ game, summary }) => {
-      try {
-        const events = await ledgerOf(game.id);
-        await books.playerViews.replace(game.id, viewsOf(game, summary, events, players));
-      } catch {
-        // Made again the next time the summaries are brought up to date
-      }
-    }),
-    ...left.map((id) => books.playerViews.remove(id).catch(() => undefined)),
-  ]);
+  for (const { game, summary } of stale) {
+    try {
+      const events = await ledgerOf(game.id);
+      const copies = viewsOf(game, summary, events, players, clocks.get(game.id));
+      await books.playerViews.replace(game.id, copies);
+    } catch {
+      // Made again the next time the summaries are brought up to date
+    }
+  }
+  await Promise.all(left.map((id) => books.playerViews.remove(id).catch(() => undefined)));
 }
 
 /** Read again each time a page that shows them opens, since any game may have been settled since. */
