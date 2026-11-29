@@ -18,7 +18,14 @@ import { createDexieRepository, createGuestDatabase } from "./dexie-repository";
 // The books in use are not what is under test here
 vi.mock(".", () => ({ repository: {} }));
 
-const { currentSummaries, followGame } = await import("./summaries");
+const { currentSummaries, followGame, viewsFollowed } = await import("./summaries");
+
+/** The summaries, then the copies, which follow on their own, once they have. */
+const refreshed = async (books: Parameters<typeof currentSummaries>[0]) => {
+  const summaries = await currentSummaries(books);
+  await viewsFollowed(books);
+  return summaries;
+};
 
 const game: Game = {
   id: "g",
@@ -90,7 +97,7 @@ describe("currentSummaries", () => {
   });
 
   it("makes and keeps the summary of a settled game that has none", async () => {
-    const [summary] = await currentSummaries(books);
+    const [summary] = await refreshed(books);
     expect(summary).toMatchObject({
       id: "g",
       // 23:30 in Shanghai, the day before it is there in UTC+11 and the same day in UTC
@@ -102,16 +109,60 @@ describe("currentSummaries", () => {
   });
 
   it("reads the ledger only for a game whose summary is missing or out of date", async () => {
-    await currentSummaries(books);
+    await refreshed(books);
     const listByGame = vi.spyOn(books.ledger, "listByGame");
-    await currentSummaries(books);
+    await refreshed(books);
     expect(listByGame).not.toHaveBeenCalled();
 
     const paid = { from: "b", to: ORGANIZER_COLLECTOR, amount: cents(55000) };
     await books.games.save(markTransfers(game, [paid], true));
-    const [summary] = await currentSummaries(books);
-    expect(listByGame).toHaveBeenCalledTimes(1);
+    const [summary] = await refreshed(books);
+    // Once for the summary, then once more for its copies, when their turn comes
+    expect(listByGame).toHaveBeenCalledTimes(2);
     expect(summary?.transfers).toContainEqual({ ...paid, done: true });
+  });
+
+  it("gives the summaries without waiting for the players' copies", async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const replace = books.playerViews.replace.bind(books.playerViews);
+    vi.spyOn(books.playerViews, "replace").mockImplementation(async (id, views) => {
+      await held;
+      return replace(id, views);
+    });
+    // Answers while the copies are still held up
+    expect(await currentSummaries(books)).toHaveLength(1);
+    expect(await books.playerViews.list()).toEqual([]);
+    release();
+    await viewsFollowed(books);
+    expect(await books.playerViews.list()).toHaveLength(2);
+  });
+
+  it("does not leave behind a game whose copies went out of date while they were followed", async () => {
+    await refreshed(books);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const replace = books.playerViews.replace.bind(books.playerViews);
+    const spy = vi.spyOn(books.playerViews, "replace").mockImplementation(async (id, views) => {
+      await held;
+      return replace(id, views);
+    });
+    // A run under way, held at the copies of one game
+    await books.playerViews.remove("g");
+    await currentSummaries(books);
+    // Meanwhile a transfer is marked, which the run under way has not seen
+    const paid = { from: "b", to: ORGANIZER_COLLECTOR, amount: cents(55000) };
+    await books.games.save(markTransfers(game, [paid], true));
+    await currentSummaries(books);
+    release();
+    await viewsFollowed(books);
+    expect(spy).toHaveBeenCalledTimes(2);
+    const b = (await books.playerViews.list()).find((v) => v.playerId === "b");
+    expect(b?.transfers).toEqual([expect.objectContaining({ done: true })]);
   });
 
   it("writes the players' copies of a settled game with its summary, the host's own record left out", async () => {
@@ -120,7 +171,7 @@ describe("currentSummaries", () => {
       event("e5", "buy_in", ORGANIZER_PLAYER_ID, 1000),
       event("e6", "cash_out", ORGANIZER_PLAYER_ID, 1000),
     ]);
-    const [summary] = await currentSummaries(books);
+    const [summary] = await refreshed(books);
     const views = await books.playerViews.list();
     expect(views.map((v) => v.playerId).toSorted()).toEqual(["a", "b"]);
     for (const view of views) {
@@ -134,11 +185,11 @@ describe("currentSummaries", () => {
   });
 
   it("writes the copies of a game whose summary is kept but which has none, as after the deploy", async () => {
-    await currentSummaries(books);
+    await refreshed(books);
     await books.playerViews.remove("g");
     const listByGame = vi.spyOn(books.ledger, "listByGame");
     const save = vi.spyOn(books.gameSummaries, "save");
-    await currentSummaries(books);
+    await refreshed(books);
     // From the summary kept, which stays as it is, and the game's ledger read once
     expect(save).not.toHaveBeenCalled();
     expect(listByGame).toHaveBeenCalledTimes(1);
@@ -146,7 +197,7 @@ describe("currentSummaries", () => {
   });
 
   it("holds each player's record and charges in their copy", async () => {
-    await currentSummaries(books);
+    await refreshed(books);
     const a = (await books.playerViews.list()).find((v) => v.playerId === "a");
     expect(a?.record?.map(({ id, kind, chips }) => [id, kind, chips])).toEqual([
       ["e1", "buy_in", 1000],
@@ -159,7 +210,7 @@ describe("currentSummaries", () => {
   });
 
   it("writes again the copies written before they held the record, and only once", async () => {
-    await currentSummaries(books);
+    await refreshed(books);
     const current = await books.playerViews.list();
     // As copies written before this were kept, for a game settled before it
     const old = current.map(({ record: _, chargeStatus: __, charges: ___, ...view }) => view);
@@ -167,7 +218,7 @@ describe("currentSummaries", () => {
     const save = vi.spyOn(books.gameSummaries, "save");
     const replace = vi.spyOn(books.playerViews, "replace");
 
-    await currentSummaries(books);
+    await refreshed(books);
     expect(save).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalledTimes(1);
     const sorted = (views: readonly { playerId: string }[]) =>
@@ -175,21 +226,21 @@ describe("currentSummaries", () => {
     expect(sorted(await books.playerViews.list())).toEqual(sorted(current));
 
     // Current now, so they are not written again
-    await currentSummaries(books);
+    await refreshed(books);
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
   it("writes the copies again with their summary, and not for a name changed alone", async () => {
-    await currentSummaries(books);
+    await refreshed(books);
     const replace = vi.spyOn(books.playerViews, "replace");
 
     await books.players.save(player("a", "安哥"));
-    await currentSummaries(books);
+    await refreshed(books);
     expect(replace).not.toHaveBeenCalled();
 
     const paid = { from: "b", to: ORGANIZER_COLLECTOR, amount: cents(55000) };
     await books.games.save(markTransfers(game, [paid], true));
-    await currentSummaries(books);
+    await refreshed(books);
     expect(replace).toHaveBeenCalledTimes(1);
     const view = (await books.playerViews.list()).find((v) => v.playerId === "b");
     expect(view?.transfers).toEqual([expect.objectContaining({ done: true })]);
@@ -202,10 +253,10 @@ describe("currentSummaries", () => {
       event("e7", "buy_in", "c", 100),
       event("e8", "cash_out", "c", 100),
     ]);
-    await currentSummaries(books);
+    await refreshed(books);
     expect((await books.playerViews.list()).map((v) => v.playerId).toSorted()).toEqual(["a", "b"]);
     const replace = vi.spyOn(books.playerViews, "replace");
-    await currentSummaries(books);
+    await refreshed(books);
     expect(replace).not.toHaveBeenCalled();
   });
 
@@ -233,7 +284,7 @@ describe("currentSummaries", () => {
     expect(b?.record).toHaveLength(2);
 
     // Current for its summary, so the next refresh leaves it
-    await currentSummaries(books);
+    await refreshed(books);
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
@@ -272,7 +323,7 @@ describe("currentSummaries", () => {
     });
 
     it("cuts its copies by its summary's clock, and later marks the ones another clock moves", async () => {
-      await currentSummaries(books);
+      await refreshed(books);
       const copies = (await books.playerViews.list()).filter((v) => v.gameId === "u");
       expect(copies.map((v) => v.linesLeftOut)).toEqual([undefined, undefined]);
       // Copies from before this, then the books read an hour on
@@ -282,7 +333,7 @@ describe("currentSummaries", () => {
       const save = vi.spyOn(books.gameSummaries, "save");
       const replace = vi.spyOn(books.playerViews, "replace");
 
-      await currentSummaries(books);
+      await refreshed(books);
       expect(save).not.toHaveBeenCalled();
       expect(replace).toHaveBeenCalledTimes(1);
       const written = replace.mock.calls[0]?.[1] ?? [];
@@ -291,7 +342,7 @@ describe("currentSummaries", () => {
       expect(written.find((v) => v.playerId === "a")?.charges).toHaveLength(1);
 
       vi.setSystemTime(start + 4 * 3_600_000);
-      await currentSummaries(books);
+      await refreshed(books);
       expect(replace).toHaveBeenCalledTimes(1);
     });
   });
@@ -301,7 +352,7 @@ describe("currentSummaries", () => {
       await books.games.save({ ...game, id });
       await books.ledger.appendAll(events.map((e) => ({ ...e, id: `${id}-${e.id}`, gameId: id })));
     }
-    await currentSummaries(books);
+    await refreshed(books);
     for (const id of ["g", "g2", "g3"]) await books.playerViews.remove(id);
 
     const read = books.ledger.listByGame.bind(books.ledger);
@@ -317,6 +368,7 @@ describe("currentSummaries", () => {
     const replace = vi.spyOn(books.playerViews, "replace");
 
     await Promise.all([currentSummaries(books), currentSummaries(books)]);
+    await viewsFollowed(books);
     expect(most).toBe(1);
     expect(replace.mock.calls.map(([id]) => id).toSorted()).toEqual(["g", "g2", "g3"]);
     expect(await books.playerViews.list()).toHaveLength(6);
@@ -324,20 +376,20 @@ describe("currentSummaries", () => {
 
   it("shows the summaries when the copies cannot be read or written", async () => {
     vi.spyOn(books.playerViews, "list").mockRejectedValue(new Error("gone"));
-    expect(await currentSummaries(books)).toHaveLength(1);
+    expect(await refreshed(books)).toHaveLength(1);
     vi.restoreAllMocks();
     vi.spyOn(books.playerViews, "replace").mockRejectedValue(new Error("full"));
-    expect(await currentSummaries(books)).toHaveLength(1);
+    expect(await refreshed(books)).toHaveLength(1);
     vi.restoreAllMocks();
     // Made the next time the summaries are brought up to date
-    await currentSummaries(books);
+    await refreshed(books);
     expect(await books.playerViews.list()).toHaveLength(2);
   });
 
   it("drops the summary of a game whose results were opened again", async () => {
-    await currentSummaries(books);
+    await refreshed(books);
     await books.games.save(reviseGame(game));
-    expect(await currentSummaries(books)).toEqual([]);
+    expect(await refreshed(books)).toEqual([]);
     expect(await books.gameSummaries.list()).toEqual([]);
     expect(await books.playerViews.list()).toEqual([]);
   });

@@ -177,24 +177,18 @@ export async function currentSummaries(books: Repository = repository): Promise<
   ]);
   const byGame = new Map(kept.map((summary) => [summary.id, summary]));
   const settled = games.filter((game) => game.status === "settled");
-  // Each game's ledger read once, by its summary and its copies alike
-  const ledgers = new Map<string, Promise<LedgerEvent[]>>();
-  const ledgerOf = (gameId: string) => {
-    const read = ledgers.get(gameId) ?? books.ledger.listByGame(gameId);
-    ledgers.set(gameId, read);
-    return read;
-  };
 
   // The clock each summary made here was made by, for its copies
   const clocks = new Map<string, ChargeClock>();
 
+  // Each ledger read only for the summary it makes, and let go with it
   const summaries = await Promise.all(
     settled.map(async (game) => {
       const summary = byGame.get(game.id);
       if (summary && isSummaryCurrent(game, summary)) return summary;
       const clock = chargeClock(game);
       clocks.set(game.id, clock);
-      const made = summarize(game, await ledgerOf(game.id), clock);
+      const made = summarize(game, await books.ledger.listByGame(game.id), clock);
       // Shown even if it cannot be kept this time
       await books.gameSummaries.save(made).catch(() => undefined);
       return made;
@@ -202,47 +196,96 @@ export async function currentSummaries(books: Repository = repository): Promise<
   );
 
   const settledIds = new Set(settled.map(({ id }) => id));
-  await Promise.all([
-    ...kept
+  await Promise.all(
+    kept
       .filter(({ id }) => !settledIds.has(id))
       .map(({ id }) => books.gameSummaries.remove(id).catch(() => undefined)),
-    ...(views ? [followViewsOnce(books, { settled, summaries, views, ledgerOf, clocks })] : []),
-  ]);
+  );
+  // The reports do not wait for the players' copies, which follow on their own
+  if (views) followViewsLater(books, { settled, summaries, views, clocks });
   return summaries;
 }
 
 interface Following {
   readonly settled: readonly Game[];
-  readonly summaries: readonly GameSummary[];
+  /** Each settled game's summary, in their order; missing for one that is not to be followed now */
+  readonly summaries: readonly (GameSummary | undefined)[];
   readonly views: readonly PlayerGameView[];
-  readonly ledgerOf: (gameId: string) => Promise<LedgerEvent[]>;
   readonly clocks: ReadonlyMap<string, ChargeClock>;
 }
 
-/** The copies being brought up to date in each set of books, which a second call waits for. */
-const following = new WeakMap<Repository, Promise<void>>();
+/** The copies being brought up to date in a set of books, and whether to look again after. */
+interface Run {
+  done: Promise<void>;
+  again: boolean;
+  /** The clocks of the summaries made meanwhile, for the copies cut after them */
+  readonly clocks: Map<string, ChargeClock>;
+}
+
+const following = new WeakMap<Repository, Run>();
 
 /**
- * Brings the copies up to date once at a time in a set of books: two pages that open together
- * share the work, rather than both reading every game's ledger and writing its copies.
+ * Brings the copies up to date once at a time in a set of books, in the background: two pages that
+ * open together share the work, rather than both reading every game's ledger and writing its
+ * copies. A call while a run is under way has the books looked at again once it ends, so a game
+ * whose copies went out of date meanwhile is not left behind.
  */
-function followViewsOnce(books: Repository, state: Following): Promise<void> {
+function followViewsLater(books: Repository, state: Following) {
   const running = following.get(books);
-  if (running) return running;
-  const work = followViews(books, state).finally(() => following.delete(books));
-  following.set(books, work);
-  return work;
+  if (running) {
+    running.again = true;
+    for (const [id, clock] of state.clocks) running.clocks.set(id, clock);
+    return;
+  }
+  const run: Run = {
+    done: Promise.resolve(),
+    again: false,
+    clocks: new Map(state.clocks),
+  };
+  following.set(books, run);
+  run.done = (async () => {
+    let next: Following | undefined = state;
+    while (next) {
+      await followViews(books, next).catch(() => undefined);
+      // Told and checked in one step: nothing can ask in between
+      if (!run.again) break;
+      run.again = false;
+      next = await booksNow(books, run.clocks).catch(() => undefined);
+    }
+    following.delete(books);
+  })();
+}
+
+/** What the books hold now, for a second look: only the summaries kept that are current. */
+async function booksNow(
+  books: Repository,
+  clocks: ReadonlyMap<string, ChargeClock>,
+): Promise<Following> {
+  const [games, kept, views] = await Promise.all([
+    books.games.list(),
+    books.gameSummaries.list(),
+    books.playerViews.list(),
+  ]);
+  const byGame = new Map(kept.map((summary) => [summary.id, summary]));
+  const settled = games.filter((game) => game.status === "settled");
+  const summaries = settled.map((game) => {
+    const summary = byGame.get(game.id);
+    return summary && isSummaryCurrent(game, summary) ? summary : undefined;
+  });
+  return { settled, summaries, views, clocks };
+}
+
+/** Waits until the players' copies of a set of books have been brought up to date. */
+export async function viewsFollowed(books: Repository = repository) {
+  for (let run = following.get(books); run; run = following.get(books)) await run.done;
 }
 
 /**
- * Writes the copies of each settled game that are missing or out of date, one game after another
- * so that the first time after an update does not read every ledger at once, and removes those of
- * games no longer settled.
+ * Writes the copies of each settled game that are missing or out of date, one game after another,
+ * each game's ledger read when its turn comes and let go after, so that the first time after an
+ * update does not hold every ledger at once, and removes those of games no longer settled.
  */
-async function followViews(
-  books: Repository,
-  { settled, summaries, views, ledgerOf, clocks }: Following,
-) {
+async function followViews(books: Repository, { settled, summaries, views, clocks }: Following) {
   const players = await books.players.list().catch(() => undefined);
   if (!players) return;
   const records = new Set(players.map(({ id }) => id));
@@ -262,7 +305,7 @@ async function followViews(
 
   for (const { game, summary } of stale) {
     try {
-      const events = await ledgerOf(game.id);
+      const events = await books.ledger.listByGame(game.id);
       const copies = viewsOf(game, summary, events, players, clocks.get(game.id));
       await books.playerViews.replace(game.id, copies);
     } catch {
