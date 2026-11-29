@@ -18,22 +18,16 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import type { GameOption } from "@/lib/game-history";
-import { type CopyShown, copyShown } from "@/lib/played-games";
+import { backOf, type CopyShown, copyShown, playedFrom } from "@/lib/played-games";
 
 export const Route = createFileRoute("/me_/games/$spaceId/$gameId")({
   component: PlayedGamePage,
   // Opened from 牌局, the page leads back there instead of to 我的
-  validateSearch: (search: Record<string, unknown>): { from?: "games" } =>
-    search.from === "games" ? { from: "games" } : {},
+  validateSearch: playedFrom,
 });
 
 /** Where the page leads back to, and what that is called: 牌局 when opened from it, else 我的. */
-function useBack() {
-  const { from } = Route.useSearch();
-  return from === "games"
-    ? ({ to: "/", label: t.game.transfers.backToTheMainView } as const)
-    : ({ to: "/me", label: t.me.income.back } as const);
-}
+const useBack = () => backOf(Route.useSearch());
 
 const cardClass = "rounded-2xl border border-line bg-surface px-4 pt-1 pb-3";
 
@@ -157,17 +151,17 @@ function PlayedGamePage() {
 function TableFigures({ copy, host }: { copy: PlayerGameView; host: string }) {
   const game = gameOf(copy);
   const { tableBoughtChips, differenceChips } = copy;
-  // The chips' difference where the copy has it, else the cash one, whose sign is the same
-  const difference = differenceChips ?? copy.difference;
   return (
     <section aria-label={t.game.settlementSummary.gameInfo}>
       <GameHostLine
         game={game}
         host={host}
         end={
-          difference !== 0 && (
+          // Only beside a balance box with its figure: a copy without it has no words either
+          differenceChips !== undefined &&
+          differenceChips !== 0 && (
             <span className="max-w-[45%] min-w-0 shrink-0 truncate pb-px text-xs leading-none text-muted">
-              {handlingWords(game, difference, host)}
+              {handlingWords(game, differenceChips, host)}
             </span>
           )
         }
@@ -194,7 +188,8 @@ function TableFigures({ copy, host }: { copy: PlayerGameView; host: string }) {
 /**
  * The page's parts at their heights, unseen, while the copy is read: the header's three lines,
  * the host line and the boxes, the column titles and the frame of the card, so nothing above the
- * card moves when it arrives.
+ * card moves when it arrives. The card's height is not known before the copy is, so nothing is
+ * drawn under it: 我的转账 appears with the copy rather than moving down.
  */
 function Placeholder() {
   return (
@@ -225,9 +220,6 @@ function Placeholder() {
             <ColumnTitles first={t.common.player} />
             <div className="h-40 rounded-xl border border-line" />
           </div>
-          <section className={cn(cardClass, "mt-3")}>
-            <div className="h-22" />
-          </section>
         </div>
       </div>
     </Page>

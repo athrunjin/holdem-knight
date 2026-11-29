@@ -187,5 +187,30 @@ export function copyShown({
   return { kind: "shown", copy, host: hostNameOf(hostNames(confirmed), spaceId) };
 }
 
+/** Where the page of another host's game was opened from, as its search says: 牌局, or nothing said. */
+export interface PlayedFrom {
+  readonly from?: "games";
+}
+
+/** The page's search, kept only where it names 牌局; anything else leads back to 我的. */
+export const playedFrom = (search: Readonly<Record<string, unknown>>): PlayedFrom =>
+  search.from === "games" ? { from: "games" } : {};
+
+/** Where the page leads back to, and what that is called: 牌局 when opened from it, else 我的. */
+export const backOf = ({ from }: PlayedFrom) =>
+  from === "games"
+    ? ({ to: "/", label: t.game.transfers.backToTheMainView } as const)
+    : ({ to: "/me", label: t.me.income.back } as const);
+
+/**
+ * Whether a place in the app is the page of another host's game opened from 牌局, which lights the
+ * 牌局 tab rather than 我的's.
+ */
+export const isPlayedFromGames = (pathname: string, search: unknown) =>
+  pathname.startsWith("/me/games/") &&
+  typeof search === "object" &&
+  search !== null &&
+  playedFrom(search as Record<string, unknown>).from === "games";
+
 /** A ratio as the bar writes it: so many chips to one point, `1 : 1`. */
 export const ratioText = ({ chips, amount }: ChipRatio) => `${chips} : ${amount / 100}`;

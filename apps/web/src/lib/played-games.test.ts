@@ -8,7 +8,17 @@ import {
 } from "@holdem-knight/core";
 import { describe, expect, it } from "vitest";
 import { t } from "@/i18n";
-import { copyShown, hostNames, hostOf, OWN_HOST, playedGames, ratioText } from "./played-games";
+import {
+  backOf,
+  copyShown,
+  hostNames,
+  hostOf,
+  isPlayedFromGames,
+  OWN_HOST,
+  playedFrom,
+  playedGames,
+  ratioText,
+} from "./played-games";
 
 const row = (playerId: string, chipNet: number): SummaryPlayer => ({
   playerId,
@@ -207,5 +217,40 @@ describe("ratioText", () => {
   it("writes chips to one point as the bar does", () => {
     expect(ratioText({ chips: 1, amount: cents(100) })).toBe("1 : 1");
     expect(ratioText({ chips: 10, amount: cents(100) })).toBe("10 : 1");
+  });
+});
+
+describe("where the page of another host's game leads back to", () => {
+  it("keeps 牌局 from the search, and nothing else", () => {
+    expect(playedFrom({ from: "games" })).toEqual({ from: "games" });
+    expect(playedFrom({ from: "me" })).toEqual({});
+    expect(playedFrom({ from: "GAMES" })).toEqual({});
+    expect(playedFrom({ from: ["games"] })).toEqual({});
+    expect(playedFrom({ from: 1 })).toEqual({});
+    expect(playedFrom({})).toEqual({});
+    expect(playedFrom({ from: "games", other: "x" })).toEqual({ from: "games" });
+  });
+
+  it("leads to 牌局 when opened from it, and to 我的 otherwise", () => {
+    expect(backOf({ from: "games" })).toEqual({
+      to: "/",
+      label: t.game.transfers.backToTheMainView,
+    });
+    expect(backOf({})).toEqual({ to: "/me", label: t.me.income.back });
+    expect(backOf(playedFrom({ from: "anything" }))).toEqual({
+      to: "/me",
+      label: t.me.income.back,
+    });
+  });
+
+  it("counts as the Games tab only for that page opened from 牌局", () => {
+    const page = "/me/games/space/g1";
+    expect(isPlayedFromGames(page, { from: "games" })).toBe(true);
+    expect(isPlayedFromGames(page, {})).toBe(false);
+    expect(isPlayedFromGames(page, { from: "me" })).toBe(false);
+    expect(isPlayedFromGames(page, undefined)).toBe(false);
+    expect(isPlayedFromGames(page, null)).toBe(false);
+    expect(isPlayedFromGames("/me", { from: "games" })).toBe(false);
+    expect(isPlayedFromGames("/games/g1/settlement", { from: "games" })).toBe(false);
   });
 });

@@ -755,6 +755,24 @@ describe("a player's copy of a game", () => {
     expect(playerGameViewSchema.safeParse({ ...old, linesLeftOut: false }).success).toBe(false);
   });
 
+  it("takes a copy with the table's figures, and one written before it had them", () => {
+    // The insurance seat's 1,000 is no person's; it counts in the difference all the same
+    expect(copy).toMatchObject({ tableBoughtChips: 3000, differenceChips: 0 });
+    expect(playerGameViewSchema.parse(copy)).toEqual(copy);
+    const { tableBoughtChips: _, differenceChips: __, ...older } = copy;
+    const parsed = playerGameViewSchema.parse(older);
+    expect(parsed).toEqual(older);
+    expect(parsed).not.toHaveProperty("tableBoughtChips");
+    expect(parsed).not.toHaveProperty("differenceChips");
+    // A difference may be either way; chips are whole and the table's Buy-in never below none
+    expect(playerGameViewSchema.parse({ ...copy, differenceChips: -30 }).differenceChips).toBe(-30);
+    expect(playerGameViewSchema.safeParse({ ...copy, differenceChips: 1.5 }).success).toBe(false);
+    expect(playerGameViewSchema.safeParse({ ...copy, tableBoughtChips: -1 }).success).toBe(false);
+    expect(playerGameViewSchema.safeParse({ ...copy, tableBoughtChips: "3000" }).success).toBe(
+      false,
+    );
+  });
+
   it("keeps whose an entry is out of what is written, and refuses the host's rake", () => {
     const [entry] = copy.record ?? [];
     if (!entry) throw new Error("No entry");
