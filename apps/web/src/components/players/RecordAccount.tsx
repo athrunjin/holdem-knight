@@ -111,7 +111,7 @@ export function WaitingRow({ assignment }: { assignment: SpaceAssignment }) {
         <button
           type="button"
           disabled={withdraw.isPending}
-          onClick={() => withdraw.mutate(assignment.playerId)}
+          onClick={() => withdraw.mutate(assignment.id)}
           className="min-h-11 min-w-11 shrink-0 px-2 text-sm font-medium text-highlight"
         >
           {t.players.assign.withdraw}

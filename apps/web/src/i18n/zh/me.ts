@@ -59,7 +59,7 @@ export const me = {
     games: (count: number) => `${count} 局`,
     span: (first: string, last: string) => `${first} 至 ${last}`,
     noGames: "还没有结算的牌局",
-    note: "确认后，你可以看到自己在这些牌局里的结果和牌局设定。之后可以随时退出。",
+    note: "确认后，你可以看到自己在对方牌局里的结果和牌局设定，以后的牌局也一样。之后可以随时退出。",
     decline: "拒绝",
     confirm: "确认",
     withdrawn: "这份分配已撤回",

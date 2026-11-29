@@ -68,7 +68,7 @@ export function UnassignCard({ assignment }: { assignment: SpaceAssignment }) {
           failure={failure}
           onBack={() => setOpen(false)}
           onConfirm={() =>
-            cancel.mutate(assignment.playerId, {
+            cancel.mutate(assignment.id, {
               onSuccess: (status) => {
                 if (status === "cancelled") setClosed(true);
                 // Changed from elsewhere meanwhile: the page reads how it stands now

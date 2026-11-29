@@ -201,7 +201,14 @@ describe("assigning a record through the app", () => {
     expect(await read(myAssignmentsQuery(target.id))).toEqual([]);
     await signInAs(host);
     expect(await assignRecord("p1", target.code)).toEqual({ status: "assigned" });
-    expect(await withdrawAssignment("p1")).toBe("withdrawn");
+    const [seen] = await read<{ id: string }[]>(spaceAssignmentsQuery(space));
+    expect(await withdrawAssignment(seen?.id ?? "")).toBe("withdrawn");
     expect(await read(spaceAssignmentsQuery(space))).toEqual([]);
+    // A page left open over a reassignment withdraws nothing of the new request
+    expect(await assignRecord("p1", target.code)).toEqual({ status: "assigned" });
+    expect(await withdrawAssignment(seen?.id ?? "")).toBe("changed");
+    const [now] = await read<{ id: string }[]>(spaceAssignmentsQuery(space));
+    expect(now?.id).not.toBe(seen?.id);
+    expect(await withdrawAssignment(now?.id ?? "")).toBe("withdrawn");
   });
 });

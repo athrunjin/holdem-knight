@@ -44,6 +44,7 @@ import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import { dayOf } from "@/lib/game-day";
 import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
+import { useHeldAtMost } from "@/lib/held-at-most";
 import { filterChoices } from "@/lib/income-filter";
 import { useListReturn } from "@/lib/list-return";
 import { QuietMotion, useCountUp, usePlaysIn, useQuietArrival } from "@/lib/motion";
@@ -558,6 +559,9 @@ function HostFace({ played, held }: { played: RefObject<boolean>; held: boolean 
   );
 }
 
+/** How long 我的 waits for the requests addressed to the account before it shows without them */
+const REQUESTS_HOLD_MS = 1000;
+
 function MePage() {
   const session = useSession();
   const [role, setRole] = useRole();
@@ -571,12 +575,14 @@ function MePage() {
   const offer = useGuestOffer();
   // And, signed in, the requests addressed to the account, which stand over the face: held until
   // they are read, the face arrives with them and nothing under them moves. A failed read is no
-  // card, and holds the page no longer
+  // card, and holds the page no longer; nor does a read that hangs, past a second, after which
+  // the cards arrive when it answers, as they do once a connection is back
   const requests = useMyAssignments();
+  const requestsHeld = useHeldAtMost(signedIn && requests.isLoading, REQUESTS_HOLD_MS);
   const waiting =
     (role === "player" && summaries === undefined) ||
     (signedIn && offer.isLoading && offer.failureCount === 0) ||
-    (signedIn && requests.isLoading);
+    requestsHeld;
   // Only on arriving: read again later, as after bringing guest records in, nothing goes away
   const [arrived, setArrived] = useState(false);
   useEffect(() => {

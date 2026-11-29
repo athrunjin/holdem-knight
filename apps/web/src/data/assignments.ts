@@ -45,6 +45,8 @@ export type LookupResult =
 /** What assigning a record came to: assigned, refused for a reason, or no answer. */
 export type AssignStatus =
   | "assigned"
+  /** The host's space is being deleted */
+  | "closed"
   | "own-record"
   | "no-record"
   | "no-account"
@@ -69,6 +71,8 @@ export type LeaveStatus = "left" | "gone" | CallFailure;
 
 /** An assignment of the host's space, with the account's name and code as they are now. */
 export interface SpaceAssignment {
+  /** What withdrawing or cancelling names it by, so a page read before a reassignment ends nothing else */
+  readonly id: string;
   readonly playerId: string;
   readonly status: "pending" | "confirmed";
   readonly displayName: string;
@@ -171,6 +175,7 @@ export async function lookupAccount(code: string): Promise<LookupResult> {
 
 const ASSIGN_OUTCOMES = [
   "assigned",
+  "closed",
   "own-record",
   "no-record",
   "no-account",
@@ -205,21 +210,27 @@ export async function assignRecord(playerId: string, code: string): Promise<Assi
   }
 }
 
-/** The host withdraws a request the account has not confirmed. */
-export async function withdrawAssignment(playerId: string): Promise<WithdrawStatus> {
+/**
+ * The host withdraws a request the account has not confirmed, named by the ID the page read:
+ * `changed` where it is not waiting any more, as after a reassignment from another device.
+ */
+export async function withdrawAssignment(assignmentId: string): Promise<WithdrawStatus> {
   const space = spaceInUse();
   if (!space) return "unavailable";
-  return outcome("withdraw_assignment", { space, record: playerId }, [
+  return outcome("withdraw_assignment", { space, assignment: assignmentId }, [
     "withdrawn",
     "changed",
   ] as const);
 }
 
-/** The host cancels a confirmed assignment: the account reads the record no more. */
-export async function cancelAssignment(playerId: string): Promise<CancelStatus> {
+/**
+ * The host cancels a confirmed assignment, named by the ID the page read: the account reads the
+ * record no more. `changed` where it is not that assignment any more.
+ */
+export async function cancelAssignment(assignmentId: string): Promise<CancelStatus> {
   const space = spaceInUse();
   if (!space) return "unavailable";
-  return outcome("cancel_assignment", { space, record: playerId }, [
+  return outcome("cancel_assignment", { space, assignment: assignmentId }, [
     "cancelled",
     "changed",
   ] as const);
@@ -268,6 +279,7 @@ export const spaceAssignmentsQuery = (space: string) =>
     queryFn: async ({ client, queryKey }): Promise<readonly SpaceAssignment[] | null> => {
       const answer = await call<
         readonly {
+          id: string;
           player_id: string;
           status: string;
           display_name: string;
@@ -278,6 +290,7 @@ export const spaceAssignmentsQuery = (space: string) =>
       >("space_assignments", { space });
       if ("failure" in answer) return known(client, queryKey);
       return answer.data.map((row) => ({
+        id: row.id,
         playerId: row.player_id,
         status: statusOf(row.status),
         displayName: row.display_name,

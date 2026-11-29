@@ -64,7 +64,7 @@ export const players: Messages["players"] = {
     // "Account ID", as the settings page calls it
     codeLabel: "Their account ID",
     codeNote: "They can copy their account ID in Me › Settings.",
-    notACode: "An account ID is 8 letters or digits",
+    notACode: "An account ID is 8 characters, only 0–9 and A–F",
     noAccount: "No account has this ID",
     ownCode: "This is your own account ID",
     taken: (record, waiting) =>

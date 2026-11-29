@@ -89,12 +89,12 @@ describe("a failed call", () => {
 
   it("maps the same for every function, and a thrown request to the network", async () => {
     failing({ code: "PGRST202", message: "Could not find the function" }, 404);
-    expect(await withdrawAssignment("p1")).toBe("unavailable");
+    expect(await withdrawAssignment("a1")).toBe("unavailable");
     expect(await confirmAssignment("a1")).toBe("unavailable");
     expect(await lookupAccount("7F3A9C21")).toEqual({ status: "unavailable" });
     expect(await assignRecord("p1", "7F3A9C21")).toEqual({ status: "unavailable" });
     failing({ message: "fetch failed" }, 0);
-    expect(await cancelAssignment("p1")).toBe("network");
+    expect(await cancelAssignment("a1")).toBe("network");
     failing({ code: "42501" }, 403);
     expect(await declineAssignment("a1")).toBe("unknown");
     world.throws = true;
@@ -121,6 +121,7 @@ describe("assigning a record", () => {
   it("calls with the space of the books in use, and gives each outcome", async () => {
     for (const outcome of [
       "assigned",
+      "closed",
       "own-record",
       "no-record",
       "no-account",
@@ -171,8 +172,8 @@ describe("assigning a record", () => {
     world.books = { mode: "guest", organizerId: "guest", sync: undefined };
     expect(await assignRecord("p1", "7F3A9C21")).toEqual({ status: "unavailable" });
     expect(await lookupAccount("7F3A9C21")).toEqual({ status: "unavailable" });
-    expect(await withdrawAssignment("p1")).toBe("unavailable");
-    expect(await cancelAssignment("p1")).toBe("unavailable");
+    expect(await withdrawAssignment("a1")).toBe("unavailable");
+    expect(await cancelAssignment("a1")).toBe("unavailable");
     expect(world.calls).toEqual([]);
   });
 });
@@ -201,12 +202,22 @@ describe("looking up an account", () => {
 describe("the outcomes of ending or confirming", () => {
   it("are given as the functions give them", async () => {
     answer("withdrawn");
-    expect(await withdrawAssignment("p1")).toBe("withdrawn");
+    expect(await withdrawAssignment("a1")).toBe("withdrawn");
     answer("changed");
-    expect(await withdrawAssignment("p1")).toBe("changed");
-    expect(await cancelAssignment("p1")).toBe("changed");
+    expect(await withdrawAssignment("a1")).toBe("changed");
+    expect(await cancelAssignment("a1")).toBe("changed");
     answer("cancelled");
-    expect(await cancelAssignment("p1")).toBe("cancelled");
+    expect(await cancelAssignment("a1")).toBe("cancelled");
+    // Named by the assignment the page read, never by the record: a page left open over a
+    // reassignment ends nothing else
+    expect(world.calls.at(-1)).toEqual({
+      fn: "cancel_assignment",
+      args: { space: "space-1", assignment: "a1" },
+    });
+    expect(world.calls.find(({ fn }) => fn === "withdraw_assignment")).toEqual({
+      fn: "withdraw_assignment",
+      args: { space: "space-1", assignment: "a1" },
+    });
     answer("confirmed");
     expect(await confirmAssignment("a1")).toBe("confirmed");
     answer("gone");
@@ -230,6 +241,7 @@ describe("reading assignments", () => {
   it("gives the space's, with the account's name and code", async () => {
     answer([
       {
+        id: "a1",
         player_id: "p1",
         status: "pending",
         display_name: "阿杰",
@@ -240,6 +252,7 @@ describe("reading assignments", () => {
     ]);
     expect(await read(spaceAssignmentsQuery("space-1"))).toEqual([
       {
+        id: "a1",
         playerId: "p1",
         status: "pending",
         displayName: "阿杰",
@@ -314,6 +327,7 @@ describe("reading assignments", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     answer([
       {
+        id: "a1",
         player_id: "p1",
         status: "pending",
         display_name: "阿杰",

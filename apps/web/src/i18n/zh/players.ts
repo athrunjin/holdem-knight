@@ -65,7 +65,7 @@ export const players = {
     title: (record: string) => `把「${record}」分配给账户`,
     codeLabel: "对方的账户编号",
     codeNote: "对方可以在「我的 › 设置」里复制账户编号。",
-    notACode: "账户编号是 8 位字母或数字",
+    notACode: "账户编号是 8 位，只有数字 0–9 和字母 A–F",
     noAccount: "没有这个账户编号",
     ownCode: "这是你自己的账户编号",
     // The account holds another record of this host's already, confirmed or still waiting

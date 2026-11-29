@@ -12,7 +12,12 @@ import {
 } from "@/data/assignments";
 import { usePlayers } from "@/data/players";
 import { t } from "@/i18n";
-import { ACCOUNT_CODE_LENGTH, normalizeAccountCode, parseAccountCode } from "@/lib/account-code";
+import {
+  ACCOUNT_CODE_LENGTH,
+  mayBeAccountCode,
+  normalizeAccountCode,
+  parseAccountCode,
+} from "@/lib/account-code";
 import { selectOnFocus } from "@/lib/number-input";
 import { PlayerAvatar } from "./PlayerAvatar";
 
@@ -131,9 +136,10 @@ export function AssignDialog({
       <Issue>{sentLine(sent)}</Issue>
     ) : assign.isError ? (
       <Issue>{text.unavailable}</Issue>
-    ) : length < ACCOUNT_CODE_LENGTH ? null : code === undefined ? (
+    ) : !mayBeAccountCode(typed) ? (
+      // Refused as soon as a character no code has is typed, as the hint says
       <Issue>{text.notACode}</Issue>
-    ) : found === undefined ? null : (
+    ) : length < ACCOUNT_CODE_LENGTH || code === undefined || found === undefined ? null : (
       lookupLine(found)
     );
 
