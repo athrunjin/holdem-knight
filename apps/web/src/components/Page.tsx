@@ -21,6 +21,11 @@ interface PageProps {
    * then there for readers only.
    */
   heading?: ReactNode;
+  /**
+   * The heading takes the width it needs, as the title block does, so the actions go under it
+   * where both do not fit, rather than the heading giving way to them.
+   */
+  headingFirst?: boolean;
   children: ReactNode;
 }
 
@@ -33,6 +38,7 @@ export function Page({
   actions,
   actionsFromTop = false,
   heading,
+  headingFirst = false,
   children,
 }: PageProps) {
   return (
@@ -47,7 +53,7 @@ export function Page({
         )}
       >
         {heading !== undefined ? (
-          <div className="min-w-0 flex-1">
+          <div className={headingFirst ? "max-w-full min-w-0 shrink-0" : "min-w-0 flex-1"}>
             <h1 className="sr-only">{title}</h1>
             {heading}
           </div>

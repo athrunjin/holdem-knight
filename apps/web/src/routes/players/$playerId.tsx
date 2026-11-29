@@ -80,19 +80,22 @@ function PlayerPageFound({
   return (
     <Page
       title={player.name}
+      // As today: where the name does not fit beside the emblem, the emblem goes under the header
+      headingFirst
       heading={
         // The avatar centred beside the name's line and the line under it, which starts where the name does
         <div className="flex min-w-0 items-center gap-3">
           <PlayerAvatar id={player.id} name={player.name} size="lg" />
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline gap-x-2">
+            {/* The number, the pencil and the (i) stay on the name's line; the name gives way */}
+            <div className="flex items-baseline gap-x-2">
               <p
                 aria-hidden
                 className="min-w-0 truncate text-2xl font-semibold tracking-tight md:text-3xl"
               >
                 {player.name}
               </p>
-              <span className="flex items-center gap-1 text-sm font-normal text-muted tabular-nums">
+              <span className="flex shrink-0 items-center gap-1 text-sm font-normal text-muted tabular-nums">
                 {isOwnRecord(player) && <OwnTag className="mr-1" />}
                 {player.number !== undefined && playerNumberText(player.number)}
                 <Link
