@@ -7,7 +7,8 @@ import {
   type SummaryPlayer,
 } from "@holdem-knight/core";
 import { describe, expect, it } from "vitest";
-import { hostNames, hostOf, OWN_HOST, playedGames, ratioText } from "./played-games";
+import { t } from "@/i18n";
+import { copyShown, hostNames, hostOf, OWN_HOST, playedGames, ratioText } from "./played-games";
 
 const row = (playerId: string, chipNet: number): SummaryPlayer => ({
   playerId,
@@ -75,7 +76,7 @@ describe("playedGames", () => {
   const copies = [copy("space-a", "g1", 30, -2000), copy("space-b", "g7", 40, 1500)];
 
   it("keys every game by space and game, the same game ID in two spaces kept apart", () => {
-    const games = playedGames(own, copies);
+    const games = playedGames(own, copies, new Set());
     expect(games.map(({ id, own: mine }) => [id, mine])).toEqual([
       ["own-space/g1", true],
       ["space-a/g1", false],
@@ -85,7 +86,7 @@ describe("playedGames", () => {
   });
 
   it("keeps each row as stored, under the organizer's own ID, so one report reads them all", () => {
-    const games = playedGames(own, copies);
+    const games = playedGames(own, copies, new Set());
     const copied = games.find(({ id }) => id === "space-a/g1");
     expect(copied?.players).toEqual([{ ...copies[0]?.result, playerId: ORGANIZER_PLAYER_ID }]);
     const report = playerReport(games, ORGANIZER_PLAYER_ID, "CNY");
@@ -98,8 +99,17 @@ describe("playedGames", () => {
   });
 
   it("leaves out a copy of the account's own space", () => {
-    const games = playedGames(own, [copy("own-space", "g9", 50, 100)]);
+    const games = playedGames(own, [copy("own-space", "g9", 50, 100)], new Set());
     expect(games.map(({ id }) => id)).toEqual(["own-space/g1"]);
+  });
+
+  it("leaves out a copy of the account's own space with no game of its own there", () => {
+    const games = playedGames(
+      [],
+      [copy("own-space", "g9", 50, 100), copies[1] as PlayerGameView],
+      new Set(["own-space"]),
+    );
+    expect(games.map(({ id }) => id)).toEqual(["space-b/g7"]);
   });
 });
 
@@ -115,6 +125,81 @@ describe("hostNames", () => {
       ["b", "大刘"],
       ["e", "老王（杰哥）"],
     ]);
+  });
+});
+
+describe("copyShown", () => {
+  const assigned = [
+    { spaceId: "space-a", status: "confirmed", hostName: "老王", recordName: "阿杰" },
+    { spaceId: "space-p", status: "pending", hostName: "小周", recordName: "阿杰" },
+    { spaceId: "own-space", status: "confirmed", hostName: "我", recordName: "我" },
+  ];
+  const copies = [
+    copy("space-a", "g1", 1, 100),
+    copy("space-p", "g1", 1, 100),
+    copy("own-space", "g1", 1, 100),
+  ];
+  const shown = (spaceId: string, gameId = "g1") =>
+    copyShown({
+      session: "signed-in",
+      assignments: { data: assigned, loading: false },
+      copies,
+      ownSpaces: new Set(["own-space"]),
+      spaceId,
+      gameId,
+    }).kind;
+
+  it("shows a copy of a space the account holds a confirmed record in", () => {
+    expect(shown("space-a")).toBe("shown");
+  });
+
+  it("is gone for the account's own space, a pending assignment's and an unknown one", () => {
+    expect(shown("own-space")).toBe("gone");
+    expect(shown("space-p")).toBe("gone");
+    expect(shown("unknown")).toBe("gone");
+    expect(shown("space-a", "no-such-game")).toBe("gone");
+  });
+
+  it("is reading, then not known offline", () => {
+    const base = {
+      session: "signed-in" as const,
+      ownSpaces: new Set<string>(),
+      spaceId: "space-a",
+      gameId: "g1",
+    };
+    expect(
+      copyShown({ ...base, assignments: { data: undefined, loading: true }, copies: undefined })
+        .kind,
+    ).toBe("reading");
+    expect(
+      copyShown({ ...base, assignments: { data: null, loading: false }, copies: undefined }).kind,
+    ).toBe("offline");
+    expect(
+      copyShown({ ...base, assignments: { data: assigned, loading: false }, copies: null }).kind,
+    ).toBe("offline");
+    expect(
+      copyShown({
+        ...base,
+        session: "signed-out",
+        assignments: { data: assigned, loading: false },
+        copies,
+      }).kind,
+    ).toBe("gone");
+  });
+
+  it("names a host with no name by the word for a host", () => {
+    const result = copyShown({
+      session: "signed-in",
+      assignments: {
+        data: [{ spaceId: "space-a", status: "confirmed", hostName: " ", recordName: "阿杰" }],
+        loading: false,
+      },
+      copies,
+      ownSpaces: new Set(),
+      spaceId: "space-a",
+      gameId: "g1",
+    });
+    expect(result.kind === "shown" && result.host).toBe(t.ui.roleSwitch.host);
   });
 });
 

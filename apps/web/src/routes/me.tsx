@@ -39,7 +39,7 @@ import { LATE_DAYS, linesOf } from "@/components/transfers/TransferRows";
 import { type MyAssignment, useMyAssignments } from "@/data/assignments";
 import { useGames } from "@/data/games";
 import { useGuestOffer } from "@/data/guest-import";
-import { usePlayerGames } from "@/data/player-games";
+import { ownSpaces, usePlayerGames } from "@/data/player-games";
 import { usePlayers } from "@/data/players";
 import { useSession } from "@/data/session";
 import { useGameSummaries } from "@/data/summaries";
@@ -53,7 +53,14 @@ import { blindsKey, filterChoices, ratioKey } from "@/lib/income-filter";
 import { useListReturn } from "@/lib/list-return";
 import { QuietMotion, useCountUp, usePlaysIn, useQuietArrival } from "@/lib/motion";
 import { periodName } from "@/lib/period-names";
-import { hostNames, hostOf, OWN_HOST, type PlayedGame, playedGames } from "@/lib/played-games";
+import {
+  hostNameOf,
+  hostNames,
+  hostOf,
+  OWN_HOST,
+  type PlayedGame,
+  playedGames,
+} from "@/lib/played-games";
 import { libraryNameOf } from "@/lib/player-name";
 import {
   currencyShown,
@@ -481,16 +488,21 @@ function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolea
   const { data: games } = useGames();
   const { data: assignments } = useMyAssignments();
   const { data: copies } = usePlayerGames();
+  const session = useSession();
+  const mine = ownSpaces(session.status === "signed-in" ? session.userId : undefined);
 
   // Until the games are read, and while the page is held, stand-ins keep the cards' places, so
   // nothing moves when they arrive
   if (held || summaries === undefined || games === undefined) return <PlayerFacePlaceholder />;
-  const confirmed = (assignments ?? []).filter(({ status }) => status === "confirmed");
+  // Never one of the account's own spaces, whose copies are other players'
+  const confirmed = (assignments ?? []).filter(
+    ({ status, spaceId }) => status === "confirmed" && !mine.has(spaceId),
+  );
   // Known to be there, and not read: not while they are being read
   const unread = confirmed.length > 0 && copies === null;
   const offline = unread && <p className="mb-2 text-xs text-muted">{t.me.played.offline}</p>;
   const own = summaries.filter((s) => s.players.some((p) => p.playerId === ORGANIZER_PLAYER_ID));
-  const all = confirmed.length > 0 && copies ? playedGames(summaries, copies) : undefined;
+  const all = confirmed.length > 0 && copies ? playedGames(summaries, copies, mine) : undefined;
 
   if (own.length === 0 && (all === undefined || all.length === 0)) {
     return (
@@ -590,7 +602,7 @@ function AllResults({
   const quiet = useQuietReturn(played);
   const names = hostNames(hosts);
   const nameOf = (game: PlayedGame) =>
-    game.own ? t.me.played.me : (names.get(game.spaceId) ?? "");
+    game.own ? t.me.played.me : hostNameOf(names, game.spaceId);
   const values: MenuValue[] = [
     // With no game of its own, 我 is there struck out, and cannot be chosen
     {
@@ -600,7 +612,7 @@ function AllResults({
       ...(ownGames === 0 && { disabled: true }),
     },
     ...hosts.map(({ spaceId }) => {
-      const name = names.get(spaceId) ?? "";
+      const name = hostNameOf(names, spaceId);
       return { value: spaceId, label: name, face: name };
     }),
   ];

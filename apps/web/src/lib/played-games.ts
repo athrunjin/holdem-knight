@@ -64,12 +64,13 @@ const gameOf = (
 
 /**
  * The account's games in one set: those of its own books with a row for the host's own record,
- * then each copy read, keyed by space and game. A copy of the account's own space is never one of
- * them, as the copies are read only for the spaces of other hosts.
+ * then each copy read, keyed by space and game. A copy of one of the account's own spaces is never
+ * one of them, whether or not it has a game of its own there.
  */
 export function playedGames(
   summaries: readonly GameSummary[],
   copies: readonly PlayerGameView[],
+  ownSpaces: ReadonlySet<string>,
 ): PlayedGame[] {
   const own = summaries.flatMap((summary): PlayedGame[] => {
     const row = summary.players.find((p) => p.playerId === ORGANIZER_PLAYER_ID);
@@ -85,9 +86,9 @@ export function playedGames(
       },
     ];
   });
-  const ownSpaces = new Set(own.map((game) => game.spaceId));
+  const mine = new Set([...ownSpaces, ...summaries.map((summary) => summary.organizerId)]);
   const theirs = copies
-    .filter((copy) => !ownSpaces.has(copy.organizerId))
+    .filter((copy) => !mine.has(copy.organizerId))
     .map(
       (copy): PlayedGame => ({
         id: `${copy.organizerId}/${copy.gameId}`,
@@ -115,14 +116,75 @@ export interface AssignedHost {
  * two hosts show the same one, the name with the record's in brackets, 老王（阿杰）.
  */
 export function hostNames(hosts: readonly AssignedHost[]): Map<string, string> {
+  // A host with no name to show is called by the word for a host, never an empty pill
+  const shown = ({ hostName }: AssignedHost) => hostName.trim() || t.ui.roleSwitch.host;
   const count = new Map<string, number>();
-  for (const { hostName } of hosts) count.set(hostName, (count.get(hostName) ?? 0) + 1);
+  for (const host of hosts) count.set(shown(host), (count.get(shown(host)) ?? 0) + 1);
   return new Map(
-    hosts.map(({ spaceId, hostName, recordName }) => [
-      spaceId,
-      (count.get(hostName) ?? 0) > 1 ? t.me.played.bracketed(hostName, recordName) : hostName,
-    ]),
+    hosts.map((host) => {
+      const name = shown(host);
+      return [
+        host.spaceId,
+        (count.get(name) ?? 0) > 1 && host.recordName.trim() !== ""
+          ? t.me.played.bracketed(name, host.recordName)
+          : name,
+      ];
+    }),
   );
+}
+
+/** What a host is called where nothing names them: the word for a host. */
+export const hostNameOf = (names: ReadonlyMap<string, string>, spaceId: string) =>
+  names.get(spaceId) || t.ui.roleSwitch.host;
+
+/** What the page of a game the account played in at another host's shows. */
+export type CopyShown =
+  | { readonly kind: "reading" }
+  | { readonly kind: "offline" }
+  | { readonly kind: "gone" }
+  | { readonly kind: "shown"; readonly copy: PlayerGameView; readonly host: string };
+
+/**
+ * Which copy the page of `spaceId` / `gameId` is of, once it is known: only one of a space the
+ * account holds a confirmed record in and does not own. Any other space is gone, and nothing of
+ * it is read.
+ */
+export function copyShown({
+  session,
+  assignments,
+  copies,
+  ownSpaces,
+  spaceId,
+  gameId,
+}: {
+  /** `unavailable` where the app cannot sign in */
+  readonly session: "unavailable" | "loading" | "signed-out" | "signed-in";
+  /** As read: missing while read for the first time (`loading`) or not read at all */
+  readonly assignments: {
+    readonly data: readonly (AssignedHost & { readonly status: string })[] | null | undefined;
+    readonly loading: boolean;
+  };
+  readonly copies: readonly PlayerGameView[] | null | undefined;
+  readonly ownSpaces: ReadonlySet<string>;
+  readonly spaceId: string;
+  readonly gameId: string;
+}): CopyShown {
+  if (session === "unavailable" || session === "signed-out") return { kind: "gone" };
+  if (ownSpaces.has(spaceId)) return { kind: "gone" };
+  if (session === "loading") return { kind: "reading" };
+  if (assignments.data === undefined) {
+    return assignments.loading ? { kind: "reading" } : { kind: "gone" };
+  }
+  if (assignments.data === null) return { kind: "offline" };
+  const confirmed = assignments.data.filter(
+    ({ status, spaceId: space }) => status === "confirmed" && !ownSpaces.has(space),
+  );
+  if (!confirmed.some((a) => a.spaceId === spaceId)) return { kind: "gone" };
+  if (copies === undefined) return { kind: "reading" };
+  if (copies === null) return { kind: "offline" };
+  const copy = copies.find((c) => c.organizerId === spaceId && c.gameId === gameId);
+  if (!copy) return { kind: "gone" };
+  return { kind: "shown", copy, host: hostNameOf(hostNames(confirmed), spaceId) };
 }
 
 /** A ratio as the bar writes it: so many chips to one point, `1 : 1`. */

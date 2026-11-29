@@ -174,7 +174,7 @@ describe("the account's games at other hosts'", () => {
     const assignments = await read<{ spaceId: string; status: string }[]>(
       myAssignmentsQuery(target.id),
     );
-    expect(confirmedSpaces(assignments)).toEqual([]);
+    expect(confirmedSpaces(assignments, new Set([targetSpace]))).toEqual([]);
     // Asked for the space all the same, the request reads nothing of it
     expect(await read(playerGamesQuery(target.id, [space]))).toEqual([]);
   });
@@ -186,8 +186,9 @@ describe("the account's games at other hosts'", () => {
     const assignments = await read<{ spaceId: string; status: string }[]>(
       myAssignmentsQuery(target.id),
     );
-    expect(confirmedSpaces(assignments)).toEqual([space]);
-    expect(await read(playerGamesQuery(target.id, confirmedSpaces(assignments)))).toEqual([
+    const own = new Set([targetSpace]);
+    expect(confirmedSpaces(assignments, own)).toEqual([space]);
+    expect(await read(playerGamesQuery(target.id, confirmedSpaces(assignments, own)))).toEqual([
       copyOf(space, "g1", "p1"),
     ]);
   });
