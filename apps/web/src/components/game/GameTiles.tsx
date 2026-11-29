@@ -37,9 +37,12 @@ export function formatStart(time: number) {
  */
 export function GameHostLine({
   game,
+  host,
   end,
 }: {
   game: Pick<Game, "organizerId" | "createdAt">;
+  /** What the host is called, where it is not the name of a space of the books in use. */
+  host?: string;
   /** Small text at the right end of the line, over the last box. */
   end?: ReactNode;
 }) {
@@ -48,7 +51,7 @@ export function GameHostLine({
     <div className="mt-1 mb-1 flex items-end justify-between gap-2 pb-0.5 leading-none">
       <p className="flex min-w-0 items-end gap-1.5 text-sm leading-none whitespace-nowrap text-muted tabular-nums">
         <span className="truncate text-lg leading-none font-semibold text-white">
-          {organizerNameOf(game)}
+          {host ?? organizerNameOf(game)}
         </span>
         <span className="shrink-0 pb-px">· {formatStart(game.createdAt)}</span>
       </p>

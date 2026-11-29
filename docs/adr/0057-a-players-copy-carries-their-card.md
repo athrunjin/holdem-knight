@@ -38,3 +38,14 @@ A copy could not draw that card. ADR 0055 cut it from the summary alone and kept
 - Bringing copies up to date reads the ledger of each game whose copies are out of date, once and one game at a time, where before it read only those whose summaries were. The first time after this change, that is every settled game of the host's books.
 - A copy is now as large as a player's ledger entries in a game, a few dozen at most.
 - `gameRecord` leaves out a reversal of an event already reversed, which two devices offline can both write ([ADR 0054](0054-account-books-written-to-the-device-first.md)), as the ledger counts it once. It still makes no entry for a change that reverses a player's buys and buys more than it reversed at once, and keeps one buy of a player where a change has two. The app writes neither for a player, so the record's Buy-ins add up to the chips the player bought. Should it ever write one, that player's copy is written without its lines, by the check above.
+
+## Addition, 2026-11-29: the table's Buy-in and chip difference
+
+The organizer decided that a player's page of a game follows the host's settlement page: its header, the rules behind the settings icon, the host line and the three boxes over the player's own card. Two of the boxes show figures of the whole table, which ADR 0055 and the decision above kept out of a copy, and the organizer accepted that a player reads them, because the page follows the settlement page.
+
+- **A copy also holds two figures of the table**, worked out by `playerGameView` from the same books as the settlement page's boxes (`settleBooks`):
+  - `tableBoughtChips`: the chips everyone at the table bought, as `SettlementSummary` counts them: the seats of people, the host's own record among them, and not the insurance or rake seat.
+  - `differenceChips`: the chip difference before it was handled, chips cashed out less chips bought over every seat of the books (`chipDifference`), as `BalanceTile` shows it: positive where more chips came off the table than were bought.
+- They are figures of the table, not lines of the player's row, so a copy marked `linesLeftOut` holds them too.
+- **A copy without them is out of date** and is written again, by the same mechanism as one without `record`: `areViewsCurrent` asks for both on every copy, marked or not. The reader's schema takes copies with and without them, and a page shows 「—」 in a box whose figure the copy does not have, working nothing out from other fields. No migration.
+- Still kept out: any other player's row, name or entries, the rake, and the host's income. The rake seat counts in the chip difference, as it does on the settlement page, and is not named.

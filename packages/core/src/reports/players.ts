@@ -12,15 +12,18 @@ export function playerResult(row: SummaryPlayer): Cents {
   return row.chipNet;
 }
 
-export interface PlayerGame {
-  readonly summary: GameSummary;
+/** What of a game's summary a player's report reads: any game with those fields will do. */
+export type PlayedSummary = Pick<GameSummary, "currency" | "day" | "startedAt" | "players">;
+
+export interface PlayerGame<S extends PlayedSummary = GameSummary> {
+  readonly summary: S;
   readonly row: SummaryPlayer;
   readonly result: Cents;
 }
 
-export interface PlayerReport {
+export interface PlayerReport<S extends PlayedSummary = GameSummary> {
   /** The games they played in, newest first. */
-  readonly games: readonly PlayerGame[];
+  readonly games: readonly PlayerGame<S>[];
   /** Won less lost over these games. */
   readonly result: Cents;
   /** How many of the games they came out ahead in. */
@@ -38,12 +41,12 @@ export interface PlayerReport {
 }
 
 /** A player's games that started in a period, in one currency. */
-export function playerReport(
-  summaries: readonly GameSummary[],
+export function playerReport<S extends PlayedSummary>(
+  summaries: readonly S[],
   playerId: string,
   currency: Currency,
   period: Period = {},
-): PlayerReport {
+): PlayerReport<S> {
   const games = summaries
     .filter((summary) => summary.currency === currency && inPeriod(period, summary.day))
     .flatMap((summary) => {
@@ -67,8 +70,8 @@ export function playerReport(
 }
 
 /** Where a player stands after one of their games, counted from the first of the games given. */
-export interface CurvePoint {
-  readonly summary: GameSummary;
+export interface CurvePoint<S extends PlayedSummary = GameSummary> {
+  readonly summary: S;
   /** Won less lost so far. */
   readonly total: Cents;
   /** The same less the wages and table fees paid so far. */
@@ -78,7 +81,9 @@ export interface CurvePoint {
 }
 
 /** A player's running result over their games, oldest first, whatever order they are given in. */
-export function playerCurve(games: readonly PlayerGame[]): CurvePoint[] {
+export function playerCurve<S extends PlayedSummary>(
+  games: readonly PlayerGame<S>[],
+): CurvePoint<S>[] {
   let total = 0;
   let wage = 0;
   let tableFee = 0;

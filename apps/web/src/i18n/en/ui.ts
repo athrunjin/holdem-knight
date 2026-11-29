@@ -6,7 +6,9 @@ export const ui: Messages["ui"] = {
   },
   filterBar: {
     options: "Options",
-    optionsOn: (on, all) => `Options ${on}/${all}`,
+    button: (on) => (on > 0 ? `Filter · ${on}` : "Filter"),
+    only: (label) => `${label} only`,
+    games: (count) => (count === 1 ? "1 game" : `${count} games`),
     clear: "Clear",
     clearFilters: "Clear filters",
   },

@@ -38,6 +38,25 @@ export const me: Messages["me"] = {
   playerFace: {
     noSettled: "No settled games yet.",
   },
+  /**
+   * The account's own games from every host who assigned it a record (ADR 0058): the Host chip
+   * and the rows on the Player face, and the page of another host's game, read only
+   */
+  played: {
+    allHosts: "All",
+    me: "Me",
+    bracketed: (host: string, record: string) => `${host} (${record})`,
+    offline: "Other hosts' games need a connection",
+    transfers: "My transfers",
+    payTo: (name: string) => `To ${name}`,
+    paysMe: (name: string) => `${name} pays me`,
+    noTransfers: "No transfers",
+    madeOn: (made: string, day: string) => `${made} ${day}`,
+    noOptions: "This game has no insurance, wage or fee.",
+    reading: "Loading",
+    notFound: "This game can't be seen now",
+    needsConnection: "Needs a connection",
+  },
   settings: {
     data: "Data",
     about: "About",

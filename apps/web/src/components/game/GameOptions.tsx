@@ -5,7 +5,7 @@ import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
-import { GAME_OPTIONS, type GameOption, hasOption } from "@/lib/game-history";
+import { GAME_OPTIONS, type GameOption } from "@/lib/game-history";
 import type { Tone } from "@/lib/tone";
 
 /** What a game can charge or offer: each one's name, and its color while it is on. */
@@ -20,8 +20,16 @@ export const OPTION_MARKS: Record<GameOption, { label: string; tone: Tone; class
   rake: { label: t.common.rake, tone: "win", className: "text-win" },
 };
 
-export function gameOptions(game: Game) {
-  return GAME_OPTIONS.map((option) => ({ ...OPTION_MARKS[option], on: hasOption(game, option) }));
+/** A game's options as a header reads them: whichever of its rules are set. */
+type OptionsOf = Pick<Game, GameOption>;
+
+/** The options in their fixed order, each on or off; `shown` leaves out the ones not listed. */
+export function gameOptions(game: OptionsOf, shown: readonly GameOption[] = GAME_OPTIONS) {
+  return GAME_OPTIONS.filter((option) => shown.includes(option)).map((option) => ({
+    ...OPTION_MARKS[option],
+    // As `hasOption` has it, for what a header is given of a game
+    on: game[option] !== undefined,
+  }));
 }
 
 /** One small colored label per option that is on. The caller lays them out. */
@@ -36,19 +44,21 @@ export function GameOptions({ game }: { game: Game }) {
 }
 
 /** A game page's title: the blinds in chips. */
-export function GameTitle({ game }: { game: Game }) {
+export function GameTitle({ game }: { game: Pick<Game, "smallBlindChips" | "bigBlindChips"> }) {
   return `${game.smallBlindChips} / ${game.bigBlindChips}`;
 }
 
 /** What the blinds are worth in the game's currency, spaced like the title and without needless cents. */
-export function blindsCash(game: Game) {
+type BlindsOf = Pick<Game, "smallBlindChips" | "bigBlindChips" | "currency" | "chipRatio">;
+
+export function blindsCash(game: BlindsOf) {
   const { smallBlindChips, bigBlindChips, currency, chipRatio } = game;
   const cash = (chips: number) => formatGameMoney(chipsToCents(chips, chipRatio), currency);
   return `${cash(smallBlindChips)} / ${cash(bigBlindChips)}`;
 }
 
 /** Beside a game page's title: the currency, then what the blinds are worth in it. */
-export function GameBlindsCash({ game }: { game: Game }) {
+export function GameBlindsCash({ game }: { game: BlindsOf }) {
   return (
     <p className="flex items-center gap-1 text-sm whitespace-nowrap text-muted tabular-nums">
       <CurrencyIcon currency={game.currency} className="size-4.5" />
@@ -78,10 +88,13 @@ export type GameSettingsAction =
 export function GameOptionLine({
   game,
   settings,
+  shown,
 }: {
-  game: Game;
+  game: Pick<Game, "id" | "handChips" | "bigBlindChips"> & OptionsOf;
   /** Missing where the settings can be neither changed nor shown. */
   settings?: GameSettingsAction | undefined;
+  /** The options the line lists, all of them where missing. */
+  shown?: readonly GameOption[];
 }) {
   const { id: gameId, handChips, bigBlindChips } = game;
   const icon = <Settings className="size-4" aria-hidden />;
@@ -92,7 +105,7 @@ export function GameOptionLine({
           {buyInBigBlinds(handChips, bigBlindChips)}BB
         </span>
       )}
-      {gameOptions(game).map(({ label, on, className }) => (
+      {gameOptions(game, shown).map(({ label, on, className }) => (
         <span key={label} className={on ? cn("font-medium", className) : "text-muted line-through"}>
           {/* A reader hears which options are off, which the strike only shows */}
           {label}

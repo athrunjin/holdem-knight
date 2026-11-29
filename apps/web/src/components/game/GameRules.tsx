@@ -1,8 +1,9 @@
 import type { Charge, Game } from "@holdem-knight/core";
 import { useState } from "react";
+import { InfoButton } from "@/components/InfoButton";
 import { Modal } from "@/components/insurance/Modal";
 import { t } from "@/i18n";
-import { gameRuleLines, oddsText } from "@/lib/charges";
+import { CHARGE_CLOCK_RULE, chargeRuleSections, gameRuleLines, oddsText } from "@/lib/charges";
 
 interface GameRulesProps {
   game: Pick<Game, "insurance" | "wage" | "tableFee" | "rake" | "currency">;
@@ -78,5 +79,50 @@ export function GameRules({ game, charges }: GameRulesProps) {
         <OddsTable odds={game.insurance.oddsHundredths} onClose={() => setShowingOdds(false)} />
       )}
     </dl>
+  );
+}
+
+/**
+ * A game's settings to read only, as the settlement page shows them under its header once the
+ * settings icon is tapped: the rules in brief, or that there are none, and the charges' rules
+ * behind the (i) where it has any. A player's page of the game shows the same.
+ */
+export function GameRulesPanel({
+  game,
+  charges,
+  none = t.gamePages.settlement.thisGameHasNoInsuranceDealer,
+}: GameRulesProps & {
+  /** What it says for a game with no rule to list. */
+  none?: string;
+}) {
+  const ruleSections = chargeRuleSections(game, game.currency);
+  return (
+    <section
+      aria-label={t.common.settings}
+      className="mb-3 flex items-start justify-between gap-2 rounded-xl border border-line bg-surface px-3 pt-2 pb-1"
+    >
+      {hasGameRules(game) ? (
+        <GameRules game={game} charges={charges} />
+      ) : (
+        <p className="pb-1 text-xs text-muted">{none}</p>
+      )}
+      {ruleSections.length > 0 && (
+        <InfoButton title={t.gamePages.settlement.charges} small>
+          <div className="flex flex-col gap-2 text-sm">
+            {ruleSections.map(({ title, lines }) => (
+              <section key={title}>
+                <h4 className="font-medium">{title}</h4>
+                {lines.map((line) => (
+                  <p key={line} className="text-muted">
+                    {line}
+                  </p>
+                ))}
+              </section>
+            ))}
+            <p className="text-xs text-muted">{CHARGE_CLOCK_RULE}</p>
+          </div>
+        </InfoButton>
+      )}
+    </section>
   );
 }

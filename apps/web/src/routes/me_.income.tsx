@@ -194,6 +194,8 @@ function Income({ summaries }: { summaries: readonly GameSummary[] }) {
       <div className="pb-8">
         {/* Over the total, the trend and the games still owed, which it narrows together */}
         <FilterBar
+          memoryKey={INCOME_VIEW_KEY}
+          announce={t.ui.filterBar.games(report.games.length)}
           currency={{
             value: currency,
             options: currencies,

@@ -668,6 +668,19 @@ export interface PlayerGameView {
   /** The cash difference of the books before it was handled, and how it was. */
   readonly difference: Cents;
   readonly imbalanceHandling?: ImbalanceHandling;
+  /**
+   * The chips everyone at the table bought, as the settlement page counts them: the seats of
+   * people, not the insurance or rake seat. Missing on a copy written before copies had it, which
+   * counts as out of date and is written again.
+   */
+  readonly tableBoughtChips?: number;
+  /**
+   * The table's chip difference before it was handled, chips cashed out less chips bought over
+   * every seat of the books, as the settlement page's balance box shows it: positive where more
+   * chips came off the table than were bought. Missing on a copy written before copies had it,
+   * which counts as out of date and is written again.
+   */
+  readonly differenceChips?: number;
   /** Their row of the summary, as it stands there. */
   readonly result: SummaryPlayer;
   /** The charges they were let off. Missing where there were none. */

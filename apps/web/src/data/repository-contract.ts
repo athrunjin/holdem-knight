@@ -186,6 +186,8 @@ const view = (
   },
   difference: cents(100),
   imbalanceHandling: "split",
+  tableBoughtChips: 60000,
+  differenceChips: 100,
   result: {
     playerId,
     boughtChips: 1000,
@@ -259,13 +261,18 @@ const view = (
   insurance: { beforeSplit: cents(2), share: cents(-2) },
 });
 
-/** A copy written before copies held the player's record, charges and insurance. */
+/**
+ * A copy written before copies held the player's record, charges and insurance, and the table's
+ * Buy-in and chip difference.
+ */
 const oldView = (gameId: string, organizerId: string, playerId: string): PlayerGameView => {
   const {
     record: _,
     chargeStatus: __,
     charges: ___,
     insurance: ____,
+    tableBoughtChips: _____,
+    differenceChips: ______,
     ...old
   } = view(gameId, organizerId, playerId);
   return old;
@@ -576,7 +583,7 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect(await repository.playerViews.list()).toEqual([]);
     });
 
-    it("keeps a copy's record, charges and insurance, and a copy written before it had them", async () => {
+    it("keeps a copy's record, charges, insurance and table figures, and a copy written before it had them", async () => {
       await repository.games.save(game("g1", me, 1));
       await repository.players.save(player("p1", me, "Ann"));
       await repository.players.save(player("p2", me, "Bob"));
@@ -585,9 +592,17 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect(kept).toEqual([view("g1", me, "p1"), oldView("g1", me, "p2")]);
       expect(kept[1]).not.toHaveProperty("record");
       expect(kept[1]).not.toHaveProperty("charges");
+      expect(kept[1]).not.toHaveProperty("tableBoughtChips");
+      expect(kept[1]).not.toHaveProperty("differenceChips");
+      expect(kept[0]).toMatchObject({ tableBoughtChips: 60000, differenceChips: 100 });
 
       // A copy written without its lines keeps the mark
-      const marked = { ...oldView("g1", me, "p2"), linesLeftOut: true as const };
+      const marked = {
+        ...oldView("g1", me, "p2"),
+        tableBoughtChips: 60000,
+        differenceChips: -100,
+        linesLeftOut: true as const,
+      };
       await repository.playerViews.replace("g1", [view("g1", me, "p1"), marked]);
       expect(byGameAndPlayer(await repository.playerViews.list())).toEqual([
         view("g1", me, "p1"),

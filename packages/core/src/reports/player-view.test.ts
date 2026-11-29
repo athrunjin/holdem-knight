@@ -24,8 +24,14 @@ import {
   undoInsuranceHand,
 } from "../ledger";
 import { cents } from "../money";
-import { markBadDebts, markTransfers } from "../settlement";
-import { areViewsCurrent, playerGameView, playerGameViews, recordBoughtChips } from "./player-view";
+import { chipDifference, markBadDebts, markTransfers } from "../settlement";
+import {
+  areViewsCurrent,
+  playerGameView,
+  playerGameViews,
+  recordBoughtChips,
+  tableChips,
+} from "./player-view";
 import { gameSummary, settleBooks } from "./summary";
 
 const SETTLED_AT = 600 * MIN;
@@ -108,6 +114,8 @@ describe("playerGameView", () => {
       playerCount: 3,
       terms: {},
       difference: 0,
+      tableBoughtChips: 3000,
+      differenceChips: 0,
       result: summary.players.find((p) => p.playerId === "b"),
       plan: "fewest",
       transfers: [
@@ -141,6 +149,43 @@ describe("playerGameView", () => {
     expect(view.result).toEqual(summary.players.find((p) => p.playerId === "a"));
     expect(view.result.share).toBe(-10000);
     expect(view).not.toHaveProperty("absorbed");
+  });
+
+  it("holds the table's Buy-in and chip difference as the settlement page works them out", () => {
+    // People bought 3000 and the insurance seat 1000, which is not a Buy-in of the table. The
+    // insurance seat lost 400 and 50 went to rake, so 30 fewer chips came off than were bought
+    const events = [
+      buy(ORGANIZER_PLAYER_ID, 0, 1000),
+      buy("a", 0, 1000),
+      buy("b", 0, 1000),
+      buy(INSURANCE_PLAYER_ID, 0, 1000),
+      rake(50),
+      leave(INSURANCE_PLAYER_ID, 90, 600),
+      leave("a", 60, 1500),
+      leave("b", 60, 970),
+      leave(ORGANIZER_PLAYER_ID, 60, 850),
+    ];
+    const settled = game({
+      imbalanceHandling: "split",
+      insurance: RULE_30,
+      rake: DEFAULT_RAKE_RULE,
+    });
+    const books = settleBooks(settled, events, clock);
+    const { view } = viewOf(settled, events, "a");
+    expect(view.tableBoughtChips).toBe(3000);
+    expect(view.differenceChips).toBe(-30);
+    // The figures of the settlement page's boxes, from the same books
+    const people = books.ledger.filter(
+      ({ playerId }) => playerId !== INSURANCE_PLAYER_ID && playerId !== RAKE_PLAYER_ID,
+    );
+    expect(view.tableBoughtChips).toBe(people.reduce((total, p) => total + p.boughtChips, 0));
+    expect(view.differenceChips).toBe(chipDifference(books.ledger));
+    expect(tableChips(books)).toEqual({ tableBoughtChips: 3000, differenceChips: -30 });
+    // The same on every copy of the game
+    const summary = gameSummary(settled, events, context);
+    for (const copy of playerGameViews(settled, summary, { events, clock }, names)) {
+      expect(copy).toMatchObject({ tableBoughtChips: 3000, differenceChips: -30 });
+    }
   });
 
   it("says the organizer covered a difference, and nothing of what it cost them", () => {
@@ -506,6 +551,8 @@ describe("playerGameView", () => {
     const b = playerGameView(settled, bought, { events, clock }, "b", names);
     expect(b?.linesLeftOut).toBe(true);
     expect(b?.result.boughtChips).toBe(2000);
+    // The table's figures are not lines of the row, and a marked copy has them all the same
+    expect(b).toMatchObject({ tableBoughtChips: 3000, differenceChips: 0 });
     // A wage let off since the summary was made is not what the summary says
     const waived = {
       ...settled,
@@ -643,6 +690,27 @@ describe("areViewsCurrent", () => {
     ).toBe(false);
   });
 
+  it("ends with a copy written before copies held the table's Buy-in or chip difference", () => {
+    const withoutBought = views.map(({ tableBoughtChips: _, ...view }) => view);
+    const withoutDifference = views.map(({ differenceChips: _, ...view }) => view);
+    expect(areViewsCurrent(summary, withoutBought)).toBe(false);
+    expect(areViewsCurrent(summary, withoutDifference)).toBe(false);
+    expect(areViewsCurrent(summary, [...views.slice(1), ...withoutBought.slice(0, 1)])).toBe(false);
+    // Marked as written without its lines too: they are not lines, and it is written again
+    const marked = views.map(
+      ({
+        record: _,
+        chargeStatus: __,
+        charges: ___,
+        insurance: ____,
+        tableBoughtChips: _____,
+        differenceChips: ______,
+        ...view
+      }) => ({ ...view, linesLeftOut: true as const }),
+    );
+    expect(areViewsCurrent(summary, marked)).toBe(false);
+  });
+
   it("ends with a copy written before copies held the player's charges", () => {
     const old = views.map(({ charges: _, ...view }) => view);
     expect(areViewsCurrent(summary, old)).toBe(false);
@@ -770,6 +838,98 @@ describe("the copies of a game", () => {
           .toSorted();
         expect(paying.toSorted()).toEqual(withAPlayer);
         expect(receiving.toSorted()).toEqual(withAPlayer);
+      }),
+    );
+  });
+});
+
+describe("the table's figures in a player's copy", () => {
+  const books = fc.record({
+    players: fc.array(
+      fc.record({
+        bought: fc.integer({ min: 1, max: 50_000 }),
+        rebought: fc.integer({ min: 0, max: 20_000 }),
+        left: fc.integer({ min: 0, max: 80_000 }),
+        // A Buy-in handed back: the rebuy taken off again (reduce), or every Buy-in, the player
+        // leaving with nothing (remove)
+        handedBack: fc.constantFrom("none", "reduce", "remove"),
+      }),
+      { minLength: 1, maxLength: 8 },
+    ),
+    hostPlays: fc.boolean(),
+    insuranceLeft: fc.option(fc.integer({ min: 0, max: 5000 }), { nil: undefined }),
+    rakeChips: fc.integer({ min: 0, max: 3000 }),
+    handling: fc.constantFrom<ImbalanceHandling | undefined>(
+      undefined,
+      "split",
+      "organizer",
+      "ignore",
+    ),
+  });
+
+  it("are the chips the people bought, and cashed out less bought over the seats the balance box counts", () => {
+    fc.assert(
+      fc.property(books, (b) => {
+        const ids = b.players.map((_, i) =>
+          i === 1 && b.hostPlays ? ORGANIZER_PLAYER_ID : `p${i}`,
+        );
+        // The first player always keeps their Buy-ins, so the table is never empty
+        const back = (i: number) => (i === 0 ? "none" : (b.players[i]?.handedBack ?? "none"));
+        const buys = b.players.map((p, i) => buy(ids[i] ?? "", 0, p.bought));
+        const rebuys = b.players.map((p, i) =>
+          p.rebought > 0 ? rebuy(ids[i] ?? "", 10, p.rebought) : undefined,
+        );
+        const handedBack = b.players.flatMap((_, i) => {
+          const rebought = rebuys[i];
+          const bought = buys[i];
+          if (back(i) === "reduce") return rebought ? [undo(rebought, 20)] : [];
+          if (back(i) === "remove" && bought) {
+            return [undo(bought, 20), ...(rebought ? [undo(rebought, 20)] : [])];
+          }
+          return [];
+        });
+        const events: LedgerEvent[] = [
+          ...buys,
+          ...rebuys.filter((e) => e !== undefined),
+          ...handedBack,
+          ...(b.insuranceLeft === undefined
+            ? []
+            : [
+                buy(INSURANCE_PLAYER_ID, 0, 1000),
+                leave(INSURANCE_PLAYER_ID, 130, b.insuranceLeft),
+              ]),
+          ...(b.rakeChips > 0 ? [rake(b.rakeChips)] : []),
+          // A player whose Buy-ins were all handed back leaves the table with nothing
+          ...b.players.flatMap((p, i) =>
+            back(i) === "remove" ? [] : [leave(ids[i] ?? "", 60 + i * 20, p.left)],
+          ),
+        ];
+        const settled = game({
+          ...(b.handling && { imbalanceHandling: b.handling }),
+          ...(b.insuranceLeft !== undefined && { insurance: RULE_30 }),
+          ...(b.rakeChips > 0 && { rake: DEFAULT_RAKE_RULE }),
+        });
+        const summary = gameSummary(settled, events, context);
+        const views = playerGameViews(settled, summary, { events, clock }, names);
+
+        // Worked out from the chips alone, over every seat the settlement page's balance box counts:
+        // the people, the insurance seat, and the rake seat, which buys nothing and leaves with the rake
+        const kept = b.players.map((p, i) => {
+          if (back(i) === "remove") return { bought: 0, left: 0 };
+          const bought = p.bought + (back(i) === "reduce" ? 0 : p.rebought);
+          return { bought, left: p.left };
+        });
+        const bought = kept.reduce((total, p) => total + p.bought, 0);
+        const difference =
+          kept.reduce((total, p) => total + p.left - p.bought, 0) +
+          (b.insuranceLeft === undefined ? 0 : b.insuranceLeft - 1000) +
+          b.rakeChips;
+        const { ledger } = settleBooks(settled, events, clock);
+        for (const view of views) {
+          expect(view.tableBoughtChips).toBe(bought);
+          expect(view.differenceChips).toBe(difference);
+          expect(view.differenceChips).toBe(chipDifference(ledger));
+        }
       }),
     );
   });

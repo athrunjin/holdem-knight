@@ -26,9 +26,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, Share2, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BuyInRecord } from "@/components/game/BuyInRecord";
-import { chargeLines, organizerIncomeLines } from "@/components/game/chargeLines";
+import {
+  chargeLines,
+  insuranceLines,
+  organizerIncomeLines,
+  seatShareLine,
+  splitLine,
+} from "@/components/game/chargeLines";
 import { GameBlindsCash, GameOptionLine, GameTitle } from "@/components/game/GameOptions";
-import { GameRules, hasGameRules } from "@/components/game/GameRules";
+import { GameRulesPanel, hasGameRules } from "@/components/game/GameRules";
 import {
   InsuranceRow,
   RakeRow,
@@ -40,7 +46,6 @@ import { SettlementSummary } from "@/components/game/SettlementSummary";
 import { imageCard, imageHeader, imageRecord } from "@/components/game/settlementImage";
 import type { TransferPlan } from "@/components/game/TransferPlanPicker";
 import { Transfers } from "@/components/game/Transfers";
-import { InfoButton } from "@/components/InfoButton";
 import { Modal } from "@/components/insurance/Modal";
 import { Page } from "@/components/Page";
 import { organizerNameOf } from "@/data";
@@ -49,7 +54,7 @@ import { useLedger } from "@/data/ledger";
 import { usePlayers } from "@/data/players";
 import { useSaveSettlement } from "@/data/summaries";
 import { t } from "@/i18n";
-import { CHARGE_CLOCK_RULE, chargeClock, chargeRuleSections } from "@/lib/charges";
+import { chargeClock } from "@/lib/charges";
 import { formatSignedChips } from "@/lib/chips";
 import { cn } from "@/lib/cn";
 import { formatGameAmount, formatGameMoney } from "@/lib/currency";
@@ -110,7 +115,6 @@ function SettlementPage() {
   // Settled in one place, which a settled game's summary is kept from too (ADR 0049)
   const books = settleBooks(game, events, chargeClock(game));
   const { ledger, charges } = books;
-  const ruleSections = chargeRuleSections(game, game.currency);
   const nameOf = gameNameOf(players, game, events);
   const nameSuffixOf = gameNameSuffixOf(players, events);
   const initialsOf = gameInitialsOf(players);
@@ -135,37 +139,7 @@ function SettlementPage() {
       }
     >
       {/* The game's settings, to read only: they are changed from the game page */}
-      {rulesOpen && (
-        <section
-          aria-label={t.common.settings}
-          className="mb-3 flex items-start justify-between gap-2 rounded-xl border border-line bg-surface px-3 pt-2 pb-1"
-        >
-          {hasGameRules(game) ? (
-            <GameRules game={game} charges={charges} />
-          ) : (
-            <p className="pb-1 text-xs text-muted">
-              {t.gamePages.settlement.thisGameHasNoInsuranceDealer}
-            </p>
-          )}
-          {ruleSections.length > 0 && (
-            <InfoButton title={t.gamePages.settlement.charges} small>
-              <div className="flex flex-col gap-2 text-sm">
-                {ruleSections.map(({ title, lines }) => (
-                  <section key={title}>
-                    <h4 className="font-medium">{title}</h4>
-                    {lines.map((line) => (
-                      <p key={line} className="text-muted">
-                        {line}
-                      </p>
-                    ))}
-                  </section>
-                ))}
-                <p className="text-xs text-muted">{CHARGE_CLOCK_RULE}</p>
-              </div>
-            </InfoButton>
-          )}
-        </section>
-      )}
+      {rulesOpen && <GameRulesPanel game={game} charges={charges} />}
       {seated.length > 0 ? (
         <Notice gameId={gameId}>
           {t.gamePages.settlement.stillAtTheTableEveryoneHas(
@@ -303,28 +277,10 @@ function SettlementResult({
   const organizerNet = nets.find((p) => p.playerId === ORGANIZER_COLLECTOR)?.net;
   // The insurance result before any split. Its share of a split is a line of its own
   const insuranceBefore = netOf(chipNets, INSURANCE_PLAYER_ID);
-  function insuranceLine(id: string): ResultLine[] {
-    if (insuranceBefore === 0 || id !== ownerId) return [];
-    return [
-      {
-        key: "insurance",
-        label: t.common.insurance,
-        amount: insuranceBefore,
-        tone: "adjustment",
-        group: t.common.insurance,
-      },
-    ];
-  }
+  const insuranceLine = (id: string): ResultLine[] =>
+    id === ownerId ? insuranceLines(insuranceBefore) : [];
 
   const splitting = game.imbalanceHandling === "split" && difference !== 0;
-  /** Someone's share of a split, as an amount. */
-  const splitLine = (key: string, label: string, share: number): ResultLine => ({
-    key,
-    label,
-    amount: cents(share),
-    tone: "adjustment",
-    group: t.gamePages.settlement.share,
-  });
   /**
    * A seat's share of a split, which the organizer switches on. Off, it is struck through with no
    * amount, since the seat takes no share. Only a seat on the side being split has the line. A seat
@@ -340,23 +296,13 @@ function SettlementResult({
     if (!splitting || before * difference <= 0) return [];
     const share = netOf(outcome.nets, seatId) - before;
     const forced = !on && share !== 0;
-    const line = on || forced ? splitLine(`split-${seatId}`, label, share) : undefined;
     return [
-      {
-        ...(line ?? {
-          key: `split-${seatId}`,
-          label,
-          tone: "adjustment",
-          group: t.gamePages.settlement.share,
-        }),
-        waiver: {
-          waived: !on && !forced,
-          disabled: saveGame.isPending || forced,
-          locked: settled,
-          onChange: (waived) =>
-            settled ? point("revise") : saveGame.mutate(choose(game, !waived)),
-        },
-      },
+      seatShareLine(`split-${seatId}`, label, on || forced ? share : undefined, {
+        waived: !on && !forced,
+        disabled: saveGame.isPending || forced,
+        locked: settled,
+        onChange: (waived) => (settled ? point("revise") : saveGame.mutate(choose(game, !waived))),
+      }),
     ];
   }
   const insuranceSplit = seatSplitLine(

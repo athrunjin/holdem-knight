@@ -2,7 +2,6 @@ import {
   type Cents,
   CURRENCIES,
   cents,
-  type GameSummary,
   multiply,
   playerCurve,
   playerReport,
@@ -15,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import { blindsKey, filterChoices, type IncomeFilter, ratioKey } from "@/lib/income-filter";
 import { useCountUp, useEntered } from "@/lib/motion";
+import type { ResultGame } from "./ResultBars";
 import { ResultHead } from "./ResultHead";
 
 type Money = (value: Cents, signed?: boolean) => string;
@@ -119,11 +119,13 @@ interface CurveProps {
   playerId: string;
   /** Where how the curve was left is kept, the player's id unless said, as for 我的 */
   memoryKey?: string;
-  /** Every settled game the player was in */
-  summaries: readonly GameSummary[];
+  /** Every settled game the player was in, of the host chosen where the page offers one */
+  summaries: readonly ResultGame[];
   today: string;
   /** The games the page's bar narrows to. Missing for the default currency and any ratio and blinds */
   filter?: IncomeFilter;
+  /** Draws the curve afresh as it changes, as for another host */
+  redrawKey?: string | undefined;
 }
 
 /** The days picked and the tick, as the player's page keeps them. */
@@ -136,7 +138,14 @@ interface Kept {
   readonly setWithCharges: (on: boolean) => void;
 }
 
-function CurveCard({ playerId, summaries, today, filter, kept }: CurveProps & { kept: Kept }) {
+function CurveCard({
+  playerId,
+  summaries,
+  today,
+  filter,
+  redrawKey,
+  kept,
+}: CurveProps & { kept: Kept }) {
   const view: Partial<IncomeFilter> = filter ?? {};
   const { from, to, withCharges } = kept;
   const [picking, setPicking] = useState<"from" | "to">();
@@ -144,8 +153,9 @@ function CurveCard({ playerId, summaries, today, filter, kept }: CurveProps & { 
 
   // The currencies the player has games in, in the app's own order. Panda points come up first
   const currencies = CURRENCIES.filter((c) => summaries.some((s) => s.currency === c));
+  // The bar's currency stands, even where the host chosen has no game in it
   const currency =
-    view.currency && currencies.includes(view.currency)
+    view.currency && (currencies.includes(view.currency) || filter !== undefined)
       ? view.currency
       : (currencies.find((c) => c === "CNY") ?? currencies[0] ?? "CNY");
   // A ratio or blinds kept from before that the player's games do not have counts as no choice
@@ -182,7 +192,7 @@ function CurveCard({ playerId, summaries, today, filter, kept }: CurveProps & { 
   const won = totals.filter((total, i) => i > 0 && total > (totals[i - 1] ?? 0)).length;
 
   // Drawn afresh for other days or other games, and the figures run to their new values
-  const drawKey = [from, to, currency, ratio, blinds].join();
+  const drawKey = [from, to, currency, ratio, blinds, redrawKey].join();
   const drawn = useEntered(drawKey);
   const resultShown = cents(Math.round(useCountUp(result, { duration: 700 })));
   const afterShown = cents(Math.round(useCountUp(after, { duration: 700 })));

@@ -474,6 +474,9 @@ export const playerGameViewSchema = z.object({
   }),
   difference: money,
   imbalanceHandling: gameFields.imbalanceHandling,
+  // Missing on a copy written before copies held them
+  tableBoughtChips: chips.optional(),
+  differenceChips: z.number().int().optional(),
   result: summaryPlayerSchema,
   waived: z.array(z.object({ kind: chargeKind, part: wagePart.optional() })).optional(),
   plan: z.enum(["fewest", "organizer", "player"]),

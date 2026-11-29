@@ -2,12 +2,18 @@ import type { Game } from "@holdem-knight/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { GameListRow } from "@/components/game/GameListRow";
 import { FoldHeading, HistorySection } from "@/components/game/HistorySection";
-import { InDevelopment } from "@/components/InDevelopment";
 import { Page } from "@/components/Page";
+import { PlayedHistory } from "@/components/players/PlayedHistory";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
+import { useMyAssignments } from "@/data/assignments";
 import { useGames } from "@/data/games";
+import { ownSpaces, usePlayerGames } from "@/data/player-games";
+import { useSession } from "@/data/session";
+import { useGameSummaries } from "@/data/summaries";
 import { t } from "@/i18n";
+import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
 import { useListReturn } from "@/lib/list-return";
+import { type PlayedGame, playedGames, playedRow } from "@/lib/played-games";
 import { parseBoolean, useStoredState } from "@/lib/stored-state";
 
 export const Route = createFileRoute("/")({
@@ -74,12 +80,94 @@ function HostGameList({ games }: { games: readonly Game[] }) {
   );
 }
 
-function PlayerGames() {
+/** The played games unfolded, over everything they span, newest first. */
+const PLAYED_HISTORY: HistoryState = {
+  open: true,
+  view: { ...DEFAULT_HISTORY_VIEW, period: "all" },
+};
+
+/** The Player face's frame, as the Host face's: its states one under another, with its foot. */
+const PLAYER_FACE = "flex flex-col gap-2 pb-6";
+
+/**
+ * Said where there is no game to list (signed out, a guest, or none played yet), and where the
+ * hosts' games could not be read: where the Host face says it has no game.
+ */
+function PlayedNote({ offline, none }: { offline: boolean; none: boolean }) {
   return (
-    <section className="flex flex-col items-center gap-3 py-16 text-center">
-      <InDevelopment milestone="M7" />
-      <p className="max-w-sm text-muted">{t.gamePages.list.gamesYouPlayInAsA}</p>
-    </section>
+    <div className="space-y-2 px-1 py-6 text-center">
+      {offline && <p className="text-xs text-muted">{t.me.played.offline}</p>}
+      {none && <p className="text-sm text-muted">{t.gamePages.list.gamesYouPlayInAsA}</p>}
+    </div>
+  );
+}
+
+/**
+ * The settled games the account played, its own and every host's that assigned it a record (ADR
+ * 0058), as 我的's Player face lists them in its 牌局 card: each tagged with whose it is, opening
+ * its settlement page or its read-only page. Only signed in; games in progress stay out.
+ */
+function PlayerGames() {
+  const session = useSession();
+  const { data: summaries } = useGameSummaries();
+  const assignments = useMyAssignments();
+  const copies = usePlayerGames();
+  // For the options each own game was played under
+  const { data: ownGames } = useGames();
+  const signedIn = session.status === "signed-in";
+  if (!signedIn) {
+    if (session.status === "loading") return null;
+    return (
+      <div className={PLAYER_FACE}>
+        <PlayedNote offline={false} none />
+      </div>
+    );
+  }
+  // Until what is listed is read, nothing, so the list does not grow under the reader
+  if (
+    summaries === undefined ||
+    ownGames === undefined ||
+    assignments.isLoading ||
+    copies.isLoading
+  ) {
+    return null;
+  }
+  const mine = ownSpaces(session.userId);
+  // Never one of the account's own spaces, whose copies are other players'
+  const hosts = (assignments.data ?? []).filter(
+    ({ status, spaceId }) => status === "confirmed" && !mine.has(spaceId),
+  );
+  const games = playedGames(summaries, hosts.length > 0 ? (copies.data ?? []) : [], mine, ownGames);
+  // Known to be there, and not read, as on 我的
+  const offline = hosts.length > 0 && copies.data === null;
+  return (
+    <div className={PLAYER_FACE}>
+      {(offline || games.length === 0) && (
+        <PlayedNote offline={offline} none={games.length === 0} />
+      )}
+      {games.length > 0 && <PlayedList games={games} />}
+    </div>
+  );
+}
+
+/** The games once they are read, so the page can go back to where it was left. */
+function PlayedList({ games }: { games: readonly PlayedGame[] }) {
+  useListReturn("/");
+  return (
+    <PlayedHistory
+      games={games.map((game) => ({
+        id: game.id,
+        startedAt: game.startedAt,
+        // Each game leads back here, not to 我的
+        row: playedRow(game, "games"),
+      }))}
+      anyGames={games.length > 0}
+      // The Host face's settled section, by its name
+      title={t.gamePages.list.pastGames}
+      storageKey="games-list.played"
+      initial={PLAYED_HISTORY}
+      plain
+    />
   );
 }
 

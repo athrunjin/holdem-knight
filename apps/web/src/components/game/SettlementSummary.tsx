@@ -31,6 +31,8 @@ interface SettlementSummaryProps {
 export function imbalanceChoices(
   game: Pick<Game, "organizerId">,
   difference: number,
+  /** What the host is called, where it is not the name of a space of the books in use. */
+  host: string = organizerNameOf(game),
 ): readonly (readonly [ImbalanceHandling, string])[] {
   return [
     [
@@ -39,12 +41,25 @@ export function imbalanceChoices(
         difference > 0 ? t.game.settlementSummary.winnings : t.game.settlementSummary.losses,
       ),
     ],
-    [
-      "organizer",
-      `${organizerNameOf(game)} ${difference > 0 ? t.game.settlementSummary.covers : t.common.keeps}`,
-    ],
+    ["organizer", `${host} ${difference > 0 ? t.game.settlementSummary.covers : t.common.keeps}`],
     ["ignore", t.game.settlementSummary.leaveAsIs],
   ];
+}
+
+/**
+ * How a chip difference was handled, as the settled settlement page words it at the end of its
+ * host line: the choice's name, or that it is still to be chosen.
+ */
+export function handlingWords(
+  game: Pick<Game, "organizerId" | "imbalanceHandling">,
+  difference: number,
+  host?: string,
+) {
+  const choices = imbalanceChoices(game, difference, host);
+  return (
+    choices.find(([handling]) => handling === game.imbalanceHandling)?.[1] ??
+    t.game.settlementSummary.chooseHowToHandleIt
+  );
 }
 
 /**
@@ -61,7 +76,6 @@ export function SettlementSummary({ game, ledger, difference, onLocked }: Settle
   const { boughtChips } = ledgerTotals(people);
   const elapsed = timer && formatElapsed(timerElapsedMs(timer, game.settledAt ?? Date.now()));
   const choices = imbalanceChoices(game, difference);
-  const chosen = choices.find(([handling]) => handling === game.imbalanceHandling)?.[1];
   // Small highlighted text at the end of the line; its 44px target reaches up from it
   const lineClass = "-mt-8 min-h-11 items-end text-xs leading-none text-highlight";
 
@@ -78,9 +92,7 @@ export function SettlementSummary({ game, ledger, difference, onLocked }: Settle
               onClick={onLocked}
               className={`flex max-w-[45%] min-w-0 shrink-0 ${lineClass}`}
             >
-              <span className="truncate pb-px">
-                {chosen ?? t.game.settlementSummary.chooseHowToHandleIt}
-              </span>
+              <span className="truncate pb-px">{handlingWords(game, difference)}</span>
             </button>
           ) : (
             <div className="max-w-[45%] shrink-0">

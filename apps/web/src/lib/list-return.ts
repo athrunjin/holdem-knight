@@ -19,8 +19,11 @@ export function leaveList() {
 }
 
 function keptFor(path: string): number | undefined {
-  // Only straight back from a game: reached any other way, the list opens afresh
-  if (!previousPath?.startsWith("/games/")) return undefined;
+  // Only straight back from a game, the account's own or another host's: reached any other way,
+  // the list opens afresh
+  if (!previousPath?.startsWith("/games/") && !previousPath?.startsWith("/me/games/")) {
+    return undefined;
+  }
   try {
     const kept: unknown = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
     if (typeof kept !== "object" || kept === null) return undefined;

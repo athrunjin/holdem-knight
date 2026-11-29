@@ -158,6 +158,33 @@
     }
   }
 
+  /*
+   * Lines of no fixed height opening downward by their grid row, to the height they take, and
+   * closing back up. Two names, so each tap starts its own and ends, however often it is made
+   */
+  --animate-unfold-rows: unfold-rows 0.35s ease-out both;
+  --animate-fold-rows: fold-rows 0.25s ease-in both;
+
+  @keyframes unfold-rows {
+    from {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+    to {
+      grid-template-rows: 1fr;
+    }
+  }
+
+  @keyframes fold-rows {
+    from {
+      grid-template-rows: 1fr;
+    }
+    to {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+  }
+
   /* A line unrolling leftward from its right end, and rolling back up into it */
   --animate-unroll-left: unroll-left 0.35s ease-out both;
   --animate-roll-up-right: unroll-left 0.25s ease-in both reverse;

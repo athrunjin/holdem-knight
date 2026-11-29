@@ -62,6 +62,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0055](0055-a-copy-of-each-game-for-each-player.md) | A settled game keeps a copy for each player in it, read by the account linked to the record | Superseded in part by 0057 |
 | [0056](0056-a-record-assigned-to-an-account-by-its-code.md) | A record is assigned to an account by the account's code, and linked once the account confirms | Accepted |
 | [0057](0057-a-players-copy-carries-their-card.md) | A player's copy of a game carries their card from the settlement page | Accepted |
+| [0058](0058-a-players-games-from-other-hosts-are-read-online.md) | A player's games from other hosts are read online, outside the books | Accepted |
 
 ## Template
 

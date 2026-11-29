@@ -1,4 +1,5 @@
 import {
+  type Cents,
   type Charge,
   type ChargeWaiver,
   cents,
@@ -121,4 +122,50 @@ export function organizerIncomeLines(
       fees,
     ),
   ];
+}
+
+/**
+ * Someone's share of a split, as an amount: a player's on their card, and the organizer's, on the
+ * settlement page and on a player's page of the game alike.
+ */
+export const splitLine = (key: string, label: string, share: number): ResultLine => ({
+  key,
+  label,
+  amount: cents(share),
+  tone: "adjustment",
+  group: t.gamePages.settlement.share,
+});
+
+/**
+ * The insurance result before any split, on the card of the one who takes it. Its share of a
+ * split is a line of its own. None where it came to nothing.
+ */
+export function insuranceLines(beforeSplit: Cents): ResultLine[] {
+  if (beforeSplit === 0) return [];
+  return [
+    {
+      key: "insurance",
+      label: t.common.insurance,
+      amount: beforeSplit,
+      tone: "adjustment",
+      group: t.common.insurance,
+    },
+  ];
+}
+
+/**
+ * A seat's share of a split, with the switch that has the seat take one. Off, it is struck
+ * through with no amount (`share` missing), since the seat takes no share.
+ */
+export function seatShareLine(
+  key: string,
+  label: string,
+  share: number | undefined,
+  waiver: NonNullable<ResultLine["waiver"]>,
+): ResultLine {
+  const line =
+    share === undefined
+      ? { key, label, tone: "adjustment" as const, group: t.gamePages.settlement.share }
+      : splitLine(key, label, share);
+  return { ...line, waiver };
 }

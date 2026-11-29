@@ -17,7 +17,7 @@ import { AssignmentRequests } from "@/components/account/AssignmentRequests";
 import { GuestImportCard } from "@/components/account/GuestImportCard";
 import { IdentityHeader } from "@/components/account/Identity";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
-import { HistorySection } from "@/components/game/HistorySection";
+import type { MenuValue } from "@/components/FilterBar";
 import {
   CollectedBar,
   IncomeRing,
@@ -29,13 +29,15 @@ import {
   runningFigure,
 } from "@/components/income/IncomeParts";
 import { Page } from "@/components/Page";
+import { PlayedHistory } from "@/components/players/PlayedHistory";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { PlayerResults, PlayerResultsPlaceholder } from "@/components/players/PlayerResults";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
 import { LATE_DAYS, linesOf } from "@/components/transfers/TransferRows";
-import { useMyAssignments } from "@/data/assignments";
+import { type MyAssignment, useMyAssignments } from "@/data/assignments";
 import { useGames } from "@/data/games";
 import { useGuestOffer } from "@/data/guest-import";
+import { ownSpaces, usePlayerGames } from "@/data/player-games";
 import { usePlayers } from "@/data/players";
 import { useSession } from "@/data/session";
 import { useGameSummaries } from "@/data/summaries";
@@ -45,10 +47,19 @@ import { formatGameMoney } from "@/lib/currency";
 import { dayOf } from "@/lib/game-day";
 import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
 import { useHeldAtMost } from "@/lib/held-at-most";
-import { filterChoices } from "@/lib/income-filter";
+import { blindsKey, filterChoices, ratioKey } from "@/lib/income-filter";
 import { useListReturn } from "@/lib/list-return";
 import { QuietMotion, useCountUp, usePlaysIn, useQuietArrival } from "@/lib/motion";
 import { periodName } from "@/lib/period-names";
+import {
+  hostNameOf,
+  hostNames,
+  hostOf,
+  OWN_HOST,
+  type PlayedGame,
+  playedGames,
+  playedRow,
+} from "@/lib/played-games";
 import { libraryNameOf } from "@/lib/player-name";
 import {
   currencyShown,
@@ -465,48 +476,84 @@ function PlayerFacePlaceholder() {
  * worked in place as on a player's page: the bar, the running result, the single games and the
  * games themselves, which open with a way back to 我的. What they pay or are paid as the host is
  * on the Host face's 转账, so there is no payments card here.
+ *
+ * Signed in, with records other hosts assigned to the account and it confirmed, their games are
+ * listed with its own once they are read (ADR 0058): a Host chip narrows them to one host, and each
+ * row says whose game it is. Until they are read it is as without them; where they could not be,
+ * a muted line over the cards says that they need a connection.
  */
 function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolean }) {
   const { data: summaries } = useGameSummaries();
   const { data: games } = useGames();
+  const { data: assignments } = useMyAssignments();
+  const { data: copies } = usePlayerGames();
+  const session = useSession();
+  const mine = ownSpaces(session.status === "signed-in" ? session.userId : undefined);
 
   // Until the games are read, and while the page is held, stand-ins keep the cards' places, so
   // nothing moves when they arrive
   if (held || summaries === undefined || games === undefined) return <PlayerFacePlaceholder />;
+  // Never one of the account's own spaces, whose copies are other players'
+  const confirmed = (assignments ?? []).filter(
+    ({ status, spaceId }) => status === "confirmed" && !mine.has(spaceId),
+  );
+  // Known to be there, and not read: not while they are being read
+  const unread = confirmed.length > 0 && copies === null;
+  const offline = unread && <p className="mb-2 text-xs text-muted">{t.me.played.offline}</p>;
   const own = summaries.filter((s) => s.players.some((p) => p.playerId === ORGANIZER_PLAYER_ID));
-  if (own.length === 0) {
+  const all =
+    confirmed.length > 0 && copies ? playedGames(summaries, copies, mine, games) : undefined;
+
+  if (own.length === 0 && (all === undefined || all.length === 0)) {
     return (
-      <section className={cn(cardClass, "p-4")}>
-        <p className="text-sm text-muted">{t.me.playerFace.noSettled}</p>
-      </section>
+      <>
+        {offline}
+        <section className={cn(cardClass, "p-4")}>
+          <p className="text-sm text-muted">{t.me.playerFace.noSettled}</p>
+        </section>
+      </>
     );
+  }
+  if (all !== undefined) {
+    return <AllResults games={all} hosts={confirmed} ownGames={own.length} played={played} />;
   }
   return (
     <OwnResults
       summaries={summaries}
-      games={games.filter(({ id }) => own.some((s) => s.id === id))}
+      games={playedGames(summaries, [], mine, games)}
       played={played}
+      notice={offline}
     />
   );
 }
 
-function OwnResults({
-  summaries,
-  games,
-  played,
-}: {
-  summaries: readonly GameSummary[];
-  games: Parameters<typeof HistorySection>[0]["games"];
-  played: RefObject<boolean>;
-}) {
-  // Come back to from a game opened here, or switched away and back, it is as it was left, where
-  // it was left, and nothing plays in again
+/** Comes back to 我的 as it was left, from a game opened there, with nothing playing in again. */
+function useQuietReturn(played: RefObject<boolean>) {
   const returning = useListReturn("/me");
   const [before] = useState(() => played.current);
   const quiet = useQuietArrival(returning || before);
   useEffect(() => {
     played.current = true;
   }, [played]);
+  return quiet;
+}
+
+function OwnResults({
+  summaries,
+  games,
+  played,
+  notice,
+}: {
+  summaries: readonly GameSummary[];
+  /** The account's own games, as the rows of the Player face draw them */
+  games: readonly PlayedGame[];
+  played: RefObject<boolean>;
+  /** A line over the cards, under the bar */
+  notice: ReactNode;
+}) {
+  // Come back to from a game opened here, or switched away and back, it is as it was left, where
+  // it was left, and nothing plays in again
+  const quiet = useQuietReturn(played);
 
   return (
     <QuietMotion value={quiet}>
@@ -515,19 +562,97 @@ function OwnResults({
         summaries={summaries}
         viewKey="me.player.view"
         curveKey="me"
+        notice={notice}
       >
-        {(filter) => (
-          // Narrowed by the bar at the top, then by its own
+        {({ currency, ratio, blinds }) => (
+          // Narrowed by the bar at the top, and drawn as the played rows of every Player face
           <div className="mt-3">
-            <HistorySection
-              games={games}
+            <PlayedHistory
+              games={games
+                .filter(
+                  (game) =>
+                    game.currency === currency &&
+                    (!ratio || ratioKey(game) === ratio) &&
+                    (!blinds || blindsKey(game) === blinds),
+                )
+                .map((game) => ({
+                  id: game.id,
+                  startedAt: game.startedAt,
+                  row: playedRow(game),
+                }))}
+              anyGames={games.length > 0}
               title={t.players.playerPage.gamesTitle}
               storageKey="me.history"
               initial={ME_HISTORY}
-              playerId={ORGANIZER_PLAYER_ID}
-              narrowedTo={filter}
-              card
-              back="me"
+            />
+          </div>
+        )}
+      </PlayerResults>
+    </QuietMotion>
+  );
+}
+
+/**
+ * The account's games from every host, its own among them, as one set: the same cards, with a
+ * Host chip in the bar and whose game each is on its row in the 牌局 card.
+ */
+function AllResults({
+  games,
+  hosts,
+  ownGames,
+  played,
+}: {
+  games: readonly PlayedGame[];
+  /** The confirmed assignments, oldest first */
+  hosts: readonly MyAssignment[];
+  ownGames: number;
+  played: RefObject<boolean>;
+}) {
+  const quiet = useQuietReturn(played);
+  const names = hostNames(hosts);
+  const values: MenuValue[] = [
+    // With no game of its own, 我 is there struck out, and cannot be chosen
+    {
+      value: OWN_HOST,
+      label: t.me.played.me,
+      face: t.me.played.me,
+      ...(ownGames === 0 && { disabled: true }),
+    },
+    ...hosts.map(({ spaceId }) => {
+      const name = hostNameOf(names, spaceId);
+      return { value: spaceId, label: name, face: name };
+    }),
+  ];
+
+  return (
+    <QuietMotion value={quiet}>
+      <PlayerResults
+        playerId={ORGANIZER_PLAYER_ID}
+        summaries={games}
+        viewKey="me.player.view"
+        curveKey="me"
+        hosts={{ values, of: hostOf }}
+      >
+        {({ currency, ratio, blinds, host }) => (
+          <div className="mt-3">
+            <PlayedHistory
+              games={games
+                .filter(
+                  (game) =>
+                    game.currency === currency &&
+                    (!ratio || ratioKey(game) === ratio) &&
+                    (!blinds || blindsKey(game) === blinds) &&
+                    (!host || hostOf(game) === host),
+                )
+                .map((game) => ({
+                  id: game.id,
+                  startedAt: game.startedAt,
+                  row: playedRow(game),
+                }))}
+              anyGames={games.length > 0}
+              title={t.players.playerPage.gamesTitle}
+              storageKey="me.history"
+              initial={ME_HISTORY}
             />
           </div>
         )}
@@ -578,7 +703,13 @@ function MePage() {
   // card, and holds the page no longer; nor does a read that hangs, past a second, after which
   // the cards arrive when it answers, as they do once a connection is back
   const requests = useMyAssignments();
-  const requestsHeld = useHeldAtMost(signedIn && requests.isLoading, REQUESTS_HOLD_MS);
+  // And, on the Player face, the account's games at other hosts', which come in with it the same
+  // way: read once the requests are, so the two holds are one
+  const copies = usePlayerGames();
+  const requestsHeld = useHeldAtMost(
+    signedIn && (requests.isLoading || (role === "player" && copies.isLoading)),
+    REQUESTS_HOLD_MS,
+  );
   const waiting =
     (role === "player" && summaries === undefined) ||
     (signedIn && offer.isLoading && offer.failureCount === 0) ||
