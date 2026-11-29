@@ -46,7 +46,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0039](0039-rake-configs-keep-amounts-in-blinds.md) | Rake configs keep their amounts in blinds | Accepted |
 | [0040](0040-accounts-host-spaces-and-player-records.md) | Accounts, host spaces and player records are three things | Accepted |
 | [0041](0041-sign-in-by-email-and-password-with-codes.md) | Sign-in by email and password, confirmed with codes | Superseded in part by 0052 |
-| [0042](0042-linked-players-and-claiming-records.md) | Linked players read their own results and what a game was played under, and claim their records by invitation | Superseded in part by 0051, 0055 |
+| [0042](0042-linked-players-and-claiming-records.md) | Linked players read their own results and what a game was played under, and claim their records by invitation | Superseded in part by 0051, 0055, 0056 |
 | [0043](0043-namesakes-in-a-space.md) | Players may share a name, told apart in a game and by number | Accepted |
 | [0044](0044-books-in-postgres-as-documents.md) | The books in Postgres as the app's documents, with their security tested in process | Accepted |
 | [0045](0045-one-contract-for-both-repositories.md) | One contract for the device's repository and the account's | Accepted |
@@ -60,6 +60,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0053](0053-guest-records-brought-into-an-account.md) | A guest's records are brought into an account as a copy, when the person asks | Accepted |
 | [0054](0054-account-books-written-to-the-device-first.md) | An account's books are written to the device first and sent after | Accepted |
 | [0055](0055-a-copy-of-each-game-for-each-player.md) | A settled game keeps a copy for each player in it, read by the account linked to the record | Accepted |
+| [0056](0056-a-record-assigned-to-an-account-by-its-code.md) | A record is assigned to an account by the account's code, and linked once the account confirms | Accepted |
 
 ## Template
 

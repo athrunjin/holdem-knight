@@ -53,6 +53,41 @@ export const players = {
     explain:
       "盈亏是筹码输赢，不含分摊的差额和保险。工资、台费和分摊的差额单独列出。盈亏曲线是按时间累计的盈亏，默认从第一场到现在，点标题后面的两个日期可以改变起止；勾选「含费盈亏」多画一条扣掉工资和台费之后的线。它有自己的积分、比例和盲注筛选。付款一栏不分时间段，列出现在还没完成的转账和坏账，可以直接勾选确认；逾期指结算 7 天后才付清，只统计记录了勾选时间的转账。",
   },
+  /** Assigning a record to a person's account by its code (ADR 0056): the page, the dialog, the edit page */
+  assign: {
+    entry: "分配给账户",
+    // Before the account's name and code, in the edit page's card of an assigned record
+    account: "账户",
+    // Under it: since when the account has held the record
+    since: (day: string) => `${day} 起`,
+    waiting: "等待对方确认",
+    withdraw: "撤回",
+    withdrawFailed: "没有撤回，请稍后再试",
+    offline: "需要联网",
+    title: (record: string) => `把「${record}」分配给账户`,
+    codeLabel: "对方的账户编号",
+    codeNote: "对方可以在「我的 › 设置」里复制账户编号。",
+    notACode: "账户编号是 8 位，只有数字 0–9 和字母 A–F",
+    noAccount: "没有这个账户编号",
+    ownCode: "这是你自己的账户编号",
+    // The account holds another record of this host's already, confirmed or still waiting
+    taken: (record: string, waiting: boolean) =>
+      `这个账户已有你的档案「${record}」${waiting ? " · 等待确认" : ""}`,
+    codeLine: (code: string) => `账户编号 ${code}`,
+    unavailable: "现在无法分配，请稍后再试",
+    unsent: (count: number) => `还有 ${count} 条记录没有发送，发送后才能分配`,
+    noRecord: "这位玩家还没有发送到账户，稍后再试",
+    // What the account will read once it confirms, with the record's settled games where it has any
+    explain: (games: number) =>
+      games > 0
+        ? `对方确认后，能看到自己在你这里 ${games} 局的结果和牌局设定；看不到别人的结果、抽水和账本。你和对方都可以随时取消。`
+        : "对方确认后，能看到自己在你这里的牌局结果和牌局设定；看不到别人的结果、抽水和账本。你和对方都可以随时取消。",
+    send: "发送给对方确认",
+    unassign: "取消分配",
+    unassignNote: "取消后，对方不再能看到在你这里的牌局，记录都留在你这里。之后可以重新分配。",
+    confirmUnassign: "确认取消分配",
+    unassignFailed: "没有取消分配，请稍后再试",
+  },
   library: {
     searchOrAddAPlayer: "搜索或新建玩家",
     searchOrAddNameOrInitials: "搜索或新建：名字或拼音首字母",

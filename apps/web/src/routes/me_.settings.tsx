@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { AccountCard, GuestAccountCard, SignOutCard } from "@/components/account/AccountCard";
+import { MyRecords } from "@/components/account/MyRecords";
 import { SyncRow } from "@/components/account/SyncRow";
 import { BackupSection } from "@/components/BackupSection";
 import { Page } from "@/components/Page";
@@ -106,6 +107,9 @@ function SettingsPage() {
         ) : (
           <GuestAccountCard />
         )}
+
+        {/* The records hosts assigned to the account, where it has any (ADR 0056) */}
+        {signedIn && <MyRecords />}
 
         <Group title={t.me.settings.data}>
           {signedIn && <SyncRow />}

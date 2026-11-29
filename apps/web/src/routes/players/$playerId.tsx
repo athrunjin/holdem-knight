@@ -11,12 +11,20 @@ import {
 } from "@holdem-knight/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
+import { useState } from "react";
 import { HistorySection } from "@/components/game/HistorySection";
 import { InfoButton } from "@/components/InfoButton";
 import { Page } from "@/components/Page";
+import { AssignDialog } from "@/components/players/AssignDialog";
 import { OwnTag } from "@/components/players/OwnTag";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { PlayerResults } from "@/components/players/PlayerResults";
+import {
+  AssignEntry,
+  hasAssignEntry,
+  useRecordAccount,
+  WaitingRow,
+} from "@/components/players/RecordAccount";
 import { PartyRow, TransferBack, useTransferDraft } from "@/components/transfers/TransferRows";
 import { useGames } from "@/data/games";
 import { isOwnRecord, usePlayers } from "@/data/players";
@@ -34,6 +42,13 @@ export const Route = createFileRoute("/players/$playerId")({
 });
 
 const cardClass = "rounded-2xl border border-line bg-surface";
+
+/**
+ * A 44px target over a 16px-high control on the name's line: it reaches 28px up into the header's
+ * top margin, where nothing else is, and ends at the bottom of the control, where the target of
+ * the line under the name begins.
+ */
+const TARGET_UP = "relative before:absolute before:inset-x-0 before:-top-7 before:bottom-0";
 
 /** The games of this page are folded until they are asked for. */
 const GAMES_FOLDED = { ...DEFAULT_HISTORY_STATE, open: false };
@@ -57,30 +72,72 @@ function PlayerPage() {
     );
   }
 
+  return <PlayerPageFound player={player} summaries={summaries} games={games} />;
+}
+
+function PlayerPageFound({
+  player,
+  summaries,
+  games,
+}: {
+  player: Player;
+  summaries: readonly GameSummary[] | undefined;
+  games: readonly Game[] | undefined;
+}) {
+  const playerId = player.id;
+  // How the record stands to an account, where that is known (ADR 0056)
+  const account = useRecordAccount(player);
+  // Only a record with no account has a line under its name: assigned, the header is any page's;
+  // waiting, its row is at the top of the page
+  const line = hasAssignEntry(account);
+  const [assigning, setAssigning] = useState(false);
+
   return (
     <Page
-      title={
-        <span className="flex min-w-0 items-center gap-3">
+      title={player.name}
+      // As today: where the name does not fit beside the emblem, the emblem goes under the header
+      headingFirst
+      heading={
+        // The avatar centred beside the name's line and the line under it, which starts where the name
+        // does and reads with it as a title and its subtitle. Without the line, the name sits where it
+        // does on every page's header (4px over its centre, as the title's line puts it); the line
+        // only adds itself under the name, which does not move
+        <div className="flex min-w-0 items-center gap-3">
           <PlayerAvatar id={player.id} name={player.name} size="lg" />
-          <span className="min-w-0 truncate">{player.name}</span>
-        </span>
-      }
-      titleNote={
-        <span className="flex items-center gap-1 text-sm font-normal text-muted tabular-nums">
-          {isOwnRecord(player) && <OwnTag className="mr-1" />}
-          {player.number !== undefined && playerNumberText(player.number)}
-          <Link
-            to="/players/$playerId/edit"
-            params={{ playerId }}
-            aria-label={t.players.playerPage.edit}
-            className="grid size-11 place-items-center text-highlight"
-          >
-            <Pencil className="size-4" strokeWidth={1.75} aria-hidden />
-          </Link>
-          <InfoButton title={t.players.playerPage.result} small>
-            <p className="text-sm text-muted">{t.players.playerPage.explain}</p>
-          </InfoButton>
-        </span>
+          <div className={cn("min-w-0 flex-1 pt-1", line ? "pb-1" : "pb-3")}>
+            {/* The number, the pencil and the (i) stay on the name's line; the name gives way */}
+            <div className="flex items-baseline gap-x-2">
+              <p
+                aria-hidden
+                className="min-w-0 truncate text-2xl font-semibold tracking-tight md:text-3xl"
+              >
+                {player.name}
+              </p>
+              <span className="flex shrink-0 items-center gap-1 text-sm font-normal text-muted tabular-nums">
+                {isOwnRecord(player) && <OwnTag className="mr-1" />}
+                {player.number !== undefined && playerNumberText(player.number)}
+                {/* Its 44px target reaches up into the header's top margin and stops where the line
+                    under the name starts, so neither the line nor its target moves the name */}
+                <Link
+                  to="/players/$playerId/edit"
+                  params={{ playerId }}
+                  aria-label={t.players.playerPage.editPlayer}
+                  className={cn("grid h-4 w-11 place-items-center text-highlight", TARGET_UP)}
+                >
+                  <Pencil className="size-4" strokeWidth={1.75} aria-hidden />
+                </Link>
+                <InfoButton
+                  title={t.players.playerPage.result}
+                  small
+                  className={cn("h-4 w-6", TARGET_UP)}
+                >
+                  <p className="text-sm text-muted">{t.players.playerPage.explain}</p>
+                </InfoButton>
+              </span>
+            </div>
+            {line && <AssignEntry onAssign={() => setAssigning(true)} />}
+          </div>
+        </div>
       }
       actions={
         <Link
@@ -93,11 +150,21 @@ function PlayerPage() {
         </Link>
       }
     >
+      {account?.status === "pending" && <WaitingRow assignment={account.assignment} />}
       {summaries === undefined ? (
         // While the games are read, the total's place stays empty for a moment
         <section className={cn(cardClass, "min-h-36")} />
       ) : (
         <History player={player} summaries={summaries} games={games ?? []} />
+      )}
+      {assigning && (
+        <AssignDialog
+          player={player}
+          games={
+            (summaries ?? []).filter((s) => s.players.some((p) => p.playerId === player.id)).length
+          }
+          onClose={() => setAssigning(false)}
+        />
       )}
     </Page>
   );

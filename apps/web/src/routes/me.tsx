@@ -13,6 +13,7 @@ import {
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronRight, Settings } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { AssignmentRequests } from "@/components/account/AssignmentRequests";
 import { GuestImportCard } from "@/components/account/GuestImportCard";
 import { IdentityHeader } from "@/components/account/Identity";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
@@ -32,6 +33,7 @@ import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { PlayerResults, PlayerResultsPlaceholder } from "@/components/players/PlayerResults";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
 import { LATE_DAYS, linesOf } from "@/components/transfers/TransferRows";
+import { useMyAssignments } from "@/data/assignments";
 import { useGames } from "@/data/games";
 import { useGuestOffer } from "@/data/guest-import";
 import { usePlayers } from "@/data/players";
@@ -42,6 +44,7 @@ import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import { dayOf } from "@/lib/game-day";
 import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
+import { useHeldAtMost } from "@/lib/held-at-most";
 import { filterChoices } from "@/lib/income-filter";
 import { useListReturn } from "@/lib/list-return";
 import { QuietMotion, useCountUp, usePlaysIn, useQuietArrival } from "@/lib/motion";
@@ -463,12 +466,13 @@ function PlayerFacePlaceholder() {
  * games themselves, which open with a way back to 我的. What they pay or are paid as the host is
  * on the Host face's 转账, so there is no payments card here.
  */
-function PlayerFace({ played }: { played: RefObject<boolean> }) {
+function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolean }) {
   const { data: summaries } = useGameSummaries();
   const { data: games } = useGames();
 
-  // Until the games are read, stand-ins keep the cards' places, so nothing moves when they arrive
-  if (summaries === undefined || games === undefined) return <PlayerFacePlaceholder />;
+  // Until the games are read, and while the page is held, stand-ins keep the cards' places, so
+  // nothing moves when they arrive
+  if (held || summaries === undefined || games === undefined) return <PlayerFacePlaceholder />;
   const own = summaries.filter((s) => s.players.some((p) => p.playerId === ORGANIZER_PLAYER_ID));
   if (own.length === 0) {
     return (
@@ -536,8 +540,10 @@ function OwnResults({
  * The previews of 收益 and 转账. The income card plays in once on arriving at 我的; switched away
  * to the player's face and back, it is there at once.
  */
-function HostFace({ played }: { played: RefObject<boolean> }) {
-  const { data: summaries } = useGameSummaries();
+function HostFace({ played, held }: { played: RefObject<boolean>; held: boolean }) {
+  const { data } = useGameSummaries();
+  // While the page is held the cards keep their places empty, as while the games are read
+  const summaries = held ? undefined : data;
   const [quiet] = useState(() => played.current);
 
   return (
@@ -553,6 +559,9 @@ function HostFace({ played }: { played: RefObject<boolean> }) {
   );
 }
 
+/** How long 我的 waits for the requests addressed to the account before it shows without them */
+const REQUESTS_HOLD_MS = 1000;
+
 function MePage() {
   const session = useSession();
   const [role, setRole] = useRole();
@@ -564,9 +573,16 @@ function MePage() {
   // And, signed in, whether there are guest records to bring in, so the card arrives with the
   // face. A failed read is no card: it holds the page no longer
   const offer = useGuestOffer();
+  // And, signed in, the requests addressed to the account, which stand over the face: held until
+  // they are read, the face arrives with them and nothing under them moves. A failed read is no
+  // card, and holds the page no longer; nor does a read that hangs, past a second, after which
+  // the cards arrive when it answers, as they do once a connection is back
+  const requests = useMyAssignments();
+  const requestsHeld = useHeldAtMost(signedIn && requests.isLoading, REQUESTS_HOLD_MS);
   const waiting =
     (role === "player" && summaries === undefined) ||
-    (signedIn && offer.isLoading && offer.failureCount === 0);
+    (signedIn && offer.isLoading && offer.failureCount === 0) ||
+    requestsHeld;
   // Only on arriving: read again later, as after bringing guest records in, nothing goes away
   const [arrived, setArrived] = useState(false);
   useEffect(() => {
@@ -594,7 +610,12 @@ function MePage() {
         </div>
       }
     >
-      {role === "host" ? <HostFace played={played} /> : <PlayerFace played={playerPlayed} />}
+      {!holding && signedIn && <AssignmentRequests />}
+      {role === "host" ? (
+        <HostFace played={played} held={holding} />
+      ) : (
+        <PlayerFace played={playerPlayed} held={holding} />
+      )}
       {!holding && signedIn && <GuestImportCard />}
     </Page>
   );
