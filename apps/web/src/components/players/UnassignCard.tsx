@@ -71,8 +71,12 @@ export function UnassignCard({ assignment }: { assignment: SpaceAssignment }) {
             cancel.mutate(assignment.id, {
               onSuccess: (status) => {
                 if (status === "cancelled") setClosed(true);
-                // Changed from elsewhere meanwhile: the page reads how it stands now
-                if (status === "changed") void refetchAssignments(queryClient);
+                // Changed from elsewhere meanwhile: the step folds, so a second tap cannot end the
+                // assignment that stands now, and the page reads how it stands
+                if (status === "changed") {
+                  setOpen(false);
+                  void refetchAssignments(queryClient);
+                }
               },
             })
           }

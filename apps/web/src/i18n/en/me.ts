@@ -65,7 +65,7 @@ export const me: Messages["me"] = {
     games: (count) => (count === 1 ? "1 game" : `${count} games`),
     span: (first, last) => `${first} to ${last}`,
     noGames: "No settled games yet",
-    note: "Once you confirm, you can see your own results in their games and the games' settings, later games too. You can leave at any time.",
+    note: "Once you confirm, you can see your own results and how each game was set up, in their games now and later. You can leave at any time.",
     decline: "Decline",
     confirm: "Confirm",
     withdrawn: "This was withdrawn",
