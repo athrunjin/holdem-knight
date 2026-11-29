@@ -86,10 +86,19 @@ const PLAYED_HISTORY: HistoryState = {
   view: { ...DEFAULT_HISTORY_VIEW, period: "all" },
 };
 
-/** Said where there is no game to list: signed out, a guest, or none played yet. */
-function NoPlayedGames() {
+/** The Player face's frame, as the Host face's: its states one under another, with its foot. */
+const PLAYER_FACE = "flex flex-col gap-2 pb-6";
+
+/**
+ * Said where there is no game to list (signed out, a guest, or none played yet), and where the
+ * hosts' games could not be read: where the Host face says it has no game.
+ */
+function PlayedNote({ offline, none }: { offline: boolean; none: boolean }) {
   return (
-    <p className="px-1 py-6 text-center text-sm text-muted">{t.gamePages.list.gamesYouPlayInAsA}</p>
+    <div className="space-y-2 px-1 py-6 text-center">
+      {offline && <p className="text-xs text-muted">{t.me.played.offline}</p>}
+      {none && <p className="text-sm text-muted">{t.gamePages.list.gamesYouPlayInAsA}</p>}
+    </div>
   );
 }
 
@@ -104,7 +113,14 @@ function PlayerGames() {
   const assignments = useMyAssignments();
   const copies = usePlayerGames();
   const signedIn = session.status === "signed-in";
-  if (!signedIn) return session.status === "loading" ? null : <NoPlayedGames />;
+  if (!signedIn) {
+    if (session.status === "loading") return null;
+    return (
+      <div className={PLAYER_FACE}>
+        <PlayedNote offline={false} none />
+      </div>
+    );
+  }
   // Until what is listed is read, nothing, so the list does not grow under the reader
   if (summaries === undefined || assignments.isLoading || copies.isLoading) return null;
   const mine = ownSpaces(session.userId);
@@ -114,22 +130,14 @@ function PlayerGames() {
   );
   const games = playedGames(summaries, hosts.length > 0 ? (copies.data ?? []) : [], mine);
   // Known to be there, and not read, as on 我的
-  const offline = hosts.length > 0 && copies.data === null && (
-    <p className="mb-2 text-xs text-muted">{t.me.played.offline}</p>
-  );
-  if (games.length === 0) {
-    return (
-      <>
-        {offline}
-        <NoPlayedGames />
-      </>
-    );
-  }
+  const offline = hosts.length > 0 && copies.data === null;
   return (
-    <>
-      {offline}
-      <PlayedList games={games} hosts={hosts} />
-    </>
+    <div className={PLAYER_FACE}>
+      {(offline || games.length === 0) && (
+        <PlayedNote offline={offline} none={games.length === 0} />
+      )}
+      {games.length > 0 && <PlayedList games={games} hosts={hosts} />}
+    </div>
   );
 }
 
@@ -145,33 +153,33 @@ function PlayedList({
   useListReturn("/");
   const names = hostNames(hosts);
   return (
-    <div className="pb-6">
-      <PlayedHistory
-        games={games.map((game) => ({
-          id: game.id,
-          startedAt: game.startedAt,
-          row: {
-            day: game.day,
-            host: game.own ? t.me.played.me : hostNameOf(names, game.spaceId),
-            currency: game.currency,
-            chipRatio: game.chipRatio,
-            smallBlindChips: game.smallBlindChips,
-            bigBlindChips: game.bigBlindChips,
-            playedMs: game.playedMs,
-            result: game.players[0] ? playerResult(game.players[0]) : cents(0),
-            opens: game.own
-              ? { own: true, gameId: game.gameId }
-              : { own: false, spaceId: game.spaceId, gameId: game.gameId },
-            // Each game leads back here, not to 我的
-            from: "games",
-          },
-        }))}
-        anyGames={games.length > 0}
-        title={t.players.playerPage.gamesTitle}
-        storageKey="games-list.played"
-        initial={PLAYED_HISTORY}
-      />
-    </div>
+    <PlayedHistory
+      games={games.map((game) => ({
+        id: game.id,
+        startedAt: game.startedAt,
+        row: {
+          day: game.day,
+          host: game.own ? t.me.played.me : hostNameOf(names, game.spaceId),
+          currency: game.currency,
+          chipRatio: game.chipRatio,
+          smallBlindChips: game.smallBlindChips,
+          bigBlindChips: game.bigBlindChips,
+          playedMs: game.playedMs,
+          result: game.players[0] ? playerResult(game.players[0]) : cents(0),
+          opens: game.own
+            ? { own: true, gameId: game.gameId }
+            : { own: false, spaceId: game.spaceId, gameId: game.gameId },
+          // Each game leads back here, not to 我的
+          from: "games",
+        },
+      }))}
+      anyGames={games.length > 0}
+      // The Host face's settled section, by its name
+      title={t.gamePages.list.pastGames}
+      storageKey="games-list.played"
+      initial={PLAYED_HISTORY}
+      plain
+    />
   );
 }
 

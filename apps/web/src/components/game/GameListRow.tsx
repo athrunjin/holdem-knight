@@ -92,7 +92,7 @@ const dayName = (day: string) => {
  * at the right what the account won or lost in chips. The whole row opens the game, and the list
  * is come back to where it was left.
  */
-function PlayedGameRow({ game }: { game: PlayedRow }) {
+function PlayedGameRow({ game, dense = false }: { game: PlayedRow; dense?: boolean }) {
   const { opens } = game;
   const details = [
     `${game.smallBlindChips} / ${game.bigBlindChips}`,
@@ -118,7 +118,11 @@ function PlayedGameRow({ game }: { game: PlayedRow }) {
       </span>
     </>
   );
-  const rowClass = "flex min-h-11 items-center justify-between gap-3 rounded-xl px-4 py-1.5";
+  // On 牌局, the height of the Host face's rows; in a card on 我的, a little more room round it
+  const rowClass = cn(
+    "flex items-center justify-between gap-3 rounded-xl px-4",
+    dense ? "min-h-[2.875rem] py-px" : "min-h-11 py-1.5",
+  );
   return (
     <li className="rounded-xl border border-line bg-surface">
       {opens.own ? (
@@ -155,8 +159,13 @@ function PlayedGameRow({ game }: { game: PlayedRow }) {
  * game the account played (`played`), it is that game's row of 我的's Player face instead, where
  * games from other hosts are listed with the account's own.
  */
-export function GameListRow(props: GameRowProps | { played: PlayedRow }) {
-  return "played" in props ? <PlayedGameRow game={props.played} /> : <GameRow {...props} />;
+/** A played row is `dense` where it is listed with the Host face's rows, as tall as they are. */
+export function GameListRow(props: GameRowProps | { played: PlayedRow; dense?: boolean }) {
+  return "played" in props ? (
+    <PlayedGameRow game={props.played} dense={props.dense ?? false} />
+  ) : (
+    <GameRow {...props} />
+  );
 }
 
 interface GameRowProps {

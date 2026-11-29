@@ -1,7 +1,7 @@
 import { inPeriod, PERIOD_CHOICES, type PeriodChoice, periodOf } from "@holdem-knight/core";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown } from "lucide-react";
 import { GameListRow, type PlayedRow } from "@/components/game/GameListRow";
-import { chevronClass } from "@/components/game/HistorySection";
+import { chevronClass, FoldHeading } from "@/components/game/HistorySection";
 import { TextMenu } from "@/components/TextMenu";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -30,7 +30,8 @@ const inDays = (games: readonly PlayedEntry[], period: PeriodChoice, today: stri
  * own: the frame, heading and fold of `HistorySection` in a card, kept in the same place, over the
  * games the bar above narrows to, each tagged with whose it is. It has no bar of its own, as its
  * filters read a host's game, which a game read from another host is not: only the period and
- * the order apply.
+ * the order apply. `plain` is the form for 牌局's Player face, as its Host face's settled section
+ * is: no card, the heading and the rows straight on the page.
  */
 export function PlayedHistory({
   games,
@@ -38,6 +39,7 @@ export function PlayedHistory({
   title,
   storageKey,
   initial,
+  plain = false,
 }: {
   /** Narrowed by the bar above */
   games: readonly PlayedEntry[];
@@ -46,6 +48,8 @@ export function PlayedHistory({
   title: string;
   storageKey: string;
   initial: HistoryState;
+  /** On the page itself, as 牌局's Host face lists its settled games, rather than in a card */
+  plain?: boolean;
 }) {
   const [state, setState] = useStoredState(storageKey, initial, parseHistoryState);
   const { open, view } = state;
@@ -55,7 +59,20 @@ export function PlayedHistory({
   const shown = inDays(games, view.period, today).toSorted((a, b) =>
     view.newestFirst ? b.startedAt - a.startedAt : a.startedAt - b.startedAt,
   );
-  const frame = "rounded-2xl border border-line bg-surface px-3";
+  const frame = plain ? undefined : "rounded-2xl border border-line bg-surface px-3";
+
+  if (!open && plain) {
+    return (
+      <section>
+        <FoldHeading
+          title={title}
+          count={games.length}
+          open={false}
+          onToggle={() => setOpen(true)}
+        />
+      </section>
+    );
+  }
 
   if (!open) {
     return (
@@ -91,19 +108,26 @@ export function PlayedHistory({
   }));
 
   return (
-    <section className={cn(frame, "pb-3")}>
-      <div className="flex min-h-11 items-center text-sm">
+    <section className={cn(frame, !plain && "pb-3")}>
+      {/* As `HistorySection`'s heading: on the page, the title, the period and the number on one
+          baseline; in a card, the title line of the cards above it */}
+      <div
+        className={cn(
+          "flex min-h-11",
+          plain ? "items-baseline font-medium" : "items-center text-sm",
+        )}
+      >
         <h2 className="shrink-0">
           <button
             type="button"
             aria-expanded
             onClick={() => setOpen(false)}
-            className="min-h-11 pl-1 text-muted"
+            className={cn("min-h-11 pl-1", !plain && "text-muted")}
           >
             {title}
           </button>
         </h2>
-        <span aria-hidden className="mx-1.5 text-muted">
+        <span aria-hidden className={cn("text-muted", plain ? "px-1.5" : "mx-1.5")}>
           ·
         </span>
         <TextMenu
@@ -111,7 +135,7 @@ export function PlayedHistory({
           options={periods}
           value={view.period}
           onChange={(period) => change({ period })}
-          className="font-medium"
+          {...(!plain && { className: "font-medium" })}
         />
         <div className="ml-auto flex shrink-0 self-center">
           <button
@@ -144,7 +168,7 @@ export function PlayedHistory({
       {shown.length > 0 ? (
         <ul className="mt-1 flex flex-col gap-2">
           {shown.map((game) => (
-            <GameListRow key={game.id} played={game.row} />
+            <GameListRow key={game.id} played={game.row} dense={plain} />
           ))}
         </ul>
       ) : (
