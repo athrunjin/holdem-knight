@@ -172,7 +172,9 @@ function PlayerCard({ copy }: { copy: PlayerGameView }) {
     chips: result.cashedOutChips.toLocaleString("zh-CN"),
     netChips: result.cashedOutChips - result.boughtChips,
     base: result.chipNet,
-    ...(whole && record && { record: <BuyInRecord game={game} entries={record} /> }),
+    // A card has a body to unfold only with a record or lines; without its record, an empty one
+    // keeps 合计 there however few figures the row has
+    record: whole && record ? <BuyInRecord game={game} entries={record} /> : null,
     lines: whole ? copyLines(copy) : rowLines(copy),
     total: result.total,
     collapsible: true,
