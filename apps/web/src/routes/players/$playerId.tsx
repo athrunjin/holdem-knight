@@ -38,6 +38,13 @@ export const Route = createFileRoute("/players/$playerId")({
 
 const cardClass = "rounded-2xl border border-line bg-surface";
 
+/**
+ * A 44px target over a 16px-high control on the name's line: it reaches 28px up into the header's
+ * top margin, where nothing else is, and ends at the bottom of the control, where the target of
+ * the line under the name begins.
+ */
+const TARGET_UP = "relative before:absolute before:inset-x-0 before:-top-7 before:bottom-0";
+
 /** The games of this page are folded until they are asked for. */
 const GAMES_FOLDED = { ...DEFAULT_HISTORY_STATE, open: false };
 
@@ -75,6 +82,8 @@ function PlayerPageFound({
   const playerId = player.id;
   // How the record stands to an account, where that is known (ADR 0056)
   const account = useRecordAccount(player);
+  // Waiting, the record has no line under its name: its row is at the top of the page
+  const line = account !== undefined && account.status !== "pending" ? account : undefined;
   const [assigning, setAssigning] = useState(false);
 
   return (
@@ -83,10 +92,13 @@ function PlayerPageFound({
       // As today: where the name does not fit beside the emblem, the emblem goes under the header
       headingFirst
       heading={
-        // The avatar centred beside the name's line and the line under it, which starts where the name does
+        // The avatar centred beside the name's line and the line under it, which starts where the name
+        // does and reads with it as a title and its subtitle. Without the line, the name sits where it
+        // does on every page's header (4px over its centre, as the title's line puts it); the line
+        // only adds itself under the name, which does not move
         <div className="flex min-w-0 items-center gap-3">
           <PlayerAvatar id={player.id} name={player.name} size="lg" />
-          <div className="min-w-0 flex-1">
+          <div className={cn("min-w-0 flex-1 pt-1", line ? "pb-1" : "pb-3")}>
             {/* The number, the pencil and the (i) stay on the name's line; the name gives way */}
             <div className="flex items-baseline gap-x-2">
               <p
@@ -98,20 +110,26 @@ function PlayerPageFound({
               <span className="flex shrink-0 items-center gap-1 text-sm font-normal text-muted tabular-nums">
                 {isOwnRecord(player) && <OwnTag className="mr-1" />}
                 {player.number !== undefined && playerNumberText(player.number)}
+                {/* Its 44px target reaches up into the header's top margin and stops where the line
+                    under the name starts, so neither the line nor its target moves the name */}
                 <Link
                   to="/players/$playerId/edit"
                   params={{ playerId }}
                   aria-label={t.players.playerPage.editPlayer}
-                  className="grid size-11 place-items-center text-highlight"
+                  className={cn("grid h-4 w-11 place-items-center text-highlight", TARGET_UP)}
                 >
                   <Pencil className="size-4" strokeWidth={1.75} aria-hidden />
                 </Link>
-                <InfoButton title={t.players.playerPage.result} small>
+                <InfoButton
+                  title={t.players.playerPage.result}
+                  small
+                  className={cn("h-4 w-6", TARGET_UP)}
+                >
                   <p className="text-sm text-muted">{t.players.playerPage.explain}</p>
                 </InfoButton>
               </span>
             </div>
-            {account && <AccountLine state={account} onAssign={() => setAssigning(true)} />}
+            {line && <AccountLine state={line} onAssign={() => setAssigning(true)} />}
           </div>
         </div>
       }

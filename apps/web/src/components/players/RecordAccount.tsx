@@ -48,11 +48,13 @@ export function AccountName({ assignment }: { assignment: SpaceAssignment }) {
 export function AccountLine({ state, onAssign }: { state: RecordAccount; onAssign: () => void }) {
   if (state.status === "none") {
     return (
+      // One line of text under the name; its 44px target reaches 4px up, to where the name's
+      // controls' targets end, and 20px down, to where the content under the header begins
       <button
         type="button"
         aria-haspopup="dialog"
         onClick={onAssign}
-        className="flex min-h-11 min-w-11 items-center text-sm font-medium text-highlight"
+        className="relative flex min-w-11 items-center text-sm font-medium text-highlight before:absolute before:inset-x-0 before:-top-1 before:-bottom-5"
       >
         {t.players.assign.entry}
       </button>
@@ -62,7 +64,7 @@ export function AccountLine({ state, onAssign }: { state: RecordAccount; onAssig
   return (
     // It takes the width of the name's line and never sets it, so the account's name gives way
     // rather than push the emblem off the header's line
-    <p className="flex min-h-11 w-0 min-w-full items-center text-sm text-muted">
+    <p className="flex w-0 min-w-full items-center text-sm text-muted">
       <span className="shrink-0 pr-1">{t.players.assign.account}</span>
       <AccountName assignment={state.assignment} />
     </p>

@@ -16,6 +16,8 @@ interface InfoButtonProps {
   inline?: boolean;
   /** A whole 44px target of its own, for one that stands beside another target */
   target?: boolean;
+  /** Classes for where one page places it, after its own */
+  className?: string;
 }
 
 /** A small info icon that explains something when tapped. */
@@ -26,6 +28,7 @@ export function InfoButton({
   small = false,
   inline = false,
   target = false,
+  className,
 }: InfoButtonProps) {
   const [open, setOpen] = useState(false);
 
@@ -44,6 +47,7 @@ export function InfoButton({
               : small
                 ? "-mx-1 size-6"
                 : "-my-2 size-9",
+          className,
         )}
       >
         <Info
