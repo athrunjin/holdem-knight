@@ -5,6 +5,7 @@ import { BrandMark } from "@/components/BrandMark";
 import { CallTimeFloat } from "@/components/call-time/CallTimeFloat";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { isPlayedFromGames } from "@/lib/played-games";
 import { BooksGate } from "./BooksGate";
 import { NAV_ITEMS } from "./nav-items";
 import { UpdatePrompt } from "./UpdatePrompt";
@@ -39,6 +40,10 @@ export function AppShell() {
 
   // Game details live under /games but still count as the Games tab
   const inGame = useLocation({ select: (location) => location.pathname.startsWith("/games") });
+  // Another host's game opened from 牌局 lives under /me but counts as the Games tab too
+  const fromGames = useLocation({
+    select: (location) => isPlayedFromGames(location.pathname, location.search),
+  });
 
   // Setting up, playing or settling a game: no second game is started from there, and the tabs
   // share the navigation among themselves.
@@ -50,9 +55,11 @@ export function AppShell() {
       <Link
         key={to}
         to={to}
-        className={cn(linkBase, className, to === "/" && inGame && linkActive)}
+        className={cn(linkBase, className, to === "/" && (inGame || fromGames) && linkActive)}
+        {...(to === "/" && fromGames && { "aria-current": "page" as const })}
         activeProps={{ className: linkActive, "aria-current": "page" }}
-        activeOptions={{ exact: to === "/" }}
+        // 我的 is lit for its own page alone while a page under it counts as the Games tab
+        activeOptions={{ exact: to === "/" || (to === "/me" && fromGames) }}
       >
         <span className="relative size-6 shrink-0">
           <Icon className="size-6" strokeWidth={1.75} aria-hidden />
