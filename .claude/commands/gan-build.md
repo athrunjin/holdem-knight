@@ -57,8 +57,9 @@ while iteration <= max_iterations:
 
     if score >= pass_threshold and open blockers == 0:
         PASSED; break
-    if iteration >= 2 and the score has not improved on the iteration before:
+    if iteration >= 2 and both this iteration and the one before reached stage 2 and the score has not improved on the iteration before:
         PLATEAU; break
+    # an iteration that stopped at a stage-1 Blocker is not a plateau: the generator is still fixing
     iteration += 1
 ```
 
