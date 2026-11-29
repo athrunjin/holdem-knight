@@ -1,12 +1,16 @@
 import {
+  type Cents,
   type ChipRatio,
   type Currency,
+  cents,
+  type Game,
   type GameSummary,
   ORGANIZER_PLAYER_ID,
   type PlayerGameView,
   type SummaryPlayer,
 } from "@holdem-knight/core";
 import { t } from "@/i18n";
+import { GAME_OPTIONS, type GameOption } from "./game-history";
 
 /**
  * One game the account played, from any host: a game of its own books, where it sat as the host's
@@ -32,6 +36,106 @@ export interface PlayedGame {
    * whichever space it is from, so one ID reads them all
    */
   readonly players: readonly SummaryPlayer[];
+  /**
+   * The options the game was played under that its row names, in their fixed order: an own game's
+   * as its settings have them, another host's from its copy's terms. Never the rake, the host's own.
+   */
+  readonly options: readonly PlayedOption[];
+  /** The transfers still open that the account is part of, as the corner of its row marks them */
+  readonly open: OpenTransfers;
+}
+
+/** An option a played game's row names: any but the rake. */
+export type PlayedOption = Exclude<GameOption, "rake">;
+
+/**
+ * Whether the account still has a transfer to pay (`pay`) or to receive (`receive`) that is not
+ * marked done. One the host set down as a bad debt is still open for the player.
+ */
+export interface OpenTransfers {
+  readonly pay: boolean;
+  readonly receive: boolean;
+}
+
+/** The options of a game or a copy's terms that are on, without the rake, in their fixed order. */
+const optionsOf = (rules: Partial<Record<GameOption, unknown>>): PlayedOption[] =>
+  GAME_OPTIONS.filter(
+    (option): option is PlayedOption => option !== "rake" && rules[option] !== undefined,
+  );
+
+/** One part of what a played game came to for the account, as its row spells it out. */
+export interface PlayedPart {
+  readonly key: "play" | "shared" | "insurance" | "wage" | "tableFee";
+  readonly amount: Cents;
+}
+
+/**
+ * What a played game came to for the account, its row's `total`, and the parts it is made of in
+ * the order the row spells them out: the chips, the share of a split difference, the insurance
+ * result of the player who takes it, then the wages and the table fee as what they took off. Only
+ * the parts that are not 0; with the chips alone there is nothing to spell out, and none at all.
+ */
+export function playedParts(row: SummaryPlayer): {
+  readonly total: Cents;
+  readonly parts: readonly PlayedPart[];
+} {
+  const parts: PlayedPart[] = [
+    { key: "play", amount: row.chipNet },
+    { key: "shared", amount: row.share },
+    { key: "insurance", amount: row.insurance },
+    { key: "wage", amount: cents(-row.wage) },
+    { key: "tableFee", amount: cents(-row.tableFee) },
+  ];
+  const shown = parts.filter(({ amount }) => amount !== 0);
+  return {
+    total: row.total,
+    parts: shown.length === 1 && shown[0]?.key === "play" ? [] : shown,
+  };
+}
+
+/** A game the account played, at any host's, as its row in a list of played games draws it. */
+export interface PlayedRow {
+  /** The day it started where it was played, which the list's period goes by */
+  readonly day: string;
+  readonly startedAt: number;
+  readonly currency: Currency;
+  readonly smallBlindChips: number;
+  readonly bigBlindChips: number;
+  readonly options: readonly PlayedOption[];
+  /** What it came to for the account, and its parts, as `playedParts` gives them */
+  readonly total: Cents;
+  readonly parts: readonly PlayedPart[];
+  readonly open: OpenTransfers;
+  /** A game of the account's own books opens on its settlement; another host's on its own page */
+  readonly opens:
+    | { readonly own: true; readonly gameId: string }
+    | { readonly own: false; readonly spaceId: string; readonly gameId: string };
+  /**
+   * Listed on 牌局, whose games lead back there: an own game's settlement page to the main view,
+   * as it does with nothing said, and another host's page to 牌局. Missing, they lead back to 我的.
+   */
+  readonly from?: "games";
+}
+
+/** The row of a played game, leading back to 牌局 (`games`) or, with nothing said, to 我的. */
+export function playedRow(game: PlayedGame, from?: "games"): PlayedRow {
+  const row = game.players[0];
+  const { total, parts } = row ? playedParts(row) : { total: cents(0), parts: [] };
+  return {
+    day: game.day,
+    startedAt: game.startedAt,
+    currency: game.currency,
+    smallBlindChips: game.smallBlindChips,
+    bigBlindChips: game.bigBlindChips,
+    options: game.options,
+    total,
+    parts,
+    open: game.open,
+    opens: game.own
+      ? { own: true, gameId: game.gameId }
+      : { own: false, spaceId: game.spaceId, gameId: game.gameId },
+    ...(from && { from }),
+  };
 }
 
 /** What the Host chip stands at for the account's own games. Any other value is a space. */
@@ -71,10 +175,15 @@ export function playedGames(
   summaries: readonly GameSummary[],
   copies: readonly PlayerGameView[],
   ownSpaces: ReadonlySet<string>,
+  /** The account's own games, for the options each was played under */
+  ownGames: readonly (Pick<Game, "id"> & Partial<Record<GameOption, unknown>>)[] = [],
 ): PlayedGame[] {
   const own = summaries.flatMap((summary): PlayedGame[] => {
     const row = summary.players.find((p) => p.playerId === ORGANIZER_PLAYER_ID);
     if (!row) return [];
+    const game = ownGames.find(({ id }) => id === summary.id);
+    // The transfers the organizer's seat is part of
+    const open = summary.transfers.filter(({ done }) => !done);
     return [
       {
         id: `${summary.organizerId}/${summary.id}`,
@@ -83,6 +192,11 @@ export function playedGames(
         own: true,
         ...gameOf(summary),
         players: [row],
+        options: game ? optionsOf(game) : [],
+        open: {
+          pay: open.some(({ from }) => from === ORGANIZER_PLAYER_ID),
+          receive: open.some(({ to }) => to === ORGANIZER_PLAYER_ID),
+        },
       },
     ];
   });
@@ -97,6 +211,11 @@ export function playedGames(
         own: false,
         ...gameOf(copy),
         players: [{ ...copy.result, playerId: ORGANIZER_PLAYER_ID }],
+        options: optionsOf(copy.terms),
+        open: {
+          pay: copy.transfers.some(({ direction, done }) => direction === "pay" && !done),
+          receive: copy.transfers.some(({ direction, done }) => direction === "receive" && !done),
+        },
       }),
     );
   // One game once, whichever way it came

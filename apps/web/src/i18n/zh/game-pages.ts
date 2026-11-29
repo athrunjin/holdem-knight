@@ -68,6 +68,13 @@ export const gamePages = {
     unsettled: "未结清",
     asPlayer: "下场",
     shared: "分摊",
+    // A played game's figure: what the chips came to, its first part
+    fromPlay: "打牌",
+    // A played game's corner marks: a transfer of the player's still to pay, or to receive
+    toPay: "待交付",
+    toReceive: "待收款",
+    showParts: "展开明细",
+    hideParts: "收起明细",
     showRevenue: "展开营收明细",
     hideRevenue: "收起营收明细",
     panda: "熊猫",

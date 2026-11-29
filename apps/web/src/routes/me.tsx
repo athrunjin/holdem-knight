@@ -8,7 +8,6 @@ import {
   type IncomeReport,
   inPeriod,
   ORGANIZER_PLAYER_ID,
-  playerResult,
   transferReport,
 } from "@holdem-knight/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -60,6 +59,7 @@ import {
   OWN_HOST,
   type PlayedGame,
   playedGames,
+  playedRow,
 } from "@/lib/played-games";
 import { libraryNameOf } from "@/lib/player-name";
 import {
@@ -502,7 +502,8 @@ function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolea
   const unread = confirmed.length > 0 && copies === null;
   const offline = unread && <p className="mb-2 text-xs text-muted">{t.me.played.offline}</p>;
   const own = summaries.filter((s) => s.players.some((p) => p.playerId === ORGANIZER_PLAYER_ID));
-  const all = confirmed.length > 0 && copies ? playedGames(summaries, copies, mine) : undefined;
+  const all =
+    confirmed.length > 0 && copies ? playedGames(summaries, copies, mine, games) : undefined;
 
   if (own.length === 0 && (all === undefined || all.length === 0)) {
     return (
@@ -601,8 +602,6 @@ function AllResults({
 }) {
   const quiet = useQuietReturn(played);
   const names = hostNames(hosts);
-  const nameOf = (game: PlayedGame) =>
-    game.own ? t.me.played.me : hostNameOf(names, game.spaceId);
   const values: MenuValue[] = [
     // With no game of its own, 我 is there struck out, and cannot be chosen
     {
@@ -640,19 +639,7 @@ function AllResults({
                 .map((game) => ({
                   id: game.id,
                   startedAt: game.startedAt,
-                  row: {
-                    day: game.day,
-                    host: nameOf(game),
-                    currency: game.currency,
-                    chipRatio: game.chipRatio,
-                    smallBlindChips: game.smallBlindChips,
-                    bigBlindChips: game.bigBlindChips,
-                    playedMs: game.playedMs,
-                    result: game.players[0] ? playerResult(game.players[0]) : cents(0),
-                    opens: game.own
-                      ? { own: true, gameId: game.gameId }
-                      : { own: false, spaceId: game.spaceId, gameId: game.gameId },
-                  },
+                  row: playedRow(game),
                 }))}
               anyGames={games.length > 0}
               title={t.players.playerPage.gamesTitle}

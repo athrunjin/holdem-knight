@@ -73,6 +73,13 @@ export const gamePages: Messages["gamePages"] = {
     unsettled: "Unsettled",
     asPlayer: "As player",
     shared: "Split",
+    // A played game's figure: what the chips came to, its first part
+    fromPlay: "Play",
+    // A played game's corner marks: a transfer of the player's still to pay, or to receive
+    toPay: "To pay",
+    toReceive: "To receive",
+    showParts: "Show the parts",
+    hideParts: "Hide the parts",
     showRevenue: "Show the revenue",
     hideRevenue: "Hide the revenue",
     panda: "Panda",

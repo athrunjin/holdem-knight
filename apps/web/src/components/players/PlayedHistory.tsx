@@ -1,6 +1,6 @@
 import { inPeriod, PERIOD_CHOICES, type PeriodChoice, periodOf } from "@holdem-knight/core";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown } from "lucide-react";
-import { GameListRow, type PlayedRow } from "@/components/game/GameListRow";
+import { GameListRow } from "@/components/game/GameListRow";
 import { chevronClass, FoldHeading } from "@/components/game/HistorySection";
 import { TextMenu } from "@/components/TextMenu";
 import { t } from "@/i18n";
@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn";
 import { dayOf } from "@/lib/game-day";
 import { type HistoryState, type HistoryView, parseHistoryState } from "@/lib/game-history";
 import { periodName } from "@/lib/period-names";
+import type { PlayedRow } from "@/lib/played-games";
 import { useStoredState } from "@/lib/stored-state";
 
 /** One game the card lists, with the row it is drawn as. */
@@ -28,7 +29,7 @@ const inDays = (games: readonly PlayedEntry[], period: PeriodChoice, today: stri
 /**
  * The 牌局 card of 我的's Player face where games of other hosts are listed with the account's
  * own: the frame, heading and fold of `HistorySection` in a card, kept in the same place, over the
- * games the bar above narrows to, each tagged with whose it is. It has no bar of its own, as its
+ * games the bar above narrows to, each in the Host face's row. It has no bar of its own, as its
  * filters read a host's game, which a game read from another host is not: only the period and
  * the order apply. `plain` is the form for 牌局's Player face, as its Host face's settled section
  * is: no card, the heading and the rows straight on the page.
@@ -168,7 +169,7 @@ export function PlayedHistory({
       {shown.length > 0 ? (
         <ul className="mt-1 flex flex-col gap-2">
           {shown.map((game) => (
-            <GameListRow key={game.id} played={game.row} dense={plain} />
+            <GameListRow key={game.id} played={game.row} />
           ))}
         </ul>
       ) : (

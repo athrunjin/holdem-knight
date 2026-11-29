@@ -1,9 +1,16 @@
 import {
   cents,
+  DEFAULT_RAKE_RULE,
+  type Game,
   type GameSummary,
+  gameSummary,
+  INSURANCE_PLAYER_ID,
+  type LedgerEvent,
   ORGANIZER_PLAYER_ID,
   type PlayerGameView,
+  playerGameViews,
   playerReport,
+  RULE_30,
   type SummaryPlayer,
 } from "@holdem-knight/core";
 import { describe, expect, it } from "vitest";
@@ -15,8 +22,11 @@ import {
   hostOf,
   isPlayedFromGames,
   OWN_HOST,
+  type PlayedGame,
   playedFrom,
   playedGames,
+  playedParts,
+  playedRow,
   ratioText,
 } from "./played-games";
 
@@ -252,5 +262,184 @@ describe("where the page of another host's game leads back to", () => {
     expect(isPlayedFromGames(page, null)).toBe(false);
     expect(isPlayedFromGames("/me", { from: "games" })).toBe(false);
     expect(isPlayedFromGames("/games/g1/settlement", { from: "games" })).toBe(false);
+  });
+});
+
+describe("playedParts", () => {
+  const MIN = 60_000;
+  const SETTLED_AT = 600 * MIN;
+  const clock = { now: SETTLED_AT, minuteOfDay: () => 0 };
+  let next = 0;
+  const entry = (
+    type: "buy_in" | "cash_out",
+    playerId: string,
+    minute: number,
+    chips: number,
+  ): LedgerEvent => ({
+    id: `e${++next}`,
+    organizerId: "own-space",
+    gameId: "g",
+    occurredAt: minute * MIN,
+    type,
+    playerId,
+    chips,
+  });
+  /**
+   * Wages, a table fee and insurance taken by C, B let off the wage and 30 chips too many off the
+   * table split by win or loss; the host plays in their own seat.
+   */
+  const settled: Game = {
+    id: "g",
+    organizerId: "own-space",
+    currency: "CNY",
+    smallBlindChips: 5,
+    bigBlindChips: 10,
+    chipRatio: { chips: 1, amount: cents(100) },
+    buyInBigBlinds: 100,
+    handChips: 1000,
+    status: "settled",
+    createdAt: 0,
+    settledAt: SETTLED_AT,
+    timer: { elapsedMs: SETTLED_AT, runs: [{ from: 0, to: SETTLED_AT }] },
+    timeZone: "Asia/Shanghai",
+    wage: { hourly: cents(6000) },
+    tableFee: { amount: cents(5000), minMinutes: 90 },
+    insurance: RULE_30,
+    insuranceOwner: "c",
+    imbalanceHandling: "split",
+    waivedCharges: [{ playerId: "b", kind: "wage", part: "base" }],
+  };
+  const events = [
+    entry("buy_in", "a", 0, 1000),
+    entry("buy_in", "b", 0, 1000),
+    entry("buy_in", "c", 0, 1000),
+    entry("buy_in", ORGANIZER_PLAYER_ID, 0, 1000),
+    entry("buy_in", INSURANCE_PLAYER_ID, 0, 1000),
+    entry("cash_out", "b", 100, 800),
+    entry("cash_out", "c", 90, 700),
+    entry("cash_out", ORGANIZER_PLAYER_ID, 100, 870),
+    entry("cash_out", INSURANCE_PLAYER_ID, 130, 1200),
+    entry("cash_out", "a", 120, 1460),
+  ];
+  const summary = gameSummary(settled, events, { clock, day: "2026-11-21" });
+  const names = new Map([
+    ["a", "阿安"],
+    ["b", "小白"],
+    ["c", "陈晨"],
+    [ORGANIZER_PLAYER_ID, "老王"],
+  ]);
+  // Each player's copy, as another host's game the account read
+  const copies = playerGameViews(settled, summary, { events, clock }, names).map((view) => ({
+    ...view,
+    organizerId: `space-${view.playerId}`,
+  }));
+  const games = playedGames([summary], copies, new Set(["own-space"]), [settled]);
+  const sum = (parts: readonly { amount: number }[]) =>
+    parts.reduce((all, { amount }) => all + amount, 0);
+
+  it("spells out every part of a played game, and the parts add up to its total", () => {
+    expect(games).toHaveLength(4);
+    for (const game of games) {
+      const row = playedRow(game);
+      expect(row.total).toBe(game.players[0]?.total);
+      // With nothing to spell out, the chips are the whole of it
+      expect(row.parts.length > 0 ? sum(row.parts) : game.players[0]?.chipNet).toBe(row.total);
+      // Never a part of 0
+      expect(row.parts.every(({ amount }) => amount !== 0)).toBe(true);
+    }
+  });
+
+  it("gives the insurance owner its result, and takes the charges off as costs", () => {
+    const c = playedRow(games.find(({ spaceId }) => spaceId === "space-c") as PlayedGame);
+    // Its share of the split is 0, and left out
+    expect(c.parts.map(({ key }) => key)).toEqual(["play", "insurance", "wage", "tableFee"]);
+    const amounts = Object.fromEntries(c.parts.map(({ key, amount }) => [key, amount]));
+    expect(amounts.insurance).toBeGreaterThan(0);
+    expect(amounts.wage).toBeLessThan(0);
+    expect(amounts.tableFee).toBeLessThan(0);
+    expect(sum(c.parts)).toBe(c.total);
+  });
+
+  it("leaves out a charge the player was let off", () => {
+    const b = playedRow(games.find(({ spaceId }) => spaceId === "space-b") as PlayedGame);
+    expect(b.parts).toEqual([
+      { key: "play", amount: -20000 },
+      { key: "tableFee", amount: -5000 },
+    ]);
+    expect(b.total).toBe(-25000);
+    // A wins, and takes its share of the 30 chips too many off the table
+    const a = playedRow(games.find(({ spaceId }) => spaceId === "space-a") as PlayedGame);
+    expect(a.parts.map(({ key }) => key)).toEqual(["play", "shared", "wage", "tableFee"]);
+    expect(sum(a.parts)).toBe(a.total);
+  });
+
+  it("spells out an own game's row of the host's seat, which takes no insurance", () => {
+    const own = playedRow(games.find((game) => game.own) as PlayedGame);
+    // Its play alone: the charges and the insurance are the host's income, not its seat's
+    expect(own).toMatchObject({ total: -13000, parts: [], open: { pay: true, receive: true } });
+  });
+
+  it("has nothing to spell out where the chips are the whole of it", () => {
+    expect(playedParts(row("x", 35000))).toEqual({ total: 35000, parts: [] });
+    expect(playedParts(row("x", 0))).toEqual({ total: 0, parts: [] });
+    const charged = { ...row("x", 160000), wage: cents(3000), total: cents(157000) };
+    expect(playedParts(charged).parts).toEqual([
+      { key: "play", amount: 160000 },
+      { key: "wage", amount: -3000 },
+    ]);
+  });
+
+  it("names the options it was played under, never the rake", () => {
+    const own = games.find((game) => game.own);
+    expect(own?.options).toEqual(["insurance", "wage", "tableFee"]);
+    const raked = copy("space-r", "g", 1, 100);
+    const [game] = playedGames(
+      [],
+      [
+        {
+          ...raked,
+          terms: { rake: DEFAULT_RAKE_RULE, tableFee: { amount: cents(100), minMinutes: 0 } },
+        },
+      ],
+      new Set(),
+    );
+    expect(game?.options).toEqual(["tableFee"]);
+  });
+});
+
+describe("the open transfers of a played game", () => {
+  const transfer = (
+    direction: "pay" | "receive",
+    done: boolean,
+    bad?: true,
+  ): PlayerGameView["transfers"][number] => ({
+    direction,
+    amount: cents(100),
+    with: "organizer",
+    done,
+    ...(bad && { bad }),
+  });
+  const openOf = (transfers: PlayerGameView["transfers"]) =>
+    playedGames([], [{ ...copy("s", "g", 1, 100), transfers }], new Set())[0]?.open;
+
+  it("marks a transfer to pay or to receive not done, a bad debt still to pay", () => {
+    expect(openOf([transfer("pay", false)])).toEqual({ pay: true, receive: false });
+    expect(openOf([transfer("receive", false)])).toEqual({ pay: false, receive: true });
+    expect(openOf([transfer("pay", false, true)])).toEqual({ pay: true, receive: false });
+    expect(openOf([transfer("pay", true), transfer("receive", true)])).toEqual({
+      pay: false,
+      receive: false,
+    });
+  });
+
+  it("reads an own game's from the transfers its host's seat is part of", () => {
+    const own = {
+      ...summary("g1", 10, [row(ORGANIZER_PLAYER_ID, 5000), row("x", -5000)]),
+      transfers: [
+        { from: "x", to: ORGANIZER_PLAYER_ID, amount: cents(5000), done: false },
+        { from: "y", to: "z", amount: cents(100), done: false },
+      ],
+    };
+    expect(playedGames([own], [], new Set())[0]?.open).toEqual({ pay: false, receive: true });
   });
 });

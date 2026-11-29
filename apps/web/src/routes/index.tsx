@@ -1,11 +1,11 @@
-import { cents, type Game, playerResult } from "@holdem-knight/core";
+import type { Game } from "@holdem-knight/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { GameListRow } from "@/components/game/GameListRow";
 import { FoldHeading, HistorySection } from "@/components/game/HistorySection";
 import { Page } from "@/components/Page";
 import { PlayedHistory } from "@/components/players/PlayedHistory";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
-import { type MyAssignment, useMyAssignments } from "@/data/assignments";
+import { useMyAssignments } from "@/data/assignments";
 import { useGames } from "@/data/games";
 import { ownSpaces, usePlayerGames } from "@/data/player-games";
 import { useSession } from "@/data/session";
@@ -13,7 +13,7 @@ import { useGameSummaries } from "@/data/summaries";
 import { t } from "@/i18n";
 import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
 import { useListReturn } from "@/lib/list-return";
-import { hostNameOf, hostNames, type PlayedGame, playedGames } from "@/lib/played-games";
+import { type PlayedGame, playedGames, playedRow } from "@/lib/played-games";
 import { parseBoolean, useStoredState } from "@/lib/stored-state";
 
 export const Route = createFileRoute("/")({
@@ -112,6 +112,8 @@ function PlayerGames() {
   const { data: summaries } = useGameSummaries();
   const assignments = useMyAssignments();
   const copies = usePlayerGames();
+  // For the options each own game was played under
+  const { data: ownGames } = useGames();
   const signedIn = session.status === "signed-in";
   if (!signedIn) {
     if (session.status === "loading") return null;
@@ -122,13 +124,20 @@ function PlayerGames() {
     );
   }
   // Until what is listed is read, nothing, so the list does not grow under the reader
-  if (summaries === undefined || assignments.isLoading || copies.isLoading) return null;
+  if (
+    summaries === undefined ||
+    ownGames === undefined ||
+    assignments.isLoading ||
+    copies.isLoading
+  ) {
+    return null;
+  }
   const mine = ownSpaces(session.userId);
   // Never one of the account's own spaces, whose copies are other players'
   const hosts = (assignments.data ?? []).filter(
     ({ status, spaceId }) => status === "confirmed" && !mine.has(spaceId),
   );
-  const games = playedGames(summaries, hosts.length > 0 ? (copies.data ?? []) : [], mine);
+  const games = playedGames(summaries, hosts.length > 0 ? (copies.data ?? []) : [], mine, ownGames);
   // Known to be there, and not read, as on 我的
   const offline = hosts.length > 0 && copies.data === null;
   return (
@@ -136,42 +145,21 @@ function PlayerGames() {
       {(offline || games.length === 0) && (
         <PlayedNote offline={offline} none={games.length === 0} />
       )}
-      {games.length > 0 && <PlayedList games={games} hosts={hosts} />}
+      {games.length > 0 && <PlayedList games={games} />}
     </div>
   );
 }
 
 /** The games once they are read, so the page can go back to where it was left. */
-function PlayedList({
-  games,
-  hosts,
-}: {
-  games: readonly PlayedGame[];
-  /** The confirmed assignments, oldest first */
-  hosts: readonly MyAssignment[];
-}) {
+function PlayedList({ games }: { games: readonly PlayedGame[] }) {
   useListReturn("/");
-  const names = hostNames(hosts);
   return (
     <PlayedHistory
       games={games.map((game) => ({
         id: game.id,
         startedAt: game.startedAt,
-        row: {
-          day: game.day,
-          host: game.own ? t.me.played.me : hostNameOf(names, game.spaceId),
-          currency: game.currency,
-          chipRatio: game.chipRatio,
-          smallBlindChips: game.smallBlindChips,
-          bigBlindChips: game.bigBlindChips,
-          playedMs: game.playedMs,
-          result: game.players[0] ? playerResult(game.players[0]) : cents(0),
-          opens: game.own
-            ? { own: true, gameId: game.gameId }
-            : { own: false, spaceId: game.spaceId, gameId: game.gameId },
-          // Each game leads back here, not to 我的
-          from: "games",
-        },
+        // Each game leads back here, not to 我的
+        row: playedRow(game, "games"),
       }))}
       anyGames={games.length > 0}
       // The Host face's settled section, by its name
