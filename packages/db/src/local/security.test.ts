@@ -190,6 +190,83 @@ describe("the ledger", () => {
   });
 });
 
+describe("a player's copies of a game", () => {
+  let reader: Account;
+  let stranger: Account;
+
+  const copy = (space: string, gameId: string, playerId: string) => ({
+    organizer_id: space,
+    game_id: gameId,
+    player_id: playerId,
+    data: { gameId, organizerId: space, playerId, result: { total: -600 } },
+  });
+  const player = (space: string, id: string) => ({
+    organizer_id: space,
+    id,
+    data: { id, organizerId: space, name: id, initials: id, createdAt: 1 },
+  });
+  const link = async (id: string, account: Account | null) => {
+    // No path of the app links a record yet: set with the service role
+    const linked = await admin
+      .from("players")
+      .update({ linked_user_id: account?.id ?? null })
+      .eq("organizer_id", host.space)
+      .eq("id", id);
+    expect(linked.error).toBeNull();
+  };
+  const read = async (account: Account) => {
+    const { data, error } = await account.client
+      .from("player_game_views")
+      .select("game_id, player_id")
+      .order("player_id");
+    expect(error).toBeNull();
+    return data;
+  };
+
+  beforeAll(async () => {
+    reader = await account("reader");
+    stranger = await account("stranger");
+    for (const record of [player(host.space, "p1"), player(host.space, "p2")]) {
+      expect((await host.client.from("players").insert(record)).error).toBeNull();
+    }
+    const written = await host.client
+      .from("player_game_views")
+      .insert([copy(host.space, "g1", "p1"), copy(host.space, "g1", "p2")]);
+    expect(written.error).toBeNull();
+    await link("p1", reader);
+  });
+
+  it("are read by the account linked to the record, its own only", async () => {
+    expect(await read(reader)).toEqual([{ game_id: "g1", player_id: "p1" }]);
+  });
+
+  it("cannot be written by it, and open nothing else of the space", async () => {
+    const added = await reader.client
+      .from("player_game_views")
+      .insert(copy(host.space, "g1", "p2"));
+    expect(added.error?.code).toBe("42501");
+    await reader.client.from("player_game_views").delete().eq("organizer_id", host.space);
+    expect(await read(host)).toHaveLength(2);
+    for (const table of ["games", "players", "ledger_events", "game_summaries"]) {
+      expect((await reader.client.from(table).select("*")).data, table).toEqual([]);
+    }
+  });
+
+  it("are all read by the owner, and by no account with no link", async () => {
+    expect(await read(host)).toEqual([
+      { game_id: "g1", player_id: "p1" },
+      { game_id: "g1", player_id: "p2" },
+    ]);
+    expect(await read(stranger)).toEqual([]);
+    expect(await read(other)).toEqual([]);
+  });
+
+  it("are read no more once the record is unlinked", async () => {
+    await link("p1", null);
+    expect(await read(reader)).toEqual([]);
+  });
+});
+
 describe("deleting an account", () => {
   it("takes its space and its books with it", async () => {
     const gone = await account("gone");
