@@ -1,6 +1,7 @@
 import { chipsToCents, type Game } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
 import { Settings } from "lucide-react";
+import type { Ref } from "react";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -38,16 +39,26 @@ export const optionsOn = (game: OptionsOf): GameOption[] =>
 
 /**
  * The options that are on as a game's row names them: a small block of colored words that only
- * remind the reader they were on, two by two where there are four, else on one line, filling by
- * rows in their fixed order. It takes its own narrow width and never grows; with none, nothing.
+ * remind the reader they were on, on one line, or two by two where there are four and the row
+ * says so (`inLine` false), filling by rows in their fixed order. It takes its own narrow width
+ * and never grows; with none, nothing.
  */
-export function GameOptionBlock({ options }: { options: readonly GameOption[] }) {
+export function GameOptionBlock({
+  options,
+  inLine = true,
+  ref,
+}: {
+  options: readonly GameOption[];
+  inLine?: boolean;
+  ref?: Ref<HTMLSpanElement>;
+}) {
   if (options.length === 0) return null;
   return (
     <span
+      ref={ref}
       className={cn(
         "grid shrink-0 gap-x-1.5 gap-y-px text-[11px] leading-[14px] font-medium whitespace-nowrap",
-        options.length === 4 ? "grid-cols-[auto_auto]" : "grid-flow-col",
+        options.length === 4 && !inLine ? "grid-cols-[auto_auto]" : "grid-flow-col",
       )}
     >
       {options.map((option) => (

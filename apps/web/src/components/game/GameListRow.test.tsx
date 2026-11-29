@@ -30,7 +30,13 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 const summaries: GameSummary[] = [];
-vi.mock("@/data/summaries", () => ({ useGameSummaries: () => ({ data: summaries }) }));
+const reading = { pending: false };
+vi.mock("@/data/summaries", () => ({
+  useGameSummaries: () => ({
+    data: reading.pending ? undefined : summaries,
+    isPending: reading.pending,
+  }),
+}));
 
 const { GameListRow } = await import("./GameListRow");
 
@@ -105,8 +111,10 @@ describe("a played game's row", () => {
     }
   });
 
-  it("names its options in one line, or two by two where there are four", () => {
-    const block = () => screen.getByText(OPTION_MARKS.wage.label).parentElement as HTMLElement;
+  it("names its options in one line, and four on one line too where the figure fits beside them", () => {
+    const block = () =>
+      screen.getByText(OPTION_MARKS.wage.label, { ignore: "[aria-hidden] *, script, style" })
+        .parentElement as HTMLElement;
     render(<GameListRow played={{ ...played, options: ["insurance", "wage", "tableFee"] }} />);
     expect(block().className).toContain("grid-flow-col");
     expect(block().className).toContain("text-[11px]");
@@ -124,13 +132,59 @@ describe("a played game's row", () => {
         game={{ ...hostGame, insurance: RULE_30, rake: DEFAULT_RAKE_RULE, tableFee: fee }}
       />,
     );
-    expect(block().className).toContain("grid-cols-[auto_auto]");
+    expect(block().className).toContain("grid-flow-col");
     expect([...block().children].map((word) => word.textContent)).toEqual([
       OPTION_MARKS.insurance.label,
       OPTION_MARKS.wage.label,
       OPTION_MARKS.tableFee.label,
       OPTION_MARKS.rake.label,
     ]);
+  });
+});
+
+describe("a row with four option words", () => {
+  const four = { ...hostGame, insurance: RULE_30, rake: DEFAULT_RAKE_RULE, tableFee: fee };
+  /** Lays the row out as a narrow phone would: the figure's room, the block's two forms and the figure */
+  const laidOut = (room: number) =>
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const width = this.className.includes("grid-cols-[auto_auto]")
+        ? 50
+        : this.className.includes("grid-flow-col")
+          ? 100
+          : this.className.includes("flex-1 justify-end")
+            ? room
+            : this.className.includes("tabular-nums") && this.closest("[aria-hidden]")
+              ? 80
+              : 0;
+      return { width, right: 0 } as DOMRect;
+    });
+  const block = () =>
+    screen.getByText(OPTION_MARKS.wage.label, { ignore: "[aria-hidden] *, script, style" })
+      .parentElement as HTMLElement;
+  const shownFigure = () =>
+    screen.getByText(formatGameMoney(cents(6000), "CNY", "exceptZero"), {
+      ignore: "[aria-hidden] *, script, style",
+    });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("keeps them on a line, before it is first drawn, where the whole figure fits there", () => {
+    summaries.splice(0, summaries.length, hostSummary([]));
+    laidOut(120);
+    render(<GameListRow game={four} />);
+    expect(block().className).toContain("grid-flow-col");
+    expect(shownFigure().style.fontSize).toBe("15px");
+  });
+
+  it("puts them two by two, the figure at 15px, where it would not be whole on a line", () => {
+    summaries.splice(0, summaries.length, hostSummary([]));
+    // On a line it would have 40px, two by two 90px
+    laidOut(40);
+    render(<GameListRow game={four} />);
+    expect(block().className).toContain("grid-cols-[auto_auto]");
+    expect(shownFigure().style.fontSize).toBe("15px");
   });
 });
 
@@ -208,5 +262,27 @@ describe("the Host's row", () => {
     render(<GameListRow game={hostGame} />);
     fireEvent.click(screen.getByRole("button", { name: t.gamePages.list.showRevenue }));
     expect(partsOf()).toEqual([`${t.gamePages.list.chips}${formatGameMoney(cents(3500), "CNY")}`]);
+  });
+});
+
+describe("a settled game's row while its figure is read", () => {
+  afterEach(() => {
+    reading.pending = false;
+  });
+
+  it("holds its place unseen, and shows once the figure is in", () => {
+    reading.pending = true;
+    const { container, rerender } = render(<GameListRow game={hostGame} />);
+    expect(container.querySelector("li")?.className).toContain("invisible");
+    reading.pending = false;
+    summaries.splice(0, summaries.length, hostSummary([]));
+    rerender(<GameListRow game={hostGame} />);
+    expect(container.querySelector("li")?.className).not.toContain("invisible");
+  });
+
+  it("is seen at once for a game still at the table", () => {
+    reading.pending = true;
+    const { container } = render(<GameListRow game={{ ...hostGame, status: "open" }} />);
+    expect(container.querySelector("li")?.className).not.toContain("invisible");
   });
 });

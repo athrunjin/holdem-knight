@@ -72,3 +72,28 @@ export function fitFigure(
   }
   return { form: Math.max(0, widths.length - 1), size: min };
 }
+
+/** How a row with four option words lays out their block, and what its figure is shown as. */
+export interface RowFit extends Fitted {
+  /** The four words on one line; two by two where false */
+  readonly inLine: boolean;
+}
+
+/**
+ * Where a row has four option words: on one line wherever its figure is still shown whole in the
+ * room that leaves it, at any size from `max` down to `min`; else two by two, and the figure
+ * fitted to the room that leaves, from its whole form at `max` on, as `fitFigure` does. `rooms`
+ * are the figure's room with the four on a line and two by two; `widths` each form's at `max`.
+ */
+export function fitRowFigure(
+  widths: readonly number[],
+  rooms: { readonly line: number; readonly square: number },
+  sizes: { readonly max: number; readonly min: number },
+): RowFit {
+  // No figure, or its whole form fits beside the four on a line, at `min` if not larger
+  const width = widths[0];
+  if (width === undefined || width <= rooms.line) return { form: 0, size: sizes.max, inLine: true };
+  const size = Math.floor(((sizes.max * rooms.line) / width) * 2) / 2;
+  if (size >= sizes.min) return { form: 0, size, inLine: true };
+  return { ...fitFigure(widths, rooms.square, sizes), inLine: false };
+}

@@ -1,7 +1,7 @@
 import { cents } from "@holdem-knight/core";
 import { describe, expect, it } from "vitest";
 import { LANGUAGES } from "@/i18n";
-import { figureForms, fitFigure } from "./fit-figure";
+import { figureForms, fitFigure, fitRowFigure } from "./fit-figure";
 
 const zh = LANGUAGES.zh.catalog.lib.currency.shortUnits;
 const en = LANGUAGES.en.catalog.lib.currency.shortUnits;
@@ -87,5 +87,37 @@ describe("fitFigure", () => {
       form: 0,
       size: 11,
     });
+  });
+});
+
+describe("fitRowFigure", () => {
+  // The forms of +¥1,250,002.30 at 15px, as above
+  const widths = [122, 96, 62];
+  const place = (line: number, square: number) =>
+    fitRowFigure(widths, { line, square }, { max: 15, min: 12 });
+
+  it("keeps the four on a line where the whole figure fits there at 15px", () => {
+    expect(place(122, 150)).toEqual({ inLine: true, form: 0, size: 15 });
+  });
+
+  it("keeps them on a line where the whole figure fits there shrunk, down to 12px", () => {
+    expect(place(110, 150)).toEqual({ inLine: true, form: 0, size: 13.5 });
+    expect(place(97.6, 150)).toEqual({ inLine: true, form: 0, size: 12 });
+  });
+
+  it("puts them two by two where it would not be whole on a line, the figure then at 15px", () => {
+    expect(place(97, 122)).toEqual({ inLine: false, form: 0, size: 15 });
+    expect(place(60, 130)).toEqual({ inLine: false, form: 0, size: 15 });
+  });
+
+  it("two by two, fits the figure as any row does where it is still too long", () => {
+    expect(place(80, 110)).toEqual({ inLine: false, form: 0, size: 13.5 });
+    expect(place(70, 97)).toEqual({ inLine: false, form: 1, size: 15 });
+    expect(place(50, 76)).toEqual({ inLine: false, form: 2, size: 15 });
+    expect(place(30, 40)).toEqual({ inLine: false, form: 2, size: 12 });
+  });
+
+  it("keeps them on a line where there is no figure", () => {
+    expect(fitRowFigure([], { line: 0, square: 40 }, { max: 15, min: 12 }).inLine).toBe(true);
   });
 });

@@ -12,7 +12,7 @@ import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { useGameSummaries } from "@/data/summaries";
 import { localeTag, t } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { type Fitted, figureForms, fitFigure } from "@/lib/fit-figure";
+import { type Fitted, figureForms, fitFigure, fitRowFigure, type RowFit } from "@/lib/fit-figure";
 import type { GameOption } from "@/lib/game-history";
 import { hasBadDebt, owesTransfers } from "@/lib/game-history";
 import { leaveList } from "@/lib/list-return";
@@ -105,6 +105,11 @@ interface RowFrameProps {
   readonly link: (className: string, children: ReactNode) => ReactNode;
   /** A played game's parts carry their signs; the Host's are written unsigned */
   readonly played?: boolean;
+  /**
+   * Its figure is still being read: the row holds its place unseen, so the option block takes its
+   * form with the figure and is never seen changing it
+   */
+  readonly pending?: boolean;
 }
 
 /** The figure's type: 15px where it fits, down to 12px where it must. */
@@ -167,6 +172,7 @@ function GameRowFrame({
   hideLabel,
   link,
   played = false,
+  pending = false,
 }: RowFrameProps) {
   const [open, setOpen] = useState(false);
   // Still in the page while the parts close up
@@ -179,7 +185,11 @@ function GameRowFrame({
   const roomRef = useRef<HTMLSpanElement>(null);
   const figureRef = useRef<HTMLSpanElement>(null);
   const figureMeasureRef = useRef<HTMLSpanElement>(null);
-  const [fitted, setFitted] = useState<Fitted>({ form: 0, size: FIGURE.max });
+  // Four option words, which go on one line where the whole figure still fits beside them
+  const four = options.length === 4;
+  const blockRef = useRef<HTMLSpanElement>(null);
+  const blocksMeasureRef = useRef<HTMLSpanElement>(null);
+  const [fitted, setFitted] = useState<RowFit>({ form: 0, size: FIGURE.max, inLine: true });
   useRefit(
     roomRef,
     () => {
@@ -192,14 +202,30 @@ function GameRowFrame({
         holder && holder !== room
           ? holder.getBoundingClientRect().width - shownFigure.getBoundingClientRect().width
           : 0;
-      const next = fitFigure(
-        widthsOf(figureMeasureRef.current),
-        room.getBoundingClientRect().width - beside - 1,
-        FIGURE,
+      const roomNow = room.getBoundingClientRect().width - beside - 1;
+      const widths = widthsOf(figureMeasureRef.current);
+      let next: RowFit;
+      if (four) {
+        // The room with the block in either form, from the room it leaves as it is drawn now
+        const shownBlock = blockRef.current?.getBoundingClientRect().width ?? 0;
+        const [line = 0, square = 0] = [...(blocksMeasureRef.current?.children ?? [])].map(
+          (holder) => holder.firstElementChild?.getBoundingClientRect().width ?? 0,
+        );
+        next = fitRowFigure(
+          widths,
+          { line: roomNow + shownBlock - line, square: roomNow + shownBlock - square },
+          FIGURE,
+        );
+      } else {
+        next = { ...fitFigure(widths, roomNow, FIGURE), inLine: true };
+      }
+      setFitted((last) =>
+        last.form === next.form && last.size === next.size && last.inLine === next.inLine
+          ? last
+          : next,
       );
-      setFitted((last) => (last.form === next.form && last.size === next.size ? last : next));
     },
-    forms.join("|"),
+    `${forms.join("|")}/${options.join("|")}`,
   );
 
   // The parts, each in its forms, fitted all together to one line of the row
@@ -282,7 +308,7 @@ function GameRowFrame({
     ));
 
   return (
-    <li className="relative rounded-xl border border-line bg-surface">
+    <li className={cn("relative rounded-xl border border-line bg-surface", pending && "invisible")}>
       {marks.length > 0 && (
         // Small, in the corner over the line, the corner turning with the frame's: unsettled
         // first, then bad debts after it, or bad debts alone in its place
@@ -292,6 +318,17 @@ function GameRowFrame({
               {label}
             </span>
           ))}
+        </span>
+      )}
+      {four && (
+        // The four option words on a line and two by two, to know the room each leaves
+        <span ref={blocksMeasureRef} className={MEASURE} aria-hidden>
+          <span className="absolute">
+            <GameOptionBlock options={options} />
+          </span>
+          <span className="absolute">
+            <GameOptionBlock options={options} inLine={false} />
+          </span>
         </span>
       )}
       {revenue && (
@@ -317,7 +354,7 @@ function GameRowFrame({
             <span className="font-medium">
               {smallBlindChips} / {bigBlindChips}
             </span>
-            <GameOptionBlock options={options} />
+            <GameOptionBlock ref={blockRef} options={options} inLine={fitted.inLine} />
           </>,
         )}
         <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
@@ -488,7 +525,7 @@ interface GameRowProps {
 }
 
 function GameRow({ game, fromIncome = false, playerId, back }: GameRowProps) {
-  const { data: summaries } = useGameSummaries();
+  const { data: summaries, isPending } = useGameSummaries();
   // Only a settled game has one
   const summary = summaries?.find(({ id }) => id === game.id);
   const owed = owesTransfers(game, summary);
@@ -515,6 +552,7 @@ function GameRow({ game, fromIncome = false, playerId, back }: GameRowProps) {
       marks={marks}
       showLabel={t.gamePages.list.showRevenue}
       hideLabel={t.gamePages.list.hideRevenue}
+      pending={isPending && game.status === "settled"}
       link={(className, children) => (
         <Link
           // Only a game at the table opens on its table. The rest open on their results
