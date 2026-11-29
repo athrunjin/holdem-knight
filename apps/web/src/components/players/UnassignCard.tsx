@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { InPlace, StepBack } from "@/components/account/StepBack";
+import { InPlace, StepBack, useOnlineAgain } from "@/components/account/StepBack";
 import { refetchAssignments, type SpaceAssignment, useCancelAssignment } from "@/data/assignments";
 import { t } from "@/i18n";
 import { still } from "@/lib/motion";
@@ -19,6 +19,10 @@ export function UnassignCard({ assignment }: { assignment: SpaceAssignment }) {
   const [open, setOpen] = useState(false);
   const [closed, setClosed] = useState(false);
   const result = cancel.data;
+  // 需要联网 goes once the connection is back
+  useOnlineAgain(() => {
+    if (cancel.data === "offline") cancel.reset();
+  });
   const failure =
     result === "offline"
       ? t.players.assign.offline

@@ -11,7 +11,7 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { still } from "@/lib/motion";
 import { recordOf } from "./AssignmentRequests";
-import { LEAVE_MS, Leaving, StepBack } from "./StepBack";
+import { LEAVE_MS, Leaving, StepBack, useOnlineAgain } from "./StepBack";
 
 const text = t.me.records;
 
@@ -37,6 +37,10 @@ function RecordRow({
   const leave = useLeaveRecord({ refetch: false });
   const [open, setOpen] = useState(false);
   const result = leave.data;
+  // 需要联网 goes once the connection is back
+  useOnlineAgain(() => {
+    if (leave.data === "offline") leave.reset();
+  });
   const failure =
     result === "offline"
       ? text.offline

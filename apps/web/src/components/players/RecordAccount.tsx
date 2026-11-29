@@ -1,4 +1,5 @@
 import type { Player } from "@holdem-knight/core";
+import { useOnlineAgain } from "@/components/account/StepBack";
 import {
   type SpaceAssignment,
   useSpaceAssignments,
@@ -75,6 +76,10 @@ export function AccountLine({ state, onAssign }: { state: RecordAccount; onAssig
 export function WaitingRow({ assignment }: { assignment: SpaceAssignment }) {
   const withdraw = useWithdrawAssignment();
   const result = withdraw.data;
+  // 需要联网 goes once the connection is back
+  useOnlineAgain(() => {
+    if (withdraw.data === "offline") withdraw.reset();
+  });
   const failure = withdraw.isError
     ? t.players.assign.withdrawFailed
     : result === "offline"

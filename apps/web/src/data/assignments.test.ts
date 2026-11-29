@@ -330,6 +330,23 @@ describe("reading assignments", () => {
     expect(again).toEqual(first);
     expect(client.getQueryState(spaceAssignmentsKey("space-1"))?.status).toBe("success");
   });
+
+  it("are read again where nothing was known, and kept where something was", async () => {
+    // As the app keeps its reads: 30s
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 30_000 } },
+    });
+    failing({}, 0);
+    expect(await client.fetchQuery(myAssignmentsQuery("u1"))).toBeNull();
+
+    answer([]);
+    expect(await client.fetchQuery(myAssignmentsQuery("u1"))).toEqual([]);
+    expect(world.calls.filter(({ fn }) => fn === "my_assignments")).toHaveLength(2);
+
+    // Known now: taken as current, not read a third time
+    await client.fetchQuery(myAssignmentsQuery("u1"));
+    expect(world.calls.filter(({ fn }) => fn === "my_assignments")).toHaveLength(2);
+  });
 });
 
 describe("the space's assignments on a page", () => {

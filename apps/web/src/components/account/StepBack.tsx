@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 
@@ -116,6 +116,17 @@ export function StepBack({
       </div>
     </InPlace>
   );
+}
+
+/** Calls back each time the connection comes back, as to clear a line that said it was needed. */
+export function useOnlineAgain(onOnline: () => void) {
+  const latest = useRef(onOnline);
+  latest.current = onOnline;
+  useEffect(() => {
+    const online = () => latest.current();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, []);
 }
 
 /** A record's name with its number where it has one, as 阿杰 #0001. */

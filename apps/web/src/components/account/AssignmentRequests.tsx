@@ -11,7 +11,7 @@ import {
 } from "@/data/assignments";
 import { t } from "@/i18n";
 import { still } from "@/lib/motion";
-import { LEAVE_MS, Leaving, recordLabel } from "./StepBack";
+import { LEAVE_MS, Leaving, recordLabel, useOnlineAgain } from "./StepBack";
 
 const text = t.me.records;
 
@@ -59,6 +59,11 @@ function RequestCard({ assignment, onLeave }: { assignment: MyAssignment; onLeav
   const leave = useRef(onLeave);
   leave.current = onLeave;
   const working = confirm.isPending || decline.isPending;
+  // 需要联网 goes once the connection is back
+  useOnlineAgain(() => {
+    if (confirm.data === "offline") confirm.reset();
+    if (decline.data === "offline") decline.reset();
+  });
   const result = confirm.data ?? decline.data;
   const failure =
     result === "offline"

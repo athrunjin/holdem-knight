@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-query";
 
 import { booksInUse, useBooks } from ".";
+import { FRESH_MS } from "./query-client";
 import { useSession } from "./session";
 import { supabase } from "./supabase";
 import { isOnline, OnlineOnlyError } from "./sync";
@@ -250,12 +251,20 @@ export const myAssignmentsKey = (userId: string) => ["assignments", "mine", user
 const known = <T>(client: QueryClient, key: readonly unknown[]): T | null =>
   client.getQueryData<T | null>(key) ?? null;
 
+/**
+ * A read that knows nothing is never taken as current, so it is read again on the next mount and
+ * once the connection is back; what was read is kept as long as the app's other reads.
+ */
+export const freshUnlessUnknown = (query: { readonly state: { readonly data: unknown } }) =>
+  query.state.data === null ? 0 : FRESH_MS;
+
 const statusOf = (status: string): "pending" | "confirmed" =>
   status === "confirmed" ? "confirmed" : "pending";
 
 export const spaceAssignmentsQuery = (space: string) =>
   queryOptions({
     queryKey: spaceAssignmentsKey(space),
+    staleTime: freshUnlessUnknown,
     queryFn: async ({ client, queryKey }): Promise<readonly SpaceAssignment[] | null> => {
       const answer = await call<
         readonly {
@@ -282,6 +291,7 @@ export const spaceAssignmentsQuery = (space: string) =>
 export const myAssignmentsQuery = (userId: string) =>
   queryOptions({
     queryKey: myAssignmentsKey(userId),
+    staleTime: freshUnlessUnknown,
     queryFn: async ({ client, queryKey }): Promise<readonly MyAssignment[] | null> => {
       const answer =
         await call<
