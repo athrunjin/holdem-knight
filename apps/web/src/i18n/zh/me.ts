@@ -60,6 +60,11 @@ export const me = {
     handling: "处理方式",
     // After how a split was made, what came to the player
     myShare: (amount: string) => `我分到 ${amount}`,
+    // How a difference the host took on was handled, as the settlement page words it
+    hostCovers: (host: string) => `${host} 承担`,
+    hostKeeps: (host: string) => `${host} 收取`,
+    // Said to a reader while another host's game is read
+    reading: "正在读取",
     notFound: "这局现在看不到了",
     needsConnection: "需要联网才能查看",
   },

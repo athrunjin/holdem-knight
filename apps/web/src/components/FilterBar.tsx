@@ -4,6 +4,7 @@ import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "rea
 import { ChipStack } from "@/components/ChipStack";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { TextMenu } from "@/components/TextMenu";
+import { useBooks } from "@/data";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import type { filterChoices } from "@/lib/income-filter";
@@ -99,11 +100,29 @@ interface FilterBarProps {
    * so a page come back to from a game has it as it was left. Missing, it starts closed each time
    */
   memoryKey?: string;
+  /**
+   * Said to a reader, politely, as it changes: how many games the filters leave, on a page where
+   * the bar narrows a list of games
+   */
+  announce?: string;
   className?: string;
 }
 
-/** Whether each page's panel was left open, kept while the app is open, by the page's view key. */
+/**
+ * Whether each page's panel was left open, kept while the app is open, by the page's view key, for
+ * the books in use: signing out or opening other books forgets them all.
+ */
 const leftOpen = new Map<string, boolean>();
+let leftFor: string | undefined;
+
+/** Forgets the panels left open where the books in use are no longer those they were left in. */
+function keptFor(books: string) {
+  if (books !== leftFor) {
+    leftOpen.clear();
+    leftFor = books;
+  }
+  return leftOpen;
+}
 
 const chip =
   "h-9 gap-1 rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out";
@@ -184,7 +203,7 @@ function Option({
   return (
     <label
       className={cn(
-        "flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out",
+        "flex min-h-11 max-w-full min-w-11 cursor-pointer items-center justify-center rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out",
         "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-highlight",
         className ?? (checked ? lit : quiet),
         disabled &&
@@ -200,7 +219,8 @@ function Option({
         onChange={onChange}
         className="sr-only"
       />
-      {label}
+      {/* A name a host chose is cut short inside the panel; its reader's name stays whole */}
+      <span className="flex min-w-0 items-center truncate">{label}</span>
     </label>
   );
 }
@@ -325,14 +345,17 @@ export function FilterBar({
   onClear,
   align,
   memoryKey,
+  announce,
   className,
 }: FilterBarProps) {
+  const books = useBooks();
+  const booksKey = books.status === "open" ? books.key : books.status;
   const [open, setOpenState] = useState(
-    () => (memoryKey !== undefined && leftOpen.get(memoryKey)) || false,
+    () => (memoryKey !== undefined && keptFor(booksKey).get(memoryKey)) || false,
   );
   const setOpen = (next: boolean) => {
     setOpenState(next);
-    if (memoryKey !== undefined) leftOpen.set(memoryKey, next);
+    if (memoryKey !== undefined) keptFor(booksKey).set(memoryKey, next);
   };
   const button = useRef<HTMLButtonElement>(null);
   const panel = useId();
@@ -345,6 +368,11 @@ export function FilterBar({
 
   return (
     <div className={cn("min-w-0", className)}>
+      {announce !== undefined && (
+        <p className="sr-only" aria-live="polite">
+          {announce}
+        </p>
+      )}
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset does not lay its chips out in a row */}
       <div
         role="group"
@@ -379,7 +407,7 @@ export function FilterBar({
                 {t.ui.filterBar.button(on)}
                 <ChevronDown
                   className={cn(
-                    "size-4 shrink-0 text-muted transition-transform duration-200",
+                    "size-4 shrink-0 text-muted transition-transform duration-200 motion-reduce:transition-none",
                     open && "rotate-180",
                   )}
                   aria-hidden

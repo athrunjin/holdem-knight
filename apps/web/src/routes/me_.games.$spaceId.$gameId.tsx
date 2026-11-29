@@ -2,20 +2,20 @@ import { cents, type PlayerGameView, type PlayerViewTransfer } from "@holdem-kni
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
-import { BuyInRecord, buyInRecordFrom } from "@/components/game/BuyInRecord";
+import { BuyInRecord } from "@/components/game/BuyInRecord";
 import { ColumnTitles, PersonCard, type ResultCard } from "@/components/game/ResultCards";
 import { Page } from "@/components/Page";
 import { copyLines, rowLines } from "@/components/players/copyLines";
 import { OwnTag } from "@/components/players/OwnTag";
 import { useMyAssignments } from "@/data/assignments";
-import { usePlayerGames } from "@/data/player-games";
+import { ownSpaces, usePlayerGames } from "@/data/player-games";
 import { useSession } from "@/data/session";
 import { supabase } from "@/data/supabase";
 import { t } from "@/i18n";
 import { formatSeatTime, gameRuleLines } from "@/lib/charges";
 import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
-import { hostNames, ratioText } from "@/lib/played-games";
+import { type CopyShown, copyShown, ratioText } from "@/lib/played-games";
 
 export const Route = createFileRoute("/me_/games/$spaceId/$gameId")({
   component: PlayedGamePage,
@@ -43,36 +43,22 @@ function BackToMe() {
   );
 }
 
-type Shown =
-  | { readonly kind: "reading" }
-  | { readonly kind: "offline" }
-  | { readonly kind: "gone" }
-  | { readonly kind: "shown"; readonly copy: PlayerGameView; readonly host: string };
-
 /**
  * Which of the account's copies the page is of, once it is known: only one of a space it holds a
- * confirmed record in. Any other space, its own among them, is gone, and is not read.
+ * confirmed record in and does not own. Any other space is gone, and nothing of it is read.
  */
-function useShown(spaceId: string, gameId: string): Shown {
+function useShown(spaceId: string, gameId: string): CopyShown {
   const session = useSession();
   const assignments = useMyAssignments();
   const copies = usePlayerGames();
-  if (!supabase || session.status === "unavailable" || session.status === "signed-out") {
-    return { kind: "gone" };
-  }
-  if (session.status === "loading" || assignments.data === undefined) {
-    return assignments.isLoading || session.status === "loading"
-      ? { kind: "reading" }
-      : { kind: "gone" };
-  }
-  if (assignments.data === null) return { kind: "offline" };
-  const confirmed = assignments.data.filter(({ status }) => status === "confirmed");
-  if (!confirmed.some((a) => a.spaceId === spaceId)) return { kind: "gone" };
-  if (copies.data === undefined) return { kind: "reading" };
-  if (copies.data === null) return { kind: "offline" };
-  const copy = copies.data.find((c) => c.organizerId === spaceId && c.gameId === gameId);
-  if (!copy) return { kind: "gone" };
-  return { kind: "shown", copy, host: hostNames(confirmed).get(spaceId) ?? "" };
+  return copyShown({
+    session: supabase ? session.status : "unavailable",
+    assignments: { data: assignments.data, loading: assignments.isLoading },
+    copies: copies.data,
+    ownSpaces: ownSpaces(session.status === "signed-in" ? session.userId : undefined),
+    spaceId,
+    gameId,
+  });
 }
 
 /**
@@ -85,31 +71,35 @@ function PlayedGamePage() {
   const { spaceId, gameId } = Route.useParams();
   const shown = useShown(spaceId, gameId);
 
-  if (shown.kind !== "shown") {
-    const sentence =
-      shown.kind === "offline"
-        ? t.me.played.needsConnection
-        : shown.kind === "gone"
-          ? t.me.played.notFound
-          : undefined;
+  if (shown.kind === "reading") {
     return (
       <Page
         title={
-          sentence === undefined ? (
-            <span className="invisible">{dayName("2026-11-18")}</span>
-          ) : (
-            t.players.playerPage.gamesTitle
-          )
+          // A title for a reader; the stand-in keeps the place of the day the page will show
+          <>
+            <span className="sr-only">{t.players.playerPage.gamesTitle}</span>
+            <span className="invisible" aria-hidden>
+              {dayName("2026-11-18")}
+            </span>
+          </>
         }
         actions={<BackToMe />}
       >
-        {sentence === undefined ? (
-          <Placeholder />
-        ) : (
-          <section className={cn(cardClass, "pt-3")}>
-            <p className="text-sm text-muted">{sentence}</p>
-          </section>
-        )}
+        <Placeholder />
+      </Page>
+    );
+  }
+  if (shown.kind !== "shown") {
+    return (
+      <Page title={t.players.playerPage.gamesTitle} actions={<BackToMe />}>
+        <section className={cn(cardClass, "pt-3")}>
+          <p className="text-sm text-muted">
+            {shown.kind === "offline" ? t.me.played.needsConnection : t.me.played.notFound}
+          </p>
+          <Link to="/me" className="inline-flex min-h-11 items-center text-sm text-highlight">
+            {t.me.income.back}
+          </Link>
+        </section>
       </Page>
     );
   }
@@ -137,17 +127,21 @@ function PlayedGamePage() {
 /** The cards' frames at their heights, unseen, while the copy is read. */
 function Placeholder() {
   return (
-    <div className="invisible" aria-hidden>
-      <div className="flex flex-col gap-2">
-        <div className="h-4" />
-        <div className="h-40 rounded-xl border border-line" />
+    // Said to be reading, with nothing to see
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{t.me.played.reading}</span>
+      <div className="invisible" aria-hidden>
+        <div className="flex flex-col gap-2">
+          <div className="h-4" />
+          <div className="h-40 rounded-xl border border-line" />
+        </div>
+        <section className={cn(cardClass, "mt-3")}>
+          <div className="h-22" />
+        </section>
+        <section className={cn(cardClass, "mt-3")}>
+          <div className="h-44" />
+        </section>
       </div>
-      <section className={cn(cardClass, "mt-3")}>
-        <div className="h-22" />
-      </section>
-      <section className={cn(cardClass, "mt-3")}>
-        <div className="h-44" />
-      </section>
     </div>
   );
 }
@@ -156,25 +150,25 @@ function Placeholder() {
 function PlayerCard({ copy }: { copy: PlayerGameView }) {
   const [open, setOpen] = useState(true);
   const { result, record, handChips, currency } = copy;
-  // A copy with its lines has its record and charges; one without has neither, or is marked
-  const whole = copy.linesLeftOut !== true && (record !== undefined || copy.charges !== undefined);
+  // A copy with its lines has both its record and its charges, and is not marked; anything else
+  // shows the row's figures alone
+  const whole = copy.linesLeftOut !== true && record !== undefined && copy.charges !== undefined;
   const game = {
     ...(handChips !== undefined && { handChips }),
     chipRatio: copy.chipRatio,
     currency,
   };
-  // Counted as the record's 带入 line counts them
-  const held = whole && record ? buyInRecordFrom(game, record).held : undefined;
   const card: ResultCard = {
     id: copy.playerId,
     name: copy.name ?? t.common.unknownPlayer,
-    hands: held === undefined || handChips === undefined ? "—" : String(held / handChips),
+    // As the settlement page counts them; with its lines, the record's Buy-ins held are the same
+    hands: handChips === undefined ? "—" : String(result.boughtChips / handChips),
     chips: result.cashedOutChips.toLocaleString("zh-CN"),
     netChips: result.cashedOutChips - result.boughtChips,
     base: result.chipNet,
     // A card has a body to unfold only with a record or lines; without its record, an empty one
     // keeps 合计 there however few figures the row has
-    record: whole && record ? <BuyInRecord game={game} entries={record} /> : null,
+    record: whole ? <BuyInRecord game={game} entries={record} /> : null,
     lines: whole ? copyLines(copy) : rowLines(copy),
     total: result.total,
     collapsible: true,
@@ -216,9 +210,11 @@ const nameOf = (transfer: PlayerViewTransfer) =>
 function TransferState({ transfer }: { transfer: PlayerViewTransfer }) {
   if (transfer.done) {
     const at = transfer.doneAt === undefined ? undefined : new Date(transfer.doneAt);
+    // A time that is not one is left out, as one never kept is
+    const valid = at !== undefined && Number.isFinite(at.getTime());
     return (
       <span className="text-muted">
-        {at
+        {valid
           ? t.me.played.madeOn(
               t.me.transfers.made,
               t.me.income.day(at.getMonth() + 1, at.getDate()),
@@ -243,17 +239,23 @@ function TransfersCard({ copy }: { copy: PlayerGameView }) {
           {copy.transfers.map((transfer, index) => {
             const name = nameOf(transfer);
             return (
-              <Row
+              <li
                 // biome-ignore lint/suspicious/noArrayIndexKey: the copy keeps them in its order
                 key={index}
-                label={
-                  transfer.direction === "pay" ? t.me.played.payTo(name) : t.me.played.paysMe(name)
-                }
+                className="flex min-h-11 items-center justify-between gap-3 py-1.5 text-sm"
               >
-                {formatGameMoney(transfer.amount, copy.currency)}
-                <span className="text-muted"> · </span>
-                <TransferState transfer={transfer} />
-              </Row>
+                {/* A long name wraps; the amount and how it stands stay whole at the right */}
+                <span className="min-w-0 text-muted [overflow-wrap:anywhere]">
+                  {transfer.direction === "pay"
+                    ? t.me.played.payTo(name)
+                    : t.me.played.paysMe(name)}
+                </span>
+                <span className="shrink-0 text-right whitespace-nowrap tabular-nums">
+                  {formatGameMoney(transfer.amount, copy.currency)}
+                  <span className="text-muted"> · </span>
+                  <TransferState transfer={transfer} />
+                </span>
+              </li>
             );
           })}
         </ul>
@@ -334,7 +336,9 @@ function BalanceCard({ copy, host }: { copy: PlayerGameView; host: string }) {
           over ? t.game.imbalanceOptions.winnings : t.game.imbalanceOptions.losses,
         )} · ${t.me.played.myShare(formatGameMoney(result.share, currency, "exceptZero"))}`
       : copy.imbalanceHandling === "organizer"
-        ? `${host} ${over ? t.game.imbalanceOptions.covers : t.common.keeps}`
+        ? over
+          ? t.me.played.hostCovers(host)
+          : t.me.played.hostKeeps(host)
         : copy.imbalanceHandling === "ignore"
           ? t.game.imbalanceOptions.leaveAsIs
           : "—";

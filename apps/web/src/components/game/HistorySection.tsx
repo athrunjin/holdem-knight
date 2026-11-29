@@ -251,6 +251,7 @@ export function HistorySection({
       </div>
       <FilterBar
         memoryKey={storageKey}
+        announce={t.ui.filterBar.games(shown.length)}
         {...(!narrowedTo && {
           currency: {
             value: view.currency,

@@ -156,6 +156,7 @@ export function PlayerResults<S extends ResultGame>({
       {/* Over the curve, the result and what the page has under them, which it narrows together */}
       <FilterBar
         memoryKey={viewKey}
+        announce={t.ui.filterBar.games(narrowed.length)}
         currency={{
           value: currency,
           options: currencies.length > 0 ? currencies : [currency],

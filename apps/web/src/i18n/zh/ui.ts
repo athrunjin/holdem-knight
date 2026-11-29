@@ -10,6 +10,8 @@ export const ui = {
     button: (on: number) => (on > 0 ? `筛选 · ${on}` : "筛选"),
     // A switch's option that narrows, as 只看未结清
     only: (label: string) => `只看${label}`,
+    // Said to a reader as the filters change: how many games are left
+    games: (count: number) => `${count} 局`,
     clear: "清除",
     clearFilters: "清除筛选",
   },
