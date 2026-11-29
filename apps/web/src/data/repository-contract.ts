@@ -12,6 +12,7 @@ import {
   type InsuranceHand,
   type LedgerEvent,
   type Player,
+  type PlayerGameView,
   type Repository,
   RULE_30,
   type SavedChargeRule,
@@ -151,6 +152,79 @@ const summary = (gameId: string, organizerId: string, rake: number): GameSummary
   ],
   transfers: [{ from: "p1", to: "organizer", amount: cents(600), done: false }],
 });
+
+/** A player's copy of a game, with everything a copy can hold. */
+const view = (
+  gameId: string,
+  organizerId: string,
+  playerId: string,
+  total = -600,
+): PlayerGameView => ({
+  gameId,
+  organizerId,
+  playerId,
+  basis: "[1,5,null,[]]",
+  name: "张三",
+  startedAt: 1,
+  day: "2026-11-21",
+  settledAt: 5,
+  playedMs: 4,
+  timeZone: "Asia/Shanghai",
+  currency: "AUD",
+  chipRatio: { chips: 100, amount: cents(100) },
+  smallBlindChips: 100,
+  bigBlindChips: 200,
+  buyInBigBlinds: 100,
+  handChips: 20000,
+  playerCount: 3,
+  terms: {
+    insurance: { ...RULE_30, turnCoverLimit: "stake" },
+    tableFee: { amount: cents(5000), minMinutes: 30 },
+    wage: { hourly: cents(2500), unitMinutes: 15, rounding: "up" },
+    rake: { percent: 5, rounding: "nearest", roundTo: { unit: "smallBlinds", amount: 1 } },
+    rakeInSplit: true,
+  },
+  difference: cents(100),
+  imbalanceHandling: "split",
+  result: {
+    playerId,
+    boughtChips: 1000,
+    cashedOutChips: 400,
+    chipNet: cents(-600),
+    share: cents(-1),
+    insurance: cents(0),
+    wage: cents(0),
+    tableFee: cents(5000),
+    total: cents(total),
+  },
+  waived: [{ kind: "wage", part: "base" }],
+  plan: "player",
+  collecting: true,
+  transfers: [
+    {
+      direction: "pay",
+      amount: cents(600),
+      with: "player",
+      withName: "李四",
+      done: true,
+      doneAt: 9,
+    },
+    {
+      direction: "receive",
+      amount: cents(300),
+      with: "organizer",
+      done: false,
+      bad: true,
+      badAt: 8,
+    },
+    { direction: "receive", amount: cents(1), with: "insurance", done: false },
+  ],
+});
+
+const byGameAndPlayer = (views: readonly PlayerGameView[]) =>
+  views.toSorted((a, b) =>
+    a.gameId === b.gameId ? a.playerId.localeCompare(b.playerId) : a.gameId.localeCompare(b.gameId),
+  );
 
 const EMPTY: BackupData = {
   games: [],
@@ -355,6 +429,57 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       await repository.gameSummaries.save(summary("g1", me, 100));
 
       expect(await repository.backup.exportAll()).toEqual({ ...EMPTY, games: [game("g1", me, 1)] });
+    });
+
+    it("keeps a game's players' copies, replaced all at once and removed", async () => {
+      await repository.games.save(game("g1", me, 1));
+      await repository.games.save(game("g2", me, 2));
+      await repository.players.save(player("p1", me, "Ann"));
+      await repository.players.save(player("p2", me, "Bob"));
+      await repository.playerViews.replace("g1", [view("g1", me, "p2"), view("g1", me, "p1")]);
+      await repository.playerViews.replace("g2", [view("g2", me, "p1")]);
+      expect(byGameAndPlayer(await repository.playerViews.list())).toEqual([
+        view("g1", me, "p1"),
+        view("g1", me, "p2"),
+        view("g2", me, "p1"),
+      ]);
+
+      // A copy not in the new set goes, and the one in it is replaced
+      await repository.playerViews.replace("g1", [view("g1", me, "p2", 100)]);
+      // None at all leaves the game with none
+      await repository.playerViews.replace("g2", []);
+      expect(await repository.playerViews.list()).toEqual([view("g1", me, "p2", 100)]);
+
+      await repository.playerViews.remove("g1");
+      await repository.playerViews.remove("none");
+      expect(await repository.playerViews.list()).toEqual([]);
+    });
+
+    it("keeps players' copies out of a backup, and takes only copies of the game named", async () => {
+      await repository.games.save(game("g1", me, 1));
+      await repository.players.save(player("p1", me, "Ann"));
+      await repository.playerViews.replace("g1", [view("g1", me, "p1")]);
+      expect(await repository.backup.exportAll()).toEqual({
+        ...EMPTY,
+        games: [game("g1", me, 1)],
+        players: [player("p1", me, "Ann")],
+      });
+
+      await expect(repository.playerViews.replace("g2", [view("g1", me, "p1")])).rejects.toThrow();
+      expect(await repository.playerViews.list()).toEqual([view("g1", me, "p1")]);
+    });
+
+    it("keeps players' copies of each organizer apart", async () => {
+      await other.games.save(game("g", them, 1));
+      await other.players.save(player("p", them, "Eve"));
+      await other.playerViews.replace("g", [view("g", them, "p")]);
+
+      expect(await repository.playerViews.list()).toEqual([]);
+      await repository.playerViews.remove("g");
+      await expect(repository.playerViews.replace("g", [view("g", them, "p")])).rejects.toThrow(
+        ForeignOrganizerError,
+      );
+      expect(await other.playerViews.list()).toEqual([view("g", them, "p")]);
     });
 
     it("hides other organizers' data from reads, and leaves it alone", async () => {

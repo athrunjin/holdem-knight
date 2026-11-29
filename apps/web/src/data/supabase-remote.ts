@@ -2,14 +2,15 @@ import type { OrganizerId } from "@holdem-knight/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Change } from "./account-database";
+import { groupViews } from "./dexie-repository";
 import { createSupabaseRepository } from "./supabase-repository";
 import type { Remote } from "./sync";
 
 /**
  * A space in Supabase as the device sends to it and reads it (ADR 0054). Every change can be sent
- * again with nothing doubled: a save replaces the record under its ID, the own record is made
- * only if missing, ledger events already there are left as they are, and a delete of what is
- * gone deletes nothing.
+ * again with nothing doubled: a save replaces the record under its ID (a game's players' copies
+ * all together), the own record is made only if missing, ledger events already there are left as
+ * they are, and a delete of what is gone deletes nothing.
  */
 export function createSupabaseRemote(client: SupabaseClient, space: OrganizerId): Remote {
   const account = createSupabaseRepository(client, space);
@@ -42,6 +43,8 @@ export function createSupabaseRemote(client: SupabaseClient, space: OrganizerId)
             return account.chargeRules.save(change.record);
           case "gameSummaries":
             return account.gameSummaries.save(change.record);
+          case "playerViews":
+            return account.playerViews.replace(change.record.id, change.record.views);
         }
     }
   }
@@ -49,11 +52,12 @@ export function createSupabaseRemote(client: SupabaseClient, space: OrganizerId)
   return {
     send,
     async pull() {
-      const [books, summaries] = await Promise.all([
+      const [books, summaries, views] = await Promise.all([
         account.backup.exportAll(),
         account.gameSummaries.list(),
+        account.playerViews.list(),
       ]);
-      return { books, summaries };
+      return { books, summaries, playerViews: groupViews(space, views) };
     },
     restore: (data) => account.backup.restore(data),
   };

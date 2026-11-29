@@ -315,6 +315,9 @@ export const repository: Repository = {
   get gameSummaries() {
     return books.current().repository.gameSummaries;
   },
+  get playerViews() {
+    return books.current().repository.playerViews;
+  },
   get backup() {
     return books.current().repository.backup;
   },

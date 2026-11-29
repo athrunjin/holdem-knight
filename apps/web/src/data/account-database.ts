@@ -17,7 +17,7 @@ import type {
 } from "@holdem-knight/core";
 import Dexie, { type Table } from "dexie";
 
-import { BOOK_STORES, type GuestDatabase } from "./dexie-repository";
+import { BOOK_STORES, BOOK_STORES_8, type GameViews, type GuestDatabase } from "./dexie-repository";
 
 /** The records of each list that can be saved again under the same ID. */
 interface Saved {
@@ -29,6 +29,7 @@ interface Saved {
   readonly oddsTables: SavedOddsTable;
   readonly chargeRules: SavedChargeRule;
   readonly gameSummaries: GameSummary;
+  readonly playerViews: GameViews;
 }
 
 export type SavedList = keyof Saved;
@@ -36,7 +37,7 @@ export type SavedList = keyof Saved;
 /** The lists a record can be deleted from. Games, players and the ledger have no delete. */
 export type RemovableList = Exclude<SavedList, "games" | "players">;
 
-/** Every list of the books, the ledger and the summaries included. */
+/** Every list of the books, the ledger, the summaries and the players' copies included. */
 export type BookList = SavedList | "ledgerEvents";
 
 /**
@@ -103,6 +104,9 @@ export const accountDatabaseName = (space: OrganizerId) => `${PREFIX}${space}`;
 
 export function createAccountDatabase(space: OrganizerId, name = accountDatabaseName(space)) {
   const db = new Dexie(name) as AccountDatabase;
-  db.version(1).stores({ ...BOOK_STORES, outbox: "++seq, *keys", meta: "key" });
+  const kept = { outbox: "++seq, *keys", meta: "key" };
+  db.version(1).stores({ ...BOOK_STORES_8, ...kept });
+  // The copies of settled games their players read (ADR 0055)
+  db.version(2).stores({ ...BOOK_STORES, ...kept });
   return db;
 }

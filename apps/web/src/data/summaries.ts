@@ -1,4 +1,5 @@
 import {
+  areViewsCurrent,
   type Game,
   type GameSummary,
   gameSummary,
@@ -8,6 +9,10 @@ import {
   markBadDebts,
   markReceived,
   markTransfers,
+  type Player,
+  type PlayerGameView,
+  type PlayerNames,
+  playerGameViews,
   type Repository,
   type Transfer,
   type TransferState,
@@ -25,14 +30,40 @@ export function summarize(game: Game, events: readonly LedgerEvent[]): GameSumma
   return gameSummary(game, events, { clock: chargeClock(game), day: gameDay(game) });
 }
 
+/** What the books call each record now, which the players' copies name the other side by. */
+const namesOf = (players: readonly Player[]): PlayerNames =>
+  new Map(players.map(({ id, name }) => [id, name]));
+
 /**
- * Keeps a game's summary in step with it: written for a settled game, gone for any other. A
- * summary that could not be written loses nothing, since `currentSummaries` makes it again.
+ * The copies of a settled game that its players read, cut from its summary (ADR 0055): one for
+ * every player in it but the host's own record. Only records the books have get one: the right to
+ * read a copy follows a record, and the account refuses a copy of a record it does not have.
+ */
+export function viewsOf(
+  game: Game,
+  summary: GameSummary,
+  players: readonly Player[],
+): PlayerGameView[] {
+  const names = namesOf(players);
+  return playerGameViews(game, summary, names).filter(({ playerId }) => names.has(playerId));
+}
+
+/**
+ * Keeps a game's summary in step with it, and its players' copies with the summary: written for a
+ * settled game, gone for any other. One that could not be written loses nothing, since
+ * `currentSummaries` makes it again.
  */
 async function followGame(game: Game, events: readonly LedgerEvent[]) {
   try {
-    if (game.status === "settled") await repository.gameSummaries.save(summarize(game, events));
-    else await repository.gameSummaries.remove(game.id);
+    if (game.status === "settled") {
+      const summary = summarize(game, events);
+      await repository.gameSummaries.save(summary);
+      const players = await repository.players.list();
+      await repository.playerViews.replace(game.id, viewsOf(game, summary, players));
+    } else {
+      await repository.gameSummaries.remove(game.id);
+      await repository.playerViews.remove(game.id);
+    }
   } catch {
     // The game itself is saved. Reports put the summary right the next time they are read
   }
@@ -107,9 +138,17 @@ export function useMarkTransfers() {
  * date is worked out from the ledger and kept: a game settled before summaries were, one brought
  * in from a backup, one whose summary could not be written. A summary left behind by a game that
  * is no longer settled goes.
+ *
+ * The players' copies of each game follow its summary the same way (ADR 0055): written again
+ * where they are missing or were cut from another summary, and gone with the summary.
  */
 export async function currentSummaries(books: Repository = repository): Promise<GameSummary[]> {
-  const [games, kept] = await Promise.all([books.games.list(), books.gameSummaries.list()]);
+  const [games, kept, views] = await Promise.all([
+    books.games.list(),
+    books.gameSummaries.list(),
+    // The copies are for players: reports never fail with them
+    books.playerViews.list().catch(() => undefined),
+  ]);
   const byGame = new Map(kept.map((summary) => [summary.id, summary]));
   const settled = games.filter((game) => game.status === "settled");
 
@@ -125,12 +164,48 @@ export async function currentSummaries(books: Repository = repository): Promise<
   );
 
   const settledIds = new Set(settled.map(({ id }) => id));
-  await Promise.all(
-    kept
+  await Promise.all([
+    ...kept
       .filter(({ id }) => !settledIds.has(id))
       .map(({ id }) => books.gameSummaries.remove(id).catch(() => undefined)),
-  );
+    ...(views ? [followViews(books, settled, summaries, views)] : []),
+  ]);
   return summaries;
+}
+
+/**
+ * Writes the copies of each settled game that are missing or out of date, and removes those of
+ * games no longer settled.
+ */
+async function followViews(
+  books: Repository,
+  settled: readonly Game[],
+  summaries: readonly GameSummary[],
+  views: readonly PlayerGameView[],
+) {
+  const players = await books.players.list().catch(() => undefined);
+  if (!players) return;
+  const records = new Set(players.map(({ id }) => id));
+  const viewsByGame = new Map<string, PlayerGameView[]>();
+  for (const view of views) {
+    viewsByGame.set(view.gameId, [...(viewsByGame.get(view.gameId) ?? []), view]);
+  }
+  const stale = settled.flatMap((game, i) => {
+    const summary = summaries[i];
+    const kept = viewsByGame.get(game.id) ?? [];
+    return summary && !areViewsCurrent(summary, kept, (id) => records.has(id))
+      ? [{ game, summary }]
+      : [];
+  });
+  const settledIds = new Set(settled.map(({ id }) => id));
+  const left = [...viewsByGame.keys()].filter((id) => !settledIds.has(id));
+
+  await Promise.all([
+    ...stale.map(({ game, summary }) =>
+      books.playerViews.replace(game.id, viewsOf(game, summary, players)).catch(() => undefined),
+    ),
+    ...left.map((id) => books.playerViews.remove(id).catch(() => undefined)),
+  ]);
 }
 
 /** Read again each time a page that shows them opens, since any game may have been settled since. */

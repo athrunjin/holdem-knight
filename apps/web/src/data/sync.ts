@@ -20,12 +20,15 @@ import {
   type Refusal,
   recordKey,
 } from "./account-database";
+import type { GameViews } from "./dexie-repository";
 import { StorageError } from "./supabase-repository";
 
 /** All of a space, as the account holds it. */
 export interface Snapshot {
   readonly books: BackupData;
   readonly summaries: readonly GameSummary[];
+  /** The players' copies of each game, as one record a game (ADR 0055) */
+  readonly playerViews: readonly GameViews[];
 }
 
 /** The account's side, as the device talks to it. Each call fails with the account's answer. */
@@ -149,6 +152,8 @@ const KIND_OF_LIST: Record<BookList, StoppedKind> = {
   ledgerEvents: "ledger",
   insuranceHands: "insuranceHand",
   gameSummaries: "summary",
+  // A game's players' copies are cut from its summary, and stop the sender as the summary would
+  playerViews: "summary",
   insuranceRules: "setting",
   gameConfigs: "setting",
   oddsTables: "setting",
@@ -177,8 +182,8 @@ export async function stoppedAtOf(
       return base("ledger", false, change.events[0]?.gameId);
     case "save": {
       const { list, record } = change;
-      // A game's summary goes by the game's ID
-      if (list === "games" || list === "gameSummaries")
+      // A game's summary and its players' copies go by the game's ID
+      if (list === "games" || list === "gameSummaries" || list === "playerViews")
         return base(KIND_OF_LIST[list], false, record.id);
       if (list === "insuranceHands") {
         return base("insuranceHand", false, (record as InsuranceHand).gameId);
@@ -187,7 +192,7 @@ export async function stoppedAtOf(
     }
     case "remove": {
       const { list, id } = change;
-      if (list === "gameSummaries") return base("summary", true, id);
+      if (list === "gameSummaries" || list === "playerViews") return base("summary", true, id);
       if (list !== "insuranceHands") return base(KIND_OF_LIST[list], true);
       return base("insuranceHand", true, (await db.insuranceHands.get(id))?.gameId);
     }
@@ -343,7 +348,7 @@ export function createSync({
   async function pullHeld(): Promise<number | "discarded"> {
     const before = stops;
     if (!ours()) return "discarded";
-    const { books, summaries } = await remote.pull();
+    const { books, summaries, playerViews } = await remote.pull();
     if (stops !== before || !ours()) return "discarded";
     const tables: [BookList, AnyTable, readonly Identified[]][] = [
       ...LISTS.map((list): [BookList, AnyTable, readonly Identified[]] => [
@@ -352,6 +357,7 @@ export function createSync({
         books[list],
       ]),
       ["gameSummaries", db.gameSummaries as unknown as AnyTable, summaries],
+      ["playerViews", db.playerViews as unknown as AnyTable, playerViews],
     ];
     const changed = await db.transaction(
       "rw",

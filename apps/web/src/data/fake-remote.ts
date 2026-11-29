@@ -13,6 +13,7 @@ import {
 } from "@holdem-knight/core";
 
 import type { BookList, Change } from "./account-database";
+import type { GameViews } from "./dexie-repository";
 import { StorageError } from "./supabase-repository";
 import type { Remote, Snapshot } from "./sync";
 
@@ -45,7 +46,15 @@ const LISTS = [
 ] as const satisfies readonly (keyof BackupData)[];
 
 /** Lists whose records belong to a game, which has to be there first. */
-const OF_A_GAME = new Set<BookList>(["ledgerEvents", "insuranceHands", "gameSummaries"]);
+const OF_A_GAME = new Set<BookList>([
+  "ledgerEvents",
+  "insuranceHands",
+  "gameSummaries",
+  "playerViews",
+]);
+
+/** Lists kept under the game's own ID. */
+const BY_GAME = new Set<BookList>(["gameSummaries", "playerViews"]);
 
 export interface FakeServer extends Remote {
   readonly space: OrganizerId;
@@ -65,7 +74,7 @@ export interface FakeServer extends Remote {
 
 export function createFakeServer(space: OrganizerId): FakeServer {
   const tables = new Map<BookList, Map<string, Identified>>(
-    [...LISTS, "gameSummaries" as const].map((list) => [list, new Map()]),
+    [...LISTS, "gameSummaries" as const, "playerViews" as const].map((list) => [list, new Map()]),
   );
   const table = (list: BookList) => tables.get(list) as Map<string, Identified>;
   let atOnce = 0;
@@ -75,9 +84,17 @@ export function createFakeServer(space: OrganizerId): FakeServer {
   function check(list: BookList, record: Identified) {
     if (record.organizerId !== space) throw refuse("new row violates row-level security", 403);
     if (OF_A_GAME.has(list)) {
-      const gameId = list === "gameSummaries" ? record.id : (record as { gameId?: string }).gameId;
+      const gameId = BY_GAME.has(list) ? record.id : (record as { gameId?: string }).gameId;
       if (!gameId || !table("games").has(gameId)) {
         throw refuse("insert or update violates foreign key constraint", 409);
+      }
+    }
+    // A copy belongs to its player's record too
+    if (list === "playerViews") {
+      for (const { playerId } of (record as unknown as GameViews).views) {
+        if (!table("players").has(playerId)) {
+          throw refuse("insert or update violates foreign key constraint", 409);
+        }
       }
     }
   }
@@ -117,6 +134,7 @@ export function createFakeServer(space: OrganizerId): FakeServer {
     return {
       books: books as BackupData,
       summaries: sorted("gameSummaries") as unknown as GameSummary[],
+      playerViews: sorted("playerViews") as unknown as GameViews[],
     };
   }
 

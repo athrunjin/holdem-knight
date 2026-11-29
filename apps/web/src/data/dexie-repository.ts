@@ -7,6 +7,7 @@ import {
   type LegacyGame,
   type OrganizerId,
   type Player,
+  type PlayerGameView,
   type Repository,
   type RestoreResult,
   type SavedChargeRule,
@@ -16,6 +17,51 @@ import {
   upgradeLegacyGame,
 } from "@holdem-knight/core";
 import Dexie, { type Table } from "dexie";
+
+/**
+ * The copies of one game's players, kept together under the game's ID as one record (ADR 0055):
+ * a game's copies are only ever replaced or removed all at once. In order of their records' IDs.
+ */
+export interface GameViews {
+  readonly id: string;
+  readonly organizerId: OrganizerId;
+  readonly views: readonly PlayerGameView[];
+}
+
+const byId = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A game's copies as one record. */
+export function gameViews(
+  organizerId: OrganizerId,
+  gameId: string,
+  views: readonly PlayerGameView[],
+): GameViews {
+  for (const view of views) {
+    if (view.organizerId !== organizerId) {
+      throw new ForeignOrganizerError(
+        `Cannot write data belonging to another organizer: ${view.organizerId}`,
+      );
+    }
+    if (view.gameId !== gameId) throw new Error(`A copy of ${view.gameId} is not of ${gameId}`);
+  }
+  return {
+    id: gameId,
+    organizerId,
+    views: views.toSorted((a, b) => byId(a.playerId, b.playerId)),
+  };
+}
+
+/** Copies of any games, as one record a game. */
+export function groupViews(
+  organizerId: OrganizerId,
+  views: readonly PlayerGameView[],
+): GameViews[] {
+  const byGame = new Map<string, PlayerGameView[]>();
+  for (const view of views) byGame.set(view.gameId, [...(byGame.get(view.gameId) ?? []), view]);
+  return [...byGame]
+    .map(([gameId, of]) => gameViews(organizerId, gameId, of))
+    .sort((a, b) => byId(a.id, b.id));
+}
 
 export type GuestDatabase = Dexie & {
   games: Table<Game, string>;
@@ -27,6 +73,7 @@ export type GuestDatabase = Dexie & {
   oddsTables: Table<SavedOddsTable, string>;
   chargeRules: Table<SavedChargeRule, string>;
   gameSummaries: Table<GameSummary, string>;
+  playerViews: Table<GameViews, string>;
 };
 
 const STORES = {
@@ -35,11 +82,8 @@ const STORES = {
   ledgerEvents: "id, [gameId+occurredAt]",
 };
 
-/**
- * The tables of a set of books and their indexes, as the guest's books have them from version 8
- * on. An account's copy on the device has the same (ADR 0054), so one repository reads both.
- */
-export const BOOK_STORES = {
+/** The tables of a set of books as the guest's books had them in version 8. */
+export const BOOK_STORES_8 = {
   ...STORES,
   insuranceRules: "id, [organizerId+createdAt]",
   insuranceHands: "id, [gameId+createdAt]",
@@ -47,6 +91,15 @@ export const BOOK_STORES = {
   oddsTables: "id, [organizerId+createdAt]",
   chargeRules: "id, [organizerId+createdAt]",
   gameSummaries: "id, organizerId",
+} as const;
+
+/**
+ * The tables of a set of books and their indexes, as the guest's books have them from version 9
+ * on. An account's copy on the device has the same (ADR 0054), so one repository reads both.
+ */
+export const BOOK_STORES = {
+  ...BOOK_STORES_8,
+  playerViews: "id, organizerId",
 } as const;
 
 export function createGuestDatabase(name = "holdem-guest"): GuestDatabase {
@@ -81,7 +134,9 @@ export function createGuestDatabase(name = "holdem-guest"): GuestDatabase {
     chargeRules,
   });
   // The results of settled games, kept for reports (ADR 0049)
-  db.version(8).stores(BOOK_STORES);
+  db.version(8).stores(BOOK_STORES_8);
+  // The copies of settled games their players read (ADR 0055)
+  db.version(9).stores(BOOK_STORES);
   return db;
 }
 
@@ -259,6 +314,28 @@ export function createDexieRepository(db: GuestDatabase, organizerId: OrganizerI
       remove: async (gameId) => {
         const summary = onlyOwned(await db.gameSummaries.get(gameId));
         if (summary) await db.gameSummaries.delete(gameId);
+      },
+    },
+    playerViews: {
+      list: async () =>
+        (await db.playerViews.where("organizerId").equals(organizerId).toArray()).flatMap(
+          ({ views }) => views,
+        ),
+      replace: async (gameId, views) => {
+        const record = gameViews(organizerId, gameId, views);
+        await db.transaction("rw", db.playerViews, async () => {
+          const kept = await db.playerViews.get(gameId);
+          if (kept && kept.organizerId !== organizerId) {
+            throw new ForeignOrganizerError(`The copies of ${gameId} are another's`);
+          }
+          // A game with no copies has no record, as the account keeps none for it
+          if (record.views.length === 0) await db.playerViews.delete(gameId);
+          else await db.playerViews.put(record);
+        });
+      },
+      remove: async (gameId) => {
+        const kept = onlyOwned(await db.playerViews.get(gameId));
+        if (kept) await db.playerViews.delete(gameId);
       },
     },
     backup: {
