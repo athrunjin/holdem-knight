@@ -80,6 +80,8 @@ export function HistorySection({
   initial = DEFAULT_HISTORY_STATE,
   playerId,
   narrowedTo,
+  card = false,
+  back,
 }: {
   games: readonly Game[];
   title?: string;
@@ -94,6 +96,13 @@ export function HistorySection({
    * bar then has only the unsettled switch and the options.
    */
   narrowedTo?: IncomeFilter;
+  /**
+   * In a card of its own, as on 我的: folded, its heading then also names the period, with the
+   * number of games under it and the section's own filters
+   */
+  card?: boolean;
+  /** Where its games lead back to, in place of the player's page */
+  back?: "me" | undefined;
 }) {
   const [state, setState] = useStoredState(storageKey, initial, parseHistoryState);
   // Whether a game is settled up is read from its summary
@@ -115,20 +124,43 @@ export function HistorySection({
   const change = (part: Partial<HistoryView>) =>
     setState({ ...state, view: { ...state.view, ...part } });
 
+  const today = dayOf(Date.now());
+  const frame = card ? "rounded-2xl border border-line bg-surface px-3" : undefined;
+
   if (!open) {
     return (
-      <section>
-        <FoldHeading
-          title={title}
-          count={listed.length}
-          open={false}
-          onToggle={() => setOpen(true)}
-        />
+      <section className={frame}>
+        {card ? (
+          <h2>
+            <button
+              type="button"
+              aria-expanded={false}
+              onClick={() => setOpen(true)}
+              // The title line of the cards above it: a muted name, `·`, then what it is of
+              className="flex min-h-11 w-full items-center px-1 text-left text-sm"
+            >
+              <span className="shrink-0 text-muted">{title}</span>
+              <span aria-hidden className="mx-1.5 text-muted">
+                ·
+              </span>
+              <span className="min-w-0 truncate font-medium">
+                {`${periodName(view.period, today)} (${historyGames(listed, view, today, summaries).length})`}
+              </span>
+              <ChevronDown className={cn(chevronClass(false), "ml-auto shrink-0")} aria-hidden />
+            </button>
+          </h2>
+        ) : (
+          <FoldHeading
+            title={title}
+            count={listed.length}
+            open={false}
+            onToggle={() => setOpen(true)}
+          />
+        )}
       </section>
     );
   }
 
-  const today = dayOf(Date.now());
   const shown = historyGames(listed, view, today, summaries);
   // Each period is listed with the number of games it would show under the filters in force
   const periods = PERIOD_CHOICES.map((value) => ({
@@ -160,20 +192,26 @@ export function HistorySection({
   const cleared = clearedView(state.view);
 
   return (
-    <section>
-      {/* The title, the period and the number share one baseline, whatever font each falls to */}
-      <div className="flex min-h-11 items-baseline font-medium">
+    <section className={cn(frame, card && "pb-3")}>
+      {/* The title, the period and the number share one baseline, whatever font each falls to.
+          In a card, the title line of the cards above it, as when folded */}
+      <div
+        className={cn(
+          "flex min-h-11",
+          card ? "items-center text-sm" : "items-baseline font-medium",
+        )}
+      >
         <h2 className="shrink-0">
           <button
             type="button"
             aria-expanded
             onClick={() => setOpen(false)}
-            className="min-h-11 pl-1"
+            className={cn("min-h-11 pl-1", card && "text-muted")}
           >
             {title}
           </button>
         </h2>
-        <span aria-hidden className="px-1.5 text-muted">
+        <span aria-hidden className={cn("text-muted", card ? "mx-1.5" : "px-1.5")}>
           ·
         </span>
         <TextMenu
@@ -181,6 +219,7 @@ export function HistorySection({
           options={periods}
           value={view.period}
           onChange={(period) => change({ period })}
+          {...(card && { className: "font-medium" })}
         />
         <div className="ml-auto flex shrink-0 self-center">
           <button
@@ -237,7 +276,12 @@ export function HistorySection({
       {shown.length > 0 ? (
         <ul className="mt-1 flex flex-col gap-2">
           {shown.map((game) => (
-            <GameListRow key={game.id} game={game} {...(playerId !== undefined && { playerId })} />
+            <GameListRow
+              key={game.id}
+              game={game}
+              {...(playerId !== undefined && { playerId })}
+              back={back}
+            />
           ))}
         </ul>
       ) : (

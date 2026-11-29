@@ -63,8 +63,8 @@ export const Route = createFileRoute("/games/$gameId/settlement")({
   // Opened from 收益, the page leads back there instead of to the table
   validateSearch: (
     search: Record<string, unknown>,
-  ): { from?: "income" | "transfers" | "player"; player?: string; open?: "transfers" } => ({
-    ...(search.from === "income" || search.from === "transfers"
+  ): { from?: "income" | "transfers" | "player" | "me"; player?: string; open?: "transfers" } => ({
+    ...(search.from === "income" || search.from === "transfers" || search.from === "me"
       ? { from: search.from }
       : search.from === "player" && typeof search.player === "string"
         ? { from: "player" as const, player: search.player }

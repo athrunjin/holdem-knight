@@ -17,6 +17,7 @@ import { Route as MeIncomeRouteImport } from './routes/me_.income'
 import { Route as MeNewPasswordRouteImport } from './routes/me_.new-password'
 import { Route as MePrivacyRouteImport } from './routes/me_.privacy'
 import { Route as MeResetRouteImport } from './routes/me_.reset'
+import { Route as MeSettingsRouteImport } from './routes/me_.settings'
 import { Route as MeSignInRouteImport } from './routes/me_.sign-in'
 import { Route as MeSignUpRouteImport } from './routes/me_.sign-up'
 import { Route as MeTermsRouteImport } from './routes/me_.terms'
@@ -71,6 +72,11 @@ const MePrivacyRoute = MePrivacyRouteImport.update({
 const MeResetRoute = MeResetRouteImport.update({
   id: '/me_/reset',
   path: '/me/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MeSettingsRoute = MeSettingsRouteImport.update({
+  id: '/me_/settings',
+  path: '/me/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const MeSignInRoute = MeSignInRouteImport.update({
@@ -158,6 +164,7 @@ export interface FileRoutesByFullPath {
   '/me/new-password': typeof MeNewPasswordRoute
   '/me/privacy': typeof MePrivacyRoute
   '/me/reset': typeof MeResetRoute
+  '/me/settings': typeof MeSettingsRoute
   '/me/sign-in': typeof MeSignInRoute
   '/me/sign-up': typeof MeSignUpRoute
   '/me/terms': typeof MeTermsRoute
@@ -183,6 +190,7 @@ export interface FileRoutesByTo {
   '/me/new-password': typeof MeNewPasswordRoute
   '/me/privacy': typeof MePrivacyRoute
   '/me/reset': typeof MeResetRoute
+  '/me/settings': typeof MeSettingsRoute
   '/me/sign-in': typeof MeSignInRoute
   '/me/sign-up': typeof MeSignUpRoute
   '/me/terms': typeof MeTermsRoute
@@ -209,6 +217,7 @@ export interface FileRoutesById {
   '/me_/new-password': typeof MeNewPasswordRoute
   '/me_/privacy': typeof MePrivacyRoute
   '/me_/reset': typeof MeResetRoute
+  '/me_/settings': typeof MeSettingsRoute
   '/me_/sign-in': typeof MeSignInRoute
   '/me_/sign-up': typeof MeSignUpRoute
   '/me_/terms': typeof MeTermsRoute
@@ -236,6 +245,7 @@ export interface FileRouteTypes {
     | '/me/new-password'
     | '/me/privacy'
     | '/me/reset'
+    | '/me/settings'
     | '/me/sign-in'
     | '/me/sign-up'
     | '/me/terms'
@@ -261,6 +271,7 @@ export interface FileRouteTypes {
     | '/me/new-password'
     | '/me/privacy'
     | '/me/reset'
+    | '/me/settings'
     | '/me/sign-in'
     | '/me/sign-up'
     | '/me/terms'
@@ -286,6 +297,7 @@ export interface FileRouteTypes {
     | '/me_/new-password'
     | '/me_/privacy'
     | '/me_/reset'
+    | '/me_/settings'
     | '/me_/sign-in'
     | '/me_/sign-up'
     | '/me_/terms'
@@ -312,6 +324,7 @@ export interface RootRouteChildren {
   MeNewPasswordRoute: typeof MeNewPasswordRoute
   MePrivacyRoute: typeof MePrivacyRoute
   MeResetRoute: typeof MeResetRoute
+  MeSettingsRoute: typeof MeSettingsRoute
   MeSignInRoute: typeof MeSignInRoute
   MeSignUpRoute: typeof MeSignUpRoute
   MeTermsRoute: typeof MeTermsRoute
@@ -385,6 +398,13 @@ declare module '@tanstack/react-router' {
       path: '/me/reset'
       fullPath: '/me/reset'
       preLoaderRoute: typeof MeResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/me_/settings': {
+      id: '/me_/settings'
+      path: '/me/settings'
+      fullPath: '/me/settings'
+      preLoaderRoute: typeof MeSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/me_/sign-in': {
@@ -504,6 +524,7 @@ const rootRouteChildren: RootRouteChildren = {
   MeNewPasswordRoute: MeNewPasswordRoute,
   MePrivacyRoute: MePrivacyRoute,
   MeResetRoute: MeResetRoute,
+  MeSettingsRoute: MeSettingsRoute,
   MeSignInRoute: MeSignInRoute,
   MeSignUpRoute: MeSignUpRoute,
   MeTermsRoute: MeTermsRoute,

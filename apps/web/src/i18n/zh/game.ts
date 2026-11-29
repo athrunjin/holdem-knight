@@ -347,6 +347,7 @@ export const game = {
     backToIncome: "返回收益界面",
     backToTransfers: "返回转账界面",
     backToPlayer: "返回玩家主页",
+    backToMe: "返回我的",
     someTransfersAreMarkedDoneUntick: "存在已完成的转账。取消勾选后才能切换方案。",
   },
   chargeLines: {

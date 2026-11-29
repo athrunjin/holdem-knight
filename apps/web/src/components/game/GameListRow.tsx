@@ -52,18 +52,21 @@ function playerFigureOf(summary: GameSummary, playerId: string) {
  * A game's line in a list, and what a settled game came to for the organizer, before its date.
  * With anything to spell out, that figure is a button with a chevron: a tap opens the parts in a
  * line under the game, and another closes it. A settled game still owed transfers is marked in
- * its top left corner. Opened from the income page or a player's, its results lead back there. On
- * a player's page the figure is that player's own result.
+ * its top left corner. Opened from the income page, a player's or 我的, its results lead back there.
+ * On a player's page, and on 我的's Player face, the figure is that player's own result.
  */
 export function GameListRow({
   game,
   fromIncome = false,
   playerId,
+  back,
 }: {
   game: Game;
   fromIncome?: boolean;
   /** Shows this player's result in place of the organizer's */
   playerId?: string;
+  /** Opened from 我的, the game leads back there in place of the player's page */
+  back?: "me" | undefined;
 }) {
   const { data: summaries } = useGameSummaries();
   // Only a settled game has one
@@ -116,7 +119,9 @@ export function GameListRow({
           to={game.status === "open" ? "/games/$gameId" : "/games/$gameId/settlement"}
           params={{ gameId: game.id }}
           {...(fromIncome && { search: { from: "income" as const } })}
-          {...(playerId !== undefined && { search: { from: "player" as const, player: playerId } })}
+          {...(back === "me"
+            ? { search: { from: "me" as const } }
+            : playerId !== undefined && { search: { from: "player" as const, player: playerId } })}
           // The list is come back to where it was left
           onClick={leaveList}
           // The whole frame opens the game, but for the button over it

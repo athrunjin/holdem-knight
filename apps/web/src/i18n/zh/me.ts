@@ -28,8 +28,11 @@ export const me = {
   },
   playerFace: {
     noSettled: "还没有参加过结算的牌局。",
-    // The curve card's title: from the player's first game to now
-    sinceFirst: (from: string) => `${from} 到 现在`,
+  },
+  /** The settings page, reached from the gear in 我的's header: its group headings */
+  settings: {
+    data: "数据",
+    about: "关于",
   },
   guestOnly: {
     body: "记录只保存在这台设备上。登录后可以保存玩家库和历史牌局，并在多台设备间同步。",
@@ -121,6 +124,8 @@ export const me = {
   income: {
     title: "收益",
     back: "返回我的",
+    // The tail row of 我的's income card
+    view: "查看收益",
     period: "时间",
     periods: {
       thisWeek: "本周",
@@ -169,6 +174,9 @@ export const me = {
   },
   transfers: {
     title: "转账",
+    // The tail row of 我的's transfers card: every open line, or the page where there is none
+    viewAll: (count: number) => `查看全部 ${count} 笔`,
+    view: "查看转账",
     status: "转账状态",
     open: "未完成",
     made: "已完成",

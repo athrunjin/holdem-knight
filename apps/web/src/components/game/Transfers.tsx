@@ -17,7 +17,7 @@ interface TransfersProps {
   /** While a save is under way. */
   disabled: boolean;
   /** Opened from 收益, which the line at the foot then leads back to */
-  backTo?: "income" | "transfers" | "player" | undefined;
+  backTo?: "income" | "transfers" | "player" | "me" | undefined;
   /** Whose page, where it leads back to a player's */
   backPlayerId?: string | undefined;
   /** While an image is being made. */
@@ -166,14 +166,24 @@ export function Transfers({
           </Link>
         ) : (
           <Link
-            to={backTo === "income" ? "/me/income" : backTo === "transfers" ? "/me/transfers" : "/"}
+            to={
+              backTo === "income"
+                ? "/me/income"
+                : backTo === "transfers"
+                  ? "/me/transfers"
+                  : backTo === "me"
+                    ? "/me"
+                    : "/"
+            }
             className="flex min-h-11 shrink-0 items-center text-xs text-highlight"
           >
             {backTo === "income"
               ? t.game.transfers.backToIncome
               : backTo === "transfers"
                 ? t.game.transfers.backToTransfers
-                : t.game.transfers.backToTheMainView}
+                : backTo === "me"
+                  ? t.game.transfers.backToMe
+                  : t.game.transfers.backToTheMainView}
           </Link>
         )}
       </div>

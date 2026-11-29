@@ -7,6 +7,48 @@ type Money = (value: Cents, signed?: boolean) => string;
 const toneOf = (value: number) => (value > 0 ? "text-win" : value < 0 ? "text-loss" : "");
 
 /**
+ * The small line under a result: how many games, unless the title says, how many won and at what
+ * rate, and the average a game; then, given, the wages and table fees paid, where there are any.
+ */
+export function resultNoteItems({
+  games,
+  hideGames = false,
+  won,
+  average,
+  wage,
+  tableFee,
+  money,
+}: {
+  games: number;
+  hideGames?: boolean;
+  won: number;
+  average: Cents;
+  wage?: Cents;
+  tableFee?: Cents;
+  money: Money;
+}): string[] {
+  const notes = [
+    ...(hideGames ? [] : [t.players.playerPage.headGames(games)]),
+    ...(games > 0
+      ? [
+          t.players.playerPage.headWon(won),
+          `${((won / games) * 100).toFixed(2)}%`,
+          t.players.playerPage.average(money(average, true)),
+        ]
+      : []),
+    ...(wage !== undefined && wage > 0 ? [`${t.common.dealerWage} ${money(wage)}`] : []),
+    ...(tableFee !== undefined && tableFee > 0
+      ? [`${t.common.timeCharge} ${money(tableFee)}`]
+      : []),
+  ];
+  return notes.length > 0 ? notes : [t.players.playerPage.headGames(games)];
+}
+
+/** The same notes as one line, each after a `·` */
+export const resultNotes = (...args: Parameters<typeof resultNoteItems>) =>
+  resultNoteItems(...args).join(" · ");
+
+/**
  * What stands over a chart of a player's results, the same in every card: the result as the
  * card's one large figure, with its sign and color, and at its right the wages and table fees
  * paid, the first level with the top of the figure and the last with its foot. Under them one
@@ -42,17 +84,7 @@ export function ResultHead({
       {money(amount)}
     </span>
   );
-  // One line: how many games, unless the title says, how many won and at what rate, the average
-  const notes = [
-    ...(hideGames ? [] : [t.players.playerPage.headGames(games)]),
-    ...(games > 0
-      ? [
-          t.players.playerPage.headWon(won),
-          `${((won / games) * 100).toFixed(2)}%`,
-          t.players.playerPage.average(money(average, true)),
-        ]
-      : []),
-  ];
+  const notes = resultNotes({ games, hideGames, won, average, money });
 
   return (
     <>
@@ -74,9 +106,7 @@ export function ResultHead({
           </p>
         )}
       </div>
-      <p className="truncate text-xs leading-snug text-muted tabular-nums">
-        {notes.join(" · ") || t.players.playerPage.headGames(games)}
-      </p>
+      <p className="truncate text-xs leading-snug text-muted tabular-nums">{notes}</p>
     </>
   );
 }

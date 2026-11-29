@@ -1,6 +1,4 @@
 import {
-  type Cents,
-  CURRENCIES,
   type Currency,
   cents,
   daysBetween,
@@ -10,17 +8,15 @@ import {
   type IncomeReport,
   inPeriod,
   ORGANIZER_PLAYER_ID,
-  playerReport,
   transferReport,
 } from "@holdem-knight/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import { AccountCard } from "@/components/account/AccountCard";
+import { ChevronRight, Settings } from "lucide-react";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { GuestImportCard } from "@/components/account/GuestImportCard";
 import { IdentityHeader } from "@/components/account/Identity";
-import { SyncRow } from "@/components/account/SyncRow";
-import { BackupSection } from "@/components/BackupSection";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
+import { HistorySection } from "@/components/game/HistorySection";
 import {
   CollectedBar,
   IncomeRing,
@@ -33,21 +29,22 @@ import {
 } from "@/components/income/IncomeParts";
 import { Page } from "@/components/Page";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
-import { Result } from "@/components/players/ResultBars";
-import { ResultCurve } from "@/components/players/ResultCurve";
+import { PlayerResults, PlayerResultsPlaceholder } from "@/components/players/PlayerResults";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
-import { TextMenu } from "@/components/TextMenu";
 import { LATE_DAYS, linesOf } from "@/components/transfers/TransferRows";
+import { useGames } from "@/data/games";
 import { useGuestOffer } from "@/data/guest-import";
 import { usePlayers } from "@/data/players";
 import { useSession } from "@/data/session";
 import { useGameSummaries } from "@/data/summaries";
-import { LANGUAGES, type LanguageChoice, languageChoice, setLanguageChoice, t } from "@/i18n";
+import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import { dayOf } from "@/lib/game-day";
+import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
 import { filterChoices } from "@/lib/income-filter";
-import { QuietMotion, useCountUp, usePlaysIn } from "@/lib/motion";
+import { useListReturn } from "@/lib/list-return";
+import { QuietMotion, useCountUp, usePlaysIn, useQuietArrival } from "@/lib/motion";
 import { periodName } from "@/lib/period-names";
 import { libraryNameOf } from "@/lib/player-name";
 import {
@@ -69,6 +66,21 @@ export const Route = createFileRoute("/me")({
 });
 
 const cardClass = "rounded-2xl border border-line bg-surface";
+/** A card that leads somewhere ends in a tail row, with no padding under it */
+const linkCard = cn(cardClass, "block px-4 pt-1 pb-0");
+
+/**
+ * The last row of a card that is one link: a rule across the card, then what the card leads to,
+ * muted, and a chevron at the right. Part of the card's link, not a target of its own.
+ */
+function TailRow({ children }: { children: ReactNode }) {
+  return (
+    <span className="mt-1 flex min-h-11 items-center justify-between gap-3 border-t border-line text-sm text-muted">
+      <span className="min-w-0 truncate">{children}</span>
+      <ChevronRight className="size-4 shrink-0" aria-hidden />
+    </span>
+  );
+}
 
 /**
  * A card's title line, as on 收益 and 转账: a muted name, `·`, then what it is of. With the
@@ -119,6 +131,7 @@ function IncomePlaceholder({ className }: { className: string }) {
           {t.me.income.unreceived} {FIGURE} · {t.me.income.unreceivedGames(10)}
         </p>
       </div>
+      <TailRow>{t.me.income.view}</TailRow>
     </section>
   );
 }
@@ -142,7 +155,7 @@ function IncomePreview({
     parseIncomeItems,
   );
   const today = dayOf(Date.now());
-  const card = cn(cardClass, "block px-4 pt-1 pb-3");
+  const card = linkCard;
 
   // While the games are read, the card keeps its height empty
   if (summaries === undefined) return <IncomePlaceholder className={card} />;
@@ -151,6 +164,7 @@ function IncomePreview({
       <Link to="/me/income" className={card}>
         <TitleLine name={t.me.income.due} of={periodName(view.period, today)} />
         <p className="pb-2 text-sm text-muted">{t.me.income.noneYet}</p>
+        <TailRow>{t.me.income.view}</TailRow>
       </Link>
     );
   }
@@ -187,6 +201,7 @@ function IncomePreview({
         playKey={[period, currency, ratio, blinds].join()}
         onPlayed={onPlayed}
       />
+      <TailRow>{t.me.income.view}</TailRow>
     </Link>
   );
 }
@@ -275,27 +290,53 @@ function IncomeFigures({
 /** How many of the people owing the most the card lists */
 const SHOWN_PARTIES = 3;
 
+/** What is to come in, large, with how many people owe it beside it, wrapping under it where it must. */
+function ToComeLine({ figure, note, gold }: { figure: string; note: string; gold: boolean }) {
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-2">
+      <span
+        className={cn(
+          "shrink-0 text-4xl font-semibold tracking-tight tabular-nums",
+          gold && "text-highlight",
+        )}
+      >
+        {figure}
+      </span>
+      <span className="text-sm whitespace-nowrap text-muted">{note}</span>
+    </p>
+  );
+}
+
+/** What is to go out, on a row of its own, its figure at the card's right edge. */
+function ToPayRow({ figure }: { figure: string }) {
+  return (
+    <p className="flex min-h-11 items-center justify-between gap-3 text-sm">
+      <span className="text-muted">{t.me.transfers.toPay}</span>
+      <span className="tabular-nums">{figure}</span>
+    </p>
+  );
+}
+
 /**
  * The transfers card's own structure with nothing in it, while the summaries are read: its title
- * line, the line of what is to come in and to go out, and the rows of the people owing the most.
+ * line, what is to come in, what is to go out, the rows of the people owing the most and the tail.
  */
 function TransfersPlaceholder({ className }: { className: string }) {
   return (
     <section className={cn(className, "invisible")} aria-hidden>
       <TitleLine name={t.me.transfers.title} of={t.me.transfers.open} />
-      <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <span className="flex items-baseline gap-2">
-          <span className="text-4xl font-semibold tracking-tight tabular-nums">{FIGURE}</span>
-          <span className="text-sm whitespace-nowrap">
-            {t.me.transfers.toCome} · {t.me.transfers.people(10)}
-          </span>
-        </span>
-        <span className="text-sm whitespace-nowrap">
-          {t.me.transfers.toPay} {FIGURE}
-        </span>
-      </p>
-      {/* The rows of the people owing the most, 44px each */}
-      <div className="mt-2" style={{ height: `${SHOWN_PARTIES * 2.75}rem` }} />
+      <ToComeLine
+        figure={FIGURE}
+        note={`${t.me.transfers.toCome} · ${t.me.transfers.people(10)}`}
+        gold={false}
+      />
+      <ToPayRow figure={FIGURE} />
+      {/* The rule and the rows of the people owing the most, 44px each */}
+      <div
+        className="border-t border-line"
+        style={{ height: `calc(${SHOWN_PARTIES * 2.75}rem + 1px)` }}
+      />
+      <TailRow>{t.me.transfers.view}</TailRow>
     </section>
   );
 }
@@ -309,7 +350,7 @@ function TransfersPreview({ summaries }: { summaries: readonly GameSummary[] | u
   const { data: players = [] } = usePlayers();
   // The currency kept on 转账, read and never written; what is made and its period do not apply
   const [view] = useStoredState(TRANSFERS_VIEW_KEY, TRANSFERS_VIEW_FALLBACK, parseTransfersView);
-  const card = cn(cardClass, "mt-3 block px-4 pt-1 pb-3");
+  const card = cn(linkCard, "mt-3");
 
   if (summaries === undefined) return <TransfersPlaceholder className={card} />;
   if (summaries.length === 0) {
@@ -317,6 +358,7 @@ function TransfersPreview({ summaries }: { summaries: readonly GameSummary[] | u
       <Link to="/me/transfers" className={card}>
         <TitleLine name={t.me.transfers.title} of={t.me.transfers.open} />
         <p className="pb-2 text-sm text-muted">{t.me.transfers.noneYet}</p>
+        <TailRow>{t.me.transfers.view}</TailRow>
       </Link>
     );
   }
@@ -331,41 +373,32 @@ function TransfersPreview({ summaries }: { summaries: readonly GameSummary[] | u
   const owing = open.parties.filter((party) => party.toOrganizer > 0).length;
   const owed = open.parties.filter((party) => party.net > 0).slice(0, SHOWN_PARTIES);
   const empty = open.parties.length === 0 && open.between.length === 0;
+  const lines = linesOf(open);
 
   return (
     <Link to="/me/transfers" className={card}>
       <TitleLine
         name={t.me.transfers.title}
-        of={`${t.me.transfers.open} (${linesOf(open)})`}
+        of={`${t.me.transfers.open} (${lines})`}
         currency={currency}
       />
       {empty ? (
         <p className="pb-2 text-sm text-muted">{t.me.transfers.noneOpen}</p>
       ) : (
         <>
-          {/* What is to go out gives way to the next line before anything else does */}
-          <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className="flex items-baseline gap-2">
-              <span
-                className={cn(
-                  "text-4xl font-semibold tracking-tight tabular-nums",
-                  open.toOrganizer > 0 && "text-highlight",
-                )}
-              >
-                {money(open.toOrganizer)}
-              </span>
-              <span className="text-sm whitespace-nowrap text-muted">
-                {t.me.transfers.toCome}
-                {owing > 0 && ` · ${t.me.transfers.people(owing)}`}
-              </span>
-            </span>
-            <span className="text-sm whitespace-nowrap">
-              <span className="text-muted">{t.me.transfers.toPay}</span>
-              <span className="ml-2 tabular-nums">{money(open.fromOrganizer)}</span>
-            </span>
-          </p>
+          <ToComeLine
+            figure={money(open.toOrganizer)}
+            note={
+              owing > 0
+                ? `${t.me.transfers.toCome} · ${t.me.transfers.people(owing)}`
+                : t.me.transfers.toCome
+            }
+            gold={open.toOrganizer > 0}
+          />
+          <ToPayRow figure={money(open.fromOrganizer)} />
+          {/* Ruled off from 待付: the people under it are those owing, not what is to be paid */}
           {owed.length > 0 && (
-            <ul className="mt-2">
+            <ul className="border-t border-line">
               {owed.map((party) => {
                 const { name, number } = nameOf(party.partyId);
                 const late = daysBetween(party.oldestDay, today) > LATE_DAYS;
@@ -398,112 +431,45 @@ function TransfersPreview({ summaries }: { summaries: readonly GameSummary[] | u
           )}
         </>
       )}
+      <TailRow>{lines > 0 ? t.me.transfers.viewAll(lines) : t.me.transfers.view}</TailRow>
     </Link>
   );
 }
 
+/** The 牌局 card of the Player face: folded at first, over all its games. */
+const ME_HISTORY: HistoryState = {
+  open: false,
+  view: { ...DEFAULT_HISTORY_VIEW, period: "all" },
+};
+
 /**
- * The language of the interface: the device's, or one picked here, which takes effect at once and
- * is kept in this browser. Each language is listed under its own name, so it can be found by
- * someone who cannot read the one in use.
+ * The Player face's own structure with nothing in it, while the games are read: the bar's row,
+ * the two cards and the folded 牌局 heading, at their heights.
  */
-function LanguageRow({ className }: { className?: string | undefined }) {
-  const options = [
-    { value: "device" as LanguageChoice, label: t.me.language.device },
-    ...Object.entries(LANGUAGES).map(([value, { name }]) => ({
-      value: value as LanguageChoice,
-      label: name,
-    })),
-  ];
-
+function PlayerFacePlaceholder() {
   return (
-    <div className={cn("flex min-h-12 items-center justify-between gap-3 px-4", className)}>
-      <p className="shrink-0 font-medium">{t.me.language.title}</p>
-      <TextMenu
-        label={t.me.language.title}
-        options={options}
-        value={languageChoice}
-        onChange={setLanguageChoice}
-        align="right"
-        className="min-h-11"
-      />
-    </div>
-  );
-}
-
-/** Signed in, how the account's books stand; then the language and the backups, as rows of one card. */
-function SettingsList({ account }: { account: boolean }) {
-  return (
-    <section className={cn(cardClass, "mt-3")}>
-      {account && <SyncRow />}
-      <LanguageRow className={account ? "border-t border-line" : undefined} />
-      <BackupSection account={account} />
-    </section>
-  );
-}
-
-/** As many of the player's latest games as the bars card shows, as the player's page opens on */
-const LAST_GAMES = 10;
-
-const curveCard = cn(cardClass, "px-4 pt-1 pb-3");
-
-/**
- * The player's single games, as the player's page opens on them: the latest ten in the card's
- * currency, with no filter, their result and a bar for each. Not a link: its title is text.
- */
-function LastGames({
-  playerId,
-  played,
-  currency,
-}: {
-  playerId: string;
-  played: readonly GameSummary[];
-  currency: Currency;
-}) {
-  // The player's games in this currency, newest first, as the player's page narrows them
-  const narrowed = played
-    .filter((s) => s.currency === currency)
-    .toSorted((a, b) => b.startedAt - a.startedAt);
-  const report = playerReport(narrowed.slice(0, LAST_GAMES), playerId, currency);
-  const money = (value: Cents, signed = false) =>
-    formatGameMoney(value, currency, signed ? "exceptZero" : "auto");
-
-  return (
-    <section className={cn(curveCard, "mt-3")}>
-      <TitleLine
-        name={t.players.playerPage.result}
-        of={t.players.playerPage.lastGames(Math.min(LAST_GAMES, narrowed.length) || LAST_GAMES)}
-        currency={currency}
-      />
-      <Result report={report} hideGames money={money} playKey={[playerId, currency].join()} />
-    </section>
+    <>
+      <PlayerResultsPlaceholder />
+      <section className={cn(cardClass, "invisible mt-3 px-3")} aria-hidden>
+        <div className="min-h-11" />
+      </section>
+    </>
   );
 }
 
 /**
- * The host's own results as a player, from their own record, the organizer's seat (ADR 0051): the
- * running result and the latest games, in one currency, panda points where they have a settled
- * game in them, else the first currency they have, as their page opens. What they pay or are paid
- * as the host is on the Host face's 转账, so there is no payments card here.
+ * The host's own results as a player, from their own record, the organizer's seat (ADR 0051),
+ * worked in place as on a player's page: the bar, the running result, the single games and the
+ * games themselves, which open with a way back to 我的. What they pay or are paid as the host is
+ * on the Host face's 转账, so there is no payments card here.
  */
 function PlayerFace({ played }: { played: RefObject<boolean> }) {
   const { data: summaries } = useGameSummaries();
-  const [quiet] = useState(() => played.current);
-  // Once it has shown, it is there at once when the role is switched away and back
-  useEffect(() => {
-    if (summaries !== undefined) played.current = true;
-  }, [summaries, played]);
+  const { data: games } = useGames();
 
-  // Nothing until the games are read: whether there are two cards or one sentence, and how tall
-  // the bars card is, depend on them, so a stand-in would jump. MePage holds what is under the face
-  // back as long, so nothing moves when the cards arrive
-  if (summaries === undefined) return null;
-
-  const today = dayOf(Date.now());
+  // Until the games are read, stand-ins keep the cards' places, so nothing moves when they arrive
+  if (summaries === undefined || games === undefined) return <PlayerFacePlaceholder />;
   const own = summaries.filter((s) => s.players.some((p) => p.playerId === ORGANIZER_PLAYER_ID));
-  const currencies = CURRENCIES.filter((c) => own.some((s) => s.currency === c));
-  const currency = currencies.find((c) => c === "CNY") ?? currencies[0] ?? "CNY";
-
   if (own.length === 0) {
     return (
       <section className={cn(cardClass, "p-4")}>
@@ -512,15 +478,56 @@ function PlayerFace({ played }: { played: RefObject<boolean> }) {
     );
   }
   return (
+    <OwnResults
+      summaries={summaries}
+      games={games.filter(({ id }) => own.some((s) => s.id === id))}
+      played={played}
+    />
+  );
+}
+
+function OwnResults({
+  summaries,
+  games,
+  played,
+}: {
+  summaries: readonly GameSummary[];
+  games: Parameters<typeof HistorySection>[0]["games"];
+  played: RefObject<boolean>;
+}) {
+  // Come back to from a game opened here, or switched away and back, it is as it was left, where
+  // it was left, and nothing plays in again
+  const returning = useListReturn("/me");
+  const [before] = useState(() => played.current);
+  const quiet = useQuietArrival(returning || before);
+  useEffect(() => {
+    played.current = true;
+  }, [played]);
+
+  return (
     <QuietMotion value={quiet}>
-      <Link
-        to="/players/$playerId"
-        params={{ playerId: ORGANIZER_PLAYER_ID }}
-        className="block rounded-2xl"
+      <PlayerResults
+        playerId={ORGANIZER_PLAYER_ID}
+        summaries={summaries}
+        viewKey="me.player.view"
+        curveKey="me"
       >
-        <ResultCurve preview playerId={ORGANIZER_PLAYER_ID} summaries={own} today={today} />
-      </Link>
-      <LastGames playerId={ORGANIZER_PLAYER_ID} played={own} currency={currency} />
+        {(filter) => (
+          // Narrowed by the bar at the top, then by its own
+          <div className="mt-3">
+            <HistorySection
+              games={games}
+              title={t.players.playerPage.gamesTitle}
+              storageKey="me.history"
+              initial={ME_HISTORY}
+              playerId={ORGANIZER_PLAYER_ID}
+              narrowedTo={filter}
+              card
+              back="me"
+            />
+          </div>
+        )}
+      </PlayerResults>
     </QuietMotion>
   );
 }
@@ -554,8 +561,8 @@ function MePage() {
   const signedIn = session.status === "signed-in";
   // Read here as well, from the same cache, so what is under the Player face waits for it
   const { data: summaries } = useGameSummaries();
-  // And, signed in, whether there are guest records to bring in, so the card, the settings and
-  // the account card arrive together. A failed read is no card: it holds the page no longer
+  // And, signed in, whether there are guest records to bring in, so the card arrives with the
+  // face. A failed read is no card: it holds the page no longer
   const offer = useGuestOffer();
   const waiting =
     (role === "player" && summaries === undefined) ||
@@ -571,25 +578,24 @@ function MePage() {
     <Page
       title={t.me.title}
       heading={
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <IdentityHeader />
-          <RoleSwitch role={role} onChange={setRole} />
+          <div className="flex shrink-0 items-center">
+            <RoleSwitch role={role} onChange={setRole} />
+            {/* Its icon's right edge meets the cards' */}
+            <Link
+              to="/me/settings"
+              aria-label={t.common.settings}
+              className="-mr-2.5 grid size-11 shrink-0 place-items-center text-muted"
+            >
+              <Settings className="size-6" strokeWidth={1.75} aria-hidden />
+            </Link>
+          </div>
         </div>
       }
     >
       {role === "host" ? <HostFace played={played} /> : <PlayerFace played={playerPlayed} />}
-      {!holding && (
-        <>
-          {signedIn && <GuestImportCard />}
-          <SettingsList account={signedIn} />
-          {session.status === "signed-in" && (
-            <div className="mt-3">
-              <AccountCard userId={session.userId} email={session.email} />
-            </div>
-          )}
-          <p className="mt-6 text-center text-xs text-muted">{t.me.version(__APP_VERSION__)}</p>
-        </>
-      )}
+      {!holding && signedIn && <GuestImportCard />}
     </Page>
   );
 }

@@ -2,7 +2,6 @@ import { ORGANIZER_PLAYER_ID, playerNumberText } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
 import { User } from "lucide-react";
 import type { ReactNode } from "react";
-import { InfoButton } from "@/components/InfoButton";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { usePlayers } from "@/data/players";
 import { useAccount, useSession } from "@/data/session";
@@ -20,7 +19,7 @@ export type Identity =
       readonly number?: string | undefined;
       /** The avatar's first character comes from `name`. Missing for the guest's placeholder */
       readonly avatar?: { readonly id: string; readonly ground: string } | undefined;
-      /** The muted line under the name, and what its (i) says */
+      /** The muted line under the name, and what the settings page's (i) says of it */
       readonly line: string;
       readonly about: string;
       /** A guest who can sign in: the block leads to the sign-in page, with its pill */
@@ -80,29 +79,40 @@ export function useIdentity(): Identity {
   }
 }
 
+/** The avatar of who is using the app, or the guest's dashed placeholder. */
+export function IdentityAvatar({
+  name,
+  avatar,
+}: {
+  name: string;
+  avatar?: { readonly id: string; readonly ground: string } | undefined;
+}) {
+  return avatar ? (
+    <PlayerAvatar id={avatar.id} name={name} size="header" className={avatar.ground} />
+  ) : (
+    <span
+      aria-hidden
+      className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed border-line text-muted"
+    >
+      <User className="size-5" strokeWidth={1.75} />
+    </span>
+  );
+}
+
 /**
- * The left of 我的's header: an avatar, the name and a muted line under it with its (i). A guest
- * who can sign in has the avatar and name as one link to the sign-in page, with a small pill
- * saying so after the name; the (i) is a target of its own beside it.
+ * The left of 我的's header: an avatar, the name and a muted line under it. A guest who can sign
+ * in has the avatar and name as one link to the sign-in page, with a small pill saying so after
+ * the name. What the line means is told by the (i) of the settings page's account row.
  */
 export function IdentityHeader() {
   const identity = useIdentity();
   // While the session is read, the header keeps its height so nothing moves when it arrives
   if (identity.status === "loading") return <div className="h-11" />;
 
-  const { name, number, avatar, line, about, signIn } = identity;
+  const { name, number, avatar, line, signIn } = identity;
   const block: ReactNode = (
     <>
-      {avatar ? (
-        <PlayerAvatar id={avatar.id} name={name} size="header" className={avatar.ground} />
-      ) : (
-        <span
-          aria-hidden
-          className="grid size-10 shrink-0 place-items-center rounded-full border border-dashed border-line text-muted"
-        >
-          <User className="size-5" strokeWidth={1.75} />
-        </span>
-      )}
+      <IdentityAvatar name={name} avatar={avatar} />
       <span className="flex min-w-0 flex-col">
         {/* The name gives way before the number and the pill do */}
         <span className="flex min-w-0 items-center gap-1.5">
@@ -122,19 +132,11 @@ export function IdentityHeader() {
   );
   const blockClass = "flex min-h-11 min-w-0 items-center gap-2.5";
 
-  return (
-    <div className="flex min-w-0 items-center">
-      {signIn ? (
-        <Link to="/me/sign-in" className={cn(blockClass, "rounded-lg")}>
-          {block}
-        </Link>
-      ) : (
-        <div className={blockClass}>{block}</div>
-      )}
-      {/* Moved down to the line it explains, beside the block and not over it */}
-      <span className="relative top-3 shrink-0">
-        <InfoButton title={line} text={about} target />
-      </span>
-    </div>
+  return signIn ? (
+    <Link to="/me/sign-in" className={cn(blockClass, "rounded-lg")}>
+      {block}
+    </Link>
+  ) : (
+    <div className={blockClass}>{block}</div>
   );
 }
