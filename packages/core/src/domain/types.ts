@@ -697,6 +697,12 @@ export interface PlayerGameView {
   readonly charges?: readonly Omit<Charge, "playerId">[];
   /** Set for the player who takes the insurance result. */
   readonly insurance?: PlayerViewInsurance;
+  /**
+   * Set on a copy written without `record`, `chargeStatus`, `charges` and `insurance` because they
+   * did not add up to the row: the books were worked out otherwise than the summary was. The rest
+   * of the copy is whole, and it is current for its summary all the same.
+   */
+  readonly linesLeftOut?: true;
 }
 
 export interface Player {

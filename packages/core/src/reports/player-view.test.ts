@@ -461,27 +461,91 @@ describe("playerGameView", () => {
     }
   });
 
-  it("refuses lines that do not add up to the summary's row", () => {
+  /** The parts of a copy that its card's lines are. */
+  const LINES = ["record", "chargeStatus", "charges", "insurance"] as const;
+  const expectLeftOut = (view: PlayerGameView | undefined, whole: PlayerGameView | undefined) => {
+    expect(view?.linesLeftOut).toBe(true);
+    for (const field of LINES) expect(view).not.toHaveProperty(field);
+    // Everything else is the copy as it was before copies held the lines
+    const { linesLeftOut: _, ...rest } = view ?? {};
+    const {
+      record: __,
+      chargeStatus: ___,
+      charges: ____,
+      insurance: _____,
+      ...before
+    } = whole ?? {};
+    expect(rest).toEqual(before);
+  };
+
+  it("writes a player's copy without lines that do not add up to their row, marked", () => {
     const settled = game({ wage: { hourly: cents(2500), unitMinutes: 1, rounding: "nearest" } });
     const events = played();
     const summary = gameSummary(settled, events, context);
+    const whole = playerGameViews(settled, summary, { events, clock }, names);
+    const wholeOf = (id: string) => whole.find((v) => v.playerId === id);
     const off = {
       ...summary,
       players: summary.players.map((p) => (p.playerId === "a" ? { ...p, wage: cents(1) } : p)),
     };
-    expect(() => playerGameView(settled, off, { events, clock }, "a", names)).toThrow(/add up/);
-    // Nor a record whose Buy-ins are not the chips the row says were bought
+    const views = playerGameViews(settled, off, { events, clock }, names);
+    expectLeftOut(
+      views.find((v) => v.playerId === "a"),
+      { ...(wholeOf("a") as PlayerGameView), result: off.players[0] as PlayerGameView["result"] },
+    );
+    // The other copies of the game are whole
+    expect(views.filter((v) => v.playerId !== "a")).toEqual(
+      whole.filter((v) => v.playerId !== "a"),
+    );
+
+    // A record whose Buy-ins are not the chips the row says were bought
     const bought = {
       ...summary,
       players: summary.players.map((p) => (p.playerId === "b" ? { ...p, boughtChips: 2000 } : p)),
     };
-    expect(() => playerGameView(settled, bought, { events, clock }, "b", names)).toThrow(/add up/);
+    const b = playerGameView(settled, bought, { events, clock }, "b", names);
+    expect(b?.linesLeftOut).toBe(true);
+    expect(b?.result.boughtChips).toBe(2000);
     // A wage let off since the summary was made is not what the summary says
     const waived = {
       ...settled,
       waivedCharges: [{ playerId: "a", kind: "wage" as const, part: "base" as const }],
     };
-    expect(() => playerGameViews(waived, summary, { events, clock }, names)).toThrow(/add up/);
+    expect(playerGameView(waived, summary, { events, clock }, "a", names)?.linesLeftOut).toBe(true);
+    expect(playerGameView(waived, summary, { events, clock }, "b", names)).toEqual(wholeOf("b"));
+  });
+
+  it("leaves the lines out where the clock is not the summary's: later, or in another zone", () => {
+    // Settled without its time, with B still at the table: the app's clock falls back to now
+    const wage = { hourly: cents(2500), unitMinutes: 1 as const, rounding: "nearest" as const };
+    const events = [buy("a", 0, 1000), buy("b", 0, 1000), leave("a", 60, 1200)];
+    // Its clock still running, so B's time goes on until whatever now is
+    const { settledAt: _, ...open } = game({
+      wage,
+      timer: { elapsedMs: 0, runs: [], runningSince: 0 },
+    });
+    const summary = gameSummary(open, events, context);
+    const later = { ...clock, now: clock.now + 60 * MIN };
+    const views = playerGameViews(open, summary, { events, clock: later }, names);
+    expect(views.find((v) => v.playerId === "b")?.linesLeftOut).toBe(true);
+    // A left before either time, so their lines are the same by both
+    expect(views.find((v) => v.playerId === "a")).toEqual(
+      playerGameView(open, summary, { events, clock }, "a", names),
+    );
+
+    // A night rate from 22:00, read in another time zone than the summary was made in
+    const night = { ...wage, timeSegments: [{ fromHour: 22, hourly: cents(5000) }] };
+    const settled = game({ wage: night });
+    const played2 = played();
+    const atNight = { ...clock, minuteOfDay: (time: number) => (22 * 60 + time / MIN) % 1440 };
+    const made = gameSummary(settled, played2, { ...context, clock: atNight });
+    const elsewhere = playerGameViews(settled, made, { events: played2, clock }, names);
+    expect(elsewhere.every((v) => v.linesLeftOut === true)).toBe(true);
+    expect(
+      playerGameViews(settled, made, { events: played2, clock: atNight }, names).some(
+        (v) => v.linesLeftOut,
+      ),
+    ).toBe(false);
   });
 
   it("refuses a ledger with an event of another game", () => {
@@ -560,6 +624,23 @@ describe("areViewsCurrent", () => {
     const old = views.map(({ record: _, ...view }) => view);
     expect(areViewsCurrent(summary, old)).toBe(false);
     expect(areViewsCurrent(summary, [...views.slice(1), ...old.slice(0, 1)])).toBe(false);
+  });
+
+  it("holds for a copy marked as written without its lines, until the summary changes", () => {
+    const marked = views.map(
+      ({ record: _, chargeStatus: __, charges: ___, insurance: ____, ...view }) => ({
+        ...view,
+        linesLeftOut: true as const,
+      }),
+    );
+    expect(areViewsCurrent(summary, marked)).toBe(true);
+    expect(areViewsCurrent(summary, [...views.slice(1), ...marked.slice(0, 1)])).toBe(true);
+    expect(
+      areViewsCurrent(
+        summary,
+        marked.map((v) => ({ ...v, basis: "old" })),
+      ),
+    ).toBe(false);
   });
 
   it("ends with a copy written before copies held the player's charges", () => {
@@ -808,7 +889,16 @@ describe("the charges and insurance in a player's copy", () => {
 describe("the record in a player's copy", () => {
   const HAND = 1000;
   const PLAYERS = ["p0", "p1", "p2", "p3"];
-  type Op = "buy" | "hands" | "premium" | "undoHand" | "remove" | "leave" | "return" | "stack";
+  type Op =
+    | "buy"
+    | "hands"
+    | "premium"
+    | "undoHand"
+    | "remove"
+    | "leave"
+    | "return"
+    | "stack"
+    | "again";
   /** Each as often as it is worth: a leave ends what a player can do until they return. */
   const weights: [Op, number][] = [
     ["buy", 4],
@@ -819,6 +909,7 @@ describe("the record in a player's copy", () => {
     ["leave", 2],
     ["return", 3],
     ["stack", 1],
+    ["again", 1],
   ];
   const op = fc.oneof(
     ...weights.map(([value, weight]) => ({ arbitrary: fc.constant(value), weight })),
@@ -828,7 +919,8 @@ describe("the record in a player's copy", () => {
    * buy-in or rebuy, a change of Buy-ins (`adjustHands`), a Buy-in bought to pay an insurance
    * premium and the hand taken back (`undoInsuranceHand`), a player removed as a mistake, a leave
    * and a return, a stack typed in. `together` writes it in the same change as the one before, as
-   * the app does for several players' buy-ins, or the premiums of one insurance hand.
+   * the app does for several players' buy-ins, or the premiums of one insurance hand. And `again`
+   * reverses a buy already reversed, as a second device offline can (ADR 0054).
    */
   const steps = fc.array(
     fc.record({
@@ -935,21 +1027,58 @@ describe("the record in a player's copy", () => {
           if (!seated) break;
           events.push({ ...meta(at), type: "stack_set", playerId, chips: step.hands * 700 });
           break;
+        case "again": {
+          const undone = events.findLast((e) => {
+            if (e.type !== "reversal") return false;
+            const target = events.find((t) => t.id === e.reversedEventId);
+            return (
+              (target?.type === "buy_in" || target?.type === "rebuy") &&
+              target.playerId === playerId
+            );
+          });
+          if (undone?.type === "reversal") events.push(reversal(undone.reversedEventId, at));
+          break;
+        }
       }
     }
     return events;
   }
 
-  /**
-   * What the record's entries add up to in Buy-ins: a buy-in or rebuy adds its chips, and a
-   * reduce or remove takes them back. A leave, a return, a stack typed in or taken back, and
-   * insurance are no Buy-ins.
-   */
-  it("adds up to the chips the player bought, and holds only entries of their own", () => {
+  const books = fc.record({
+    list: steps,
+    charged: fc.boolean(),
+    waivers: fc.array(
+      fc.record({
+        player: fc.integer({ min: 0, max: PLAYERS.length - 1 }),
+        fee: fc.boolean(),
+      }),
+      { maxLength: 3 },
+    ),
+    // One player's row made to differ from their lines, as books worked out otherwise would
+    tamper: fc.option(
+      fc.record({
+        player: fc.nat(),
+        field: fc.constantFrom("boughtChips" as const, "wage" as const, "tableFee" as const),
+      }),
+      { nil: undefined },
+    ),
+  });
+
+  it("adds up to each row, holds nothing of another player, and is left out alone", () => {
     fc.assert(
-      fc.property(steps, (list) => {
+      fc.property(books, ({ list, charged, waivers, tamper }) => {
         const events = ledgerOf(list);
-        const settled = game();
+        const settled = game({
+          ...(charged && {
+            wage: { hourly: cents(2550), unitMinutes: 15, rounding: "up" },
+            tableFee: { amount: cents(3000), minMinutes: 20 },
+          }),
+          waivedCharges: waivers.map(({ player, fee }) =>
+            fee
+              ? { playerId: `p${player}`, kind: "table_fee" as const }
+              : { playerId: `p${player}`, kind: "wage" as const, part: "base" as const },
+          ),
+        });
         const summary = gameSummary(settled, events, context);
         const byId = new Map(events.map((e) => [e.id, e]));
         const ownerOf = (eventId: string) => {
@@ -960,8 +1089,49 @@ describe("the record in a player's copy", () => {
         const views = playerGameViews(settled, summary, { events, clock }, names);
         expect(views.map((v) => v.playerId)).toEqual(summary.players.map((p) => p.playerId));
         for (const view of views) {
-          expect(recordBoughtChips(view.record ?? [])).toBe(view.result.boughtChips);
+          const { result } = view;
+          expect(view).not.toHaveProperty("linesLeftOut");
+          expect(recordBoughtChips(view.record ?? [])).toBe(result.boughtChips);
           for (const entry of view.record ?? []) expect(ownerOf(entry.id)).toBe(view.playerId);
+          const due = (kind: string) =>
+            (view.charges ?? [])
+              .filter((c) => c.kind === kind && !c.waived)
+              .reduce((total, c) => total + c.amount, 0);
+          expect(due("wage")).toBe(result.wage);
+          expect(due("table_fee")).toBe(result.tableFee);
+          // No ID of another player, nor of an event of theirs, is anywhere in the copy
+          const written = JSON.stringify(view);
+          for (const other of PLAYERS.filter((id) => id !== view.playerId)) {
+            expect(written).not.toContain(`"${other}"`);
+          }
+          for (const event of events) {
+            const owner = ownerOf(event.id);
+            if (owner !== undefined && owner !== view.playerId) {
+              expect(written).not.toContain(`"${event.id}"`);
+            }
+          }
+        }
+
+        if (!tamper || summary.players.length === 0) return;
+        const target = summary.players[tamper.player % summary.players.length];
+        if (!target) return;
+        const off = {
+          ...summary,
+          players: summary.players.map((p) =>
+            p === target ? { ...p, [tamper.field]: p[tamper.field] + 1 } : p,
+          ),
+        };
+        const marked = playerGameViews(settled, off, { events, clock }, names);
+        for (const view of marked) {
+          if (view.playerId !== target.playerId) {
+            expect(view).toEqual(views.find((v) => v.playerId === view.playerId));
+            continue;
+          }
+          expect(view.linesLeftOut).toBe(true);
+          for (const field of ["record", "chargeStatus", "charges", "insurance"]) {
+            expect(view).not.toHaveProperty(field);
+          }
+          expect(view.result).toEqual({ ...target, [tamper.field]: target[tamper.field] + 1 });
         }
       }),
       { numRuns: 300 },

@@ -3,7 +3,7 @@
  * for every player in it and a linked account reads (ADR 0055). Every amount of their row is the
  * summary's own, so a player's copy and the host's reports never differ. The lines their row is
  * made of on the settlement page, their record, charges and insurance, are cut from the same
- * books, and a copy whose lines do not add up to its row is not made.
+ * books, and a copy whose lines do not add up to its row is written without them, marked.
  */
 import type { Charge, ChargeClock } from "../charges";
 import {
@@ -89,28 +89,25 @@ export function recordBoughtChips(record: readonly Pick<PlayerRecordEntry, "kind
 }
 
 /**
- * Refuses lines that do not add up to the row they are part of: books worked out otherwise than
- * the summary was, or a record the summary's chips bought do not match, which a copy must not
- * show beside the summary's figures.
+ * Whether the lines add up to the row they are part of. They do not where the books were worked
+ * out otherwise than the summary was, say by another clock, or the record's Buy-ins are not the
+ * chips the row says were bought, and a copy must not show them beside the summary's figures.
  */
-function checkAddsUp(
-  game: Game,
+function addsUp(
   result: SummaryPlayer,
   record: readonly PlayerRecordEntry[],
   charges: readonly Omit<Charge, "playerId">[],
   insurance: PlayerViewInsurance | undefined,
-) {
+): boolean {
   const insuranceTotal: Cents = insurance
     ? cents(insurance.beforeSplit + insurance.share)
     : cents(0);
-  if (
-    recordBoughtChips(record) !== result.boughtChips ||
-    due(charges, "wage") !== result.wage ||
-    due(charges, "table_fee") !== result.tableFee ||
-    insuranceTotal !== result.insurance
-  ) {
-    throw new Error(`The lines of ${result.playerId} do not add up to the summary of ${game.id}`);
-  }
+  return (
+    recordBoughtChips(record) === result.boughtChips &&
+    due(charges, "wage") === result.wage &&
+    due(charges, "table_fee") === result.tableFee &&
+    insuranceTotal === result.insurance
+  );
 }
 
 /** The player's own entries of the game's record, oldest first, without whose they are. */
@@ -127,8 +124,9 @@ function recordOf(record: readonly RecordEntry[], playerId: string): PlayerRecor
  *
  * Of the ledger it takes only what is the player's own, as the settlement page shows it on their
  * card (`settleBooks`): their entries of the game's record (`gameRecord`), their time at the table
- * and charges, and for the player who takes the insurance its result and share of a split. These
- * add up to their row of the summary, or the copy is refused.
+ * and charges, and for the player who takes the insurance its result and share of a split. Where
+ * these do not add up to their row of the summary, the copy has none of them and says so
+ * (`linesLeftOut`), and every other copy of the game is still whole.
  */
 export function playerGameView(
   game: Game,
@@ -200,7 +198,15 @@ function cutView(
         }
       : undefined;
   const own = recordOf(record, playerId);
-  checkAddsUp(game, result, own, charges, insurance);
+  const lines = addsUp(result, own, charges, insurance)
+    ? {
+        // Always there, if empty, so a copy that has none is known to be one written before
+        record: own,
+        ...(chargeStatus && { chargeStatus }),
+        charges,
+        ...(insurance && { insurance }),
+      }
+    : { linesLeftOut: true as const };
 
   return {
     gameId: game.id,
@@ -233,11 +239,7 @@ function cutView(
           : "player",
     ...(collectorId === playerId && { collecting: true as const }),
     transfers,
-    // Always there, if empty, so a copy that has none is known to be one written before
-    record: own,
-    ...(chargeStatus && { chargeStatus }),
-    charges,
-    ...(insurance && { insurance }),
+    ...lines,
   };
 }
 
@@ -258,14 +260,18 @@ export function playerGameViews(
 /**
  * Whether the copies kept of a game are the ones its summary gives: one for each of its players
  * but the host's own record, of those `kept` says are copied, each cut from a summary with the
- * same basis and holding the player's record and charges. A copy written before copies held them
- * is out of date, so it is written again with them; one whose player has no entries or charges
- * holds them empty. A name changed since is not looked at: copies are written again when their
- * summary is (ADR 0055).
+ * same basis and holding the player's record and charges, or marked as written without them. A
+ * copy written before copies held them is out of date, so it is written again with them; one
+ * whose player has no entries or charges holds them empty. One marked is not written again until
+ * its summary is, so a game whose lines cannot be had is not tried again and again. A name
+ * changed since is not looked at: copies are written again when their summary is (ADR 0055).
  */
 export function areViewsCurrent(
   summary: GameSummary,
-  views: readonly Pick<PlayerGameView, "playerId" | "basis" | "record" | "charges">[],
+  views: readonly Pick<
+    PlayerGameView,
+    "playerId" | "basis" | "record" | "charges" | "linesLeftOut"
+  >[],
   kept: (playerId: string) => boolean = () => true,
 ): boolean {
   const expected = summary.players
@@ -277,8 +283,9 @@ export function areViewsCurrent(
     there.size === expected.length &&
     expected.every((id) => there.has(id)) &&
     views.every(
-      ({ basis, record, charges }) =>
-        basis === summary.basis && record !== undefined && charges !== undefined,
+      ({ basis, record, charges, linesLeftOut }) =>
+        basis === summary.basis &&
+        (linesLeftOut === true || (record !== undefined && charges !== undefined)),
     )
   );
 }
