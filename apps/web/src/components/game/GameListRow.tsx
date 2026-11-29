@@ -102,6 +102,11 @@ interface RowFrameProps {
   readonly hideLabel: string;
   /** The link that opens the game, given its class and what it holds */
   readonly link: (className: string, children: ReactNode) => ReactNode;
+  /**
+   * A played game's parts: each with its sign, and as many lines as they need, opening to their
+   * height. The Host's fit one line, unsigned, and open as they always have
+   */
+  readonly played?: boolean;
 }
 
 /**
@@ -119,11 +124,13 @@ function GameRowFrame({
   showLabel,
   hideLabel,
   link,
+  played = false,
 }: RowFrameProps) {
   const [open, setOpen] = useState(false);
   // Still in the page while the parts close up
   const [closing, setClosing] = useState(false);
-  const money = (value: Cents) => formatGameMoney(value, currency);
+  const money = (value: Cents) =>
+    played ? formatGameMoney(value, currency, "exceptZero") : formatGameMoney(value, currency);
   // A gain in green with its plus, a loss in red with its minus
   const figure = revenue && (
     <span
@@ -142,6 +149,31 @@ function GameRowFrame({
         {STARTED_WEEKDAY.format(startedAt)}·{STARTED_AT.format(startedAt)}
       </span>
     </span>
+  );
+
+  const parts = revenue && (
+    <>
+      {/* Unrolls leftward from under the figure, where its right end stays */}
+      <ul
+        className={cn(
+          "flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-0.5 pb-2 text-xs",
+          // A played row's parts stay unrolled while their rows fold them away
+          closing && !played ? "animate-roll-up-right" : "animate-unroll-left",
+        )}
+      >
+        {revenue.parts.map(({ key, label, className, amount }) => (
+          <li key={key} className="flex items-baseline gap-1 whitespace-nowrap">
+            <span className={cn("font-medium", className)}>{label}</span>
+            <span className={cn("tabular-nums", amount < 0 && "text-loss")}>{money(amount)}</span>
+          </li>
+        ))}
+      </ul>
+      {/* As wide as the chevron and the date over it, so the line ends where the figure does */}
+      <span className="invisible flex h-0 shrink-0 items-center gap-2" aria-hidden>
+        <span className="-ml-1.5 w-4" />
+        {started}
+      </span>
+    </>
   );
 
   return (
@@ -201,33 +233,24 @@ function GameRowFrame({
         <div
           // With motion turned down the stylesheet cuts these animations short, and they still end:
           // switching them off here instead would leave the line waiting for an end that never comes
-          onAnimationEnd={() => setClosing(false)}
+          onAnimationEnd={(event) => {
+            // A played row's parts are gone once their own fold ends, and not before
+            if (!played || event.target === event.currentTarget) setClosing(false);
+          }}
           className={cn(
-            "flex justify-end gap-2 overflow-hidden px-4",
-            closing ? "animate-fold" : "animate-unfold",
+            played
+              ? cn("grid overflow-hidden", closing ? "animate-fold-rows" : "animate-unfold-rows")
+              : cn(
+                  "flex justify-end gap-2 overflow-hidden px-4",
+                  closing ? "animate-fold" : "animate-unfold",
+                ),
           )}
         >
-          {/* Unrolls leftward from under the figure, where its right end stays */}
-          <ul
-            className={cn(
-              "flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-0.5 pb-2 text-xs",
-              closing ? "animate-roll-up-right" : "animate-unroll-left",
-            )}
-          >
-            {revenue.parts.map(({ key, label, className, amount }) => (
-              <li key={key} className="flex items-baseline gap-1 whitespace-nowrap">
-                <span className={cn("font-medium", className)}>{label}</span>
-                <span className={cn("tabular-nums", amount < 0 && "text-loss")}>
-                  {money(amount)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {/* As wide as the chevron and the date over it, so the line ends where the figure does */}
-          <span className="invisible flex h-0 shrink-0 items-center gap-2" aria-hidden>
-            <span className="-ml-1.5 w-4" />
-            {started}
-          </span>
+          {played ? (
+            <div className="flex min-h-0 justify-end gap-2 overflow-hidden px-4">{parts}</div>
+          ) : (
+            parts
+          )}
         </div>
       )}
     </li>
@@ -278,6 +301,7 @@ function PlayedGameRow({ game }: { game: PlayedRow }) {
       marks={marks}
       showLabel={t.gamePages.list.showParts}
       hideLabel={t.gamePages.list.hideParts}
+      played
       link={(className, children) =>
         opens.own ? (
           <Link

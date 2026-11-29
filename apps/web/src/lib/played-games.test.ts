@@ -379,6 +379,19 @@ describe("playedParts", () => {
     expect(own).toMatchObject({ total: -13000, parts: [], open: { pay: true, receive: true } });
   });
 
+  it("lists the account's own games alone as played rows, with no other host's to read", () => {
+    // 我的's Player face of an account no other host has assigned a record to
+    const [own, ...rest] = playedGames([summary], [], new Set(["own-space"]), [settled]);
+    expect(rest).toEqual([]);
+    const seat = summary.players.find(({ playerId }) => playerId === ORGANIZER_PLAYER_ID);
+    expect(own && playedRow(own)).toMatchObject({
+      total: seat?.total,
+      options: ["insurance", "wage", "tableFee"],
+      open: { pay: true, receive: true },
+      opens: { own: true, gameId: "g" },
+    });
+  });
+
   it("has nothing to spell out where the chips are the whole of it", () => {
     expect(playedParts(row("x", 35000))).toEqual({ total: 35000, parts: [] });
     expect(playedParts(row("x", 0))).toEqual({ total: 0, parts: [] });

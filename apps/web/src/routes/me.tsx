@@ -18,7 +18,6 @@ import { GuestImportCard } from "@/components/account/GuestImportCard";
 import { IdentityHeader } from "@/components/account/Identity";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import type { MenuValue } from "@/components/FilterBar";
-import { HistorySection } from "@/components/game/HistorySection";
 import {
   CollectedBar,
   IncomeRing,
@@ -521,7 +520,7 @@ function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolea
   return (
     <OwnResults
       summaries={summaries}
-      games={games.filter(({ id }) => own.some((s) => s.id === id))}
+      games={playedGames(summaries, [], mine, games)}
       played={played}
       notice={offline}
     />
@@ -546,7 +545,8 @@ function OwnResults({
   notice,
 }: {
   summaries: readonly GameSummary[];
-  games: Parameters<typeof HistorySection>[0]["games"];
+  /** The account's own games, as the rows of the Player face draw them */
+  games: readonly PlayedGame[];
   played: RefObject<boolean>;
   /** A line over the cards, under the bar */
   notice: ReactNode;
@@ -564,18 +564,26 @@ function OwnResults({
         curveKey="me"
         notice={notice}
       >
-        {(filter) => (
-          // Narrowed by the bar at the top, then by its own
+        {({ currency, ratio, blinds }) => (
+          // Narrowed by the bar at the top, and drawn as the played rows of every Player face
           <div className="mt-3">
-            <HistorySection
-              games={games}
+            <PlayedHistory
+              games={games
+                .filter(
+                  (game) =>
+                    game.currency === currency &&
+                    (!ratio || ratioKey(game) === ratio) &&
+                    (!blinds || blindsKey(game) === blinds),
+                )
+                .map((game) => ({
+                  id: game.id,
+                  startedAt: game.startedAt,
+                  row: playedRow(game),
+                }))}
+              anyGames={games.length > 0}
               title={t.players.playerPage.gamesTitle}
               storageKey="me.history"
               initial={ME_HISTORY}
-              playerId={ORGANIZER_PLAYER_ID}
-              narrowedTo={filter}
-              card
-              back="me"
             />
           </div>
         )}
