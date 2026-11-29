@@ -2,14 +2,13 @@ import {
   type Cents,
   CURRENCIES,
   type Currency,
-  type GameSummary,
   type PeriodChoice,
   periodOf,
   playerReport,
 } from "@holdem-knight/core";
 import type { ReactNode } from "react";
-import { blindsChip, FilterBar, ratioChip } from "@/components/FilterBar";
-import { NOTE, Result, ResultNet, TALL } from "@/components/players/ResultBars";
+import { blindsChip, FilterBar, type MenuValue, ratioChip } from "@/components/FilterBar";
+import { NOTE, Result, type ResultGame, ResultNet, TALL } from "@/components/players/ResultBars";
 import { CurvePlaceholder, ResultCurve } from "@/components/players/ResultCurve";
 import { TextMenu } from "@/components/TextMenu";
 import { t } from "@/i18n";
@@ -40,6 +39,8 @@ interface View {
   /** A chip ratio or the blinds as `ratioKey` and `blindsKey` give them. Missing for any. */
   readonly ratio?: string | undefined;
   readonly blinds?: string | undefined;
+  /** Whose games, where the page offers a choice of hosts (`HostChoice`). Missing for all */
+  readonly host?: string | undefined;
 }
 
 const VIEW_FALLBACK: View = { period: "last10" };
@@ -48,7 +49,7 @@ const text = (value: unknown) => (typeof value === "string" ? value : undefined)
 
 function parseView(stored: unknown): View | undefined {
   if (typeof stored !== "object" || stored === null) return undefined;
-  const { period, currency, ratio, blinds } = stored as Record<string, unknown>;
+  const { period, currency, ratio, blinds, host } = stored as Record<string, unknown>;
   const kept = SHOWN.find((choice) => choice === period);
   return (
     kept && {
@@ -56,6 +57,7 @@ function parseView(stored: unknown): View | undefined {
       currency: CURRENCIES.find((c) => c === currency),
       ratio: text(ratio),
       blinds: text(blinds),
+      host: text(host),
     }
   );
 }
@@ -63,27 +65,51 @@ function parseView(stored: unknown): View | undefined {
 type Money = (value: Cents, signed?: boolean) => string;
 
 /**
+ * The hosts the results can be narrowed to, as the Host chip lists them after 全部, and whose
+ * each game is, as one of their values.
+ */
+export interface HostChoice<S> {
+  readonly values: readonly MenuValue[];
+  readonly of: (game: S) => string;
+}
+
+/** The games chosen above the page's own cards: the bar's filters, and whose games. */
+export interface ResultFilter extends IncomeFilter {
+  /** Missing for every host's */
+  readonly host?: string | undefined;
+}
+
+/**
  * A player's results, the same on their page and on 我的's Player face: the bar, which narrows
  * everything under it, the running result, then the single games with their net at the right of
  * the title and one small line of how they went. What follows them (payments, the games) is the
  * page's, narrowed by the same choices.
  */
-export function PlayerResults({
+export function PlayerResults<S extends ResultGame>({
   playerId,
   summaries,
   viewKey,
   curveKey,
+  hosts,
+  notice,
   children,
 }: {
   playerId: string;
   /** Every settled game, the player's among them */
-  summaries: readonly GameSummary[];
+  summaries: readonly S[];
   /** Where the bar's choices and the period are kept */
   viewKey: string;
   /** Where the curve's days and tick are kept while the app is open */
   curveKey: string;
+  /**
+   * Where given, a Host chip after the divider narrows everything to one host's games, the
+   * account's own among them. The currencies stay those of all the games
+   */
+  hosts?: HostChoice<S> | undefined;
+  /** A line under the bar, over the cards */
+  notice?: ReactNode;
   /** What the page shows under the results, narrowed as they are */
-  children?: (filter: IncomeFilter) => ReactNode;
+  children?: (filter: ResultFilter) => ReactNode;
 }) {
   const today = dayOf(Date.now());
   const [view, setView] = useStoredState<View>(viewKey, VIEW_FALLBACK, parseView);
@@ -96,14 +122,17 @@ export function PlayerResults({
       ? view.currency
       : (currencies.find((c) => c === "CNY") ?? currencies[0] ?? "CNY");
   const { period } = view;
+  // A host kept from before that is no longer offered, or has no game, counts as all of them
+  const host = hosts?.values.find(({ value, disabled }) => value === view.host && !disabled)?.value;
+  const hosted = host && hosts ? played.filter((s) => hosts.of(s) === host) : played;
 
-  // The ratios and blinds of all the player's games in the currency are on offer, and one chosen
-  // counts as chosen in every card: one whose games have none of it is empty. One kept from
-  // before that no game has counts as no choice
-  const offered = filterChoices(played, currency);
+  // The ratios and blinds of all the player's games in the currency are on offer, of the host
+  // chosen, and one chosen counts as chosen in every card: one whose games have none of it is
+  // empty. One kept from before that no game has counts as no choice
+  const offered = filterChoices(hosted, currency);
   const ratio = offered.ratios.find(({ value }) => value === view.ratio)?.value;
   const blinds = offered.blinds.find(({ value }) => value === view.blinds)?.value;
-  const narrowed = played
+  const narrowed = hosted
     .filter(
       (s) =>
         s.currency === currency &&
@@ -119,7 +148,7 @@ export function PlayerResults({
     : reportIn(period);
   const money: Money = (value, signed = false) =>
     formatGameMoney(value, currency, signed ? "exceptZero" : "auto");
-  const playKey = [playerId, period, currency, ratio, blinds].join();
+  const playKey = [playerId, period, currency, ratio, blinds, host].join();
   const change = (next: Partial<View>) => setView({ ...view, currency, ...next });
 
   return (
@@ -134,21 +163,36 @@ export function PlayerResults({
             value !== "all" && change({ currency: value, ratio: undefined, blinds: undefined }),
         }}
         filters={[
+          // Whose games come first: the ratios and blinds offered are that host's
+          ...(hosts
+            ? [
+                {
+                  kind: "menu" as const,
+                  label: t.ui.roleSwitch.host,
+                  anyLabel: t.me.played.allHosts,
+                  value: host,
+                  values: hosts.values,
+                  onChange: (value: string | undefined) => change({ host: value }),
+                },
+              ]
+            : []),
           blindsChip(offered, blinds, (value) => change({ blinds: value })),
           ratioChip(offered, ratio, currency, (value) => change({ ratio: value })),
         ]}
-        onClear={() => change({ ratio: undefined, blinds: undefined })}
+        onClear={() => change({ ratio: undefined, blinds: undefined, host: undefined })}
         className="mb-1"
       />
+      {notice}
 
       {played.length > 0 && (
         <ResultCurve
           key={curveKey}
           playerId={playerId}
           memoryKey={curveKey}
-          summaries={played}
+          summaries={hosted}
           today={today}
           filter={{ currency, ratio, blinds }}
+          redrawKey={host}
         />
       )}
 
@@ -194,7 +238,7 @@ export function PlayerResults({
         />
       </section>
 
-      {children?.({ currency, ratio, blinds })}
+      {children?.({ currency, ratio, blinds, host })}
     </>
   );
 }

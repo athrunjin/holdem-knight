@@ -26,7 +26,13 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ChevronDown, Share2, Undo2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { BuyInRecord } from "@/components/game/BuyInRecord";
-import { chargeLines, organizerIncomeLines } from "@/components/game/chargeLines";
+import {
+  chargeLines,
+  insuranceLines,
+  organizerIncomeLines,
+  seatShareLine,
+  splitLine,
+} from "@/components/game/chargeLines";
 import { GameBlindsCash, GameOptionLine, GameTitle } from "@/components/game/GameOptions";
 import { GameRules, hasGameRules } from "@/components/game/GameRules";
 import {
@@ -303,28 +309,10 @@ function SettlementResult({
   const organizerNet = nets.find((p) => p.playerId === ORGANIZER_COLLECTOR)?.net;
   // The insurance result before any split. Its share of a split is a line of its own
   const insuranceBefore = netOf(chipNets, INSURANCE_PLAYER_ID);
-  function insuranceLine(id: string): ResultLine[] {
-    if (insuranceBefore === 0 || id !== ownerId) return [];
-    return [
-      {
-        key: "insurance",
-        label: t.common.insurance,
-        amount: insuranceBefore,
-        tone: "adjustment",
-        group: t.common.insurance,
-      },
-    ];
-  }
+  const insuranceLine = (id: string): ResultLine[] =>
+    id === ownerId ? insuranceLines(insuranceBefore) : [];
 
   const splitting = game.imbalanceHandling === "split" && difference !== 0;
-  /** Someone's share of a split, as an amount. */
-  const splitLine = (key: string, label: string, share: number): ResultLine => ({
-    key,
-    label,
-    amount: cents(share),
-    tone: "adjustment",
-    group: t.gamePages.settlement.share,
-  });
   /**
    * A seat's share of a split, which the organizer switches on. Off, it is struck through with no
    * amount, since the seat takes no share. Only a seat on the side being split has the line. A seat
@@ -340,23 +328,13 @@ function SettlementResult({
     if (!splitting || before * difference <= 0) return [];
     const share = netOf(outcome.nets, seatId) - before;
     const forced = !on && share !== 0;
-    const line = on || forced ? splitLine(`split-${seatId}`, label, share) : undefined;
     return [
-      {
-        ...(line ?? {
-          key: `split-${seatId}`,
-          label,
-          tone: "adjustment",
-          group: t.gamePages.settlement.share,
-        }),
-        waiver: {
-          waived: !on && !forced,
-          disabled: saveGame.isPending || forced,
-          locked: settled,
-          onChange: (waived) =>
-            settled ? point("revise") : saveGame.mutate(choose(game, !waived)),
-        },
-      },
+      seatShareLine(`split-${seatId}`, label, on || forced ? share : undefined, {
+        waived: !on && !forced,
+        disabled: saveGame.isPending || forced,
+        locked: settled,
+        onChange: (waived) => (settled ? point("revise") : saveGame.mutate(choose(game, !waived))),
+      }),
     ];
   }
   const insuranceSplit = seatSplitLine(

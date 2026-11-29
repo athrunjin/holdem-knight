@@ -108,13 +108,26 @@ function RecordLine({
   );
 }
 
-interface BuyInRecordProps {
-  game: Pick<Game, "handChips" | "chipRatio" | "currency">;
-  events: readonly LedgerEvent[];
-  playerId: string;
-  /** The chips a player still at the table is about to take out. Missing reads their last leave. */
-  leaving?: { readonly chips: number; readonly at: number };
+/** The chips a player still at the table is about to take out. */
+interface Leaving {
+  readonly chips: number;
+  readonly at: number;
 }
+
+type BuyInRecordProps = {
+  game: Pick<Game, "handChips" | "chipRatio" | "currency">;
+} & (
+  | {
+      events: readonly LedgerEvent[];
+      playerId: string;
+      /** Missing reads their last leave */
+      leaving?: Leaving;
+    }
+  | {
+      /** The player's own entries of the game's record, as their copy of the game holds them */
+      entries: readonly PlayerRecordEntry[];
+    }
+);
 
 /** Buy-ins where the game counts them, chips where it does not. */
 function countOf(handChips: number | undefined) {
@@ -130,7 +143,7 @@ export function buyInRecordOf(
   game: Pick<Game, "handChips">,
   events: readonly LedgerEvent[],
   playerId: string,
-  leaving?: BuyInRecordProps["leaving"],
+  leaving?: Leaving,
 ) {
   const entries = gameRecord(events).filter((entry) => entry.playerId === playerId);
   return buyInRecordFrom(game, entries, leaving);
@@ -143,7 +156,7 @@ export function buyInRecordOf(
 export function buyInRecordFrom(
   { handChips }: Pick<Game, "handChips">,
   entries: readonly PlayerRecordEntry[],
-  leaving?: BuyInRecordProps["leaving"],
+  leaving?: Leaving,
 ) {
   const count = countOf(handChips);
   let held = 0;
@@ -187,12 +200,18 @@ export function buyInRecordFrom(
  * further in, so 带入 and 带出 line up with 上桌 and 补码. A card under 22.5rem, on phones
  * narrower than about 400px, has no room for that width before the Buy-in column, so what would
  * fill it moves to the 水上/下 column, which these lines leave empty. The card must be a container.
+ * It is drawn from the ledger, or from a player's own entries as their copy of the game has them.
  */
-export function BuyInRecord({ game, events, playerId, leaving }: BuyInRecordProps) {
+export function BuyInRecord(props: BuyInRecordProps) {
+  const { game } = props;
   const { handChips, chipRatio: ratio, currency } = game;
   const count = countOf(handChips);
   const cash = (chips: number) => formatGameAmount(chipsToCents(chips, ratio), currency);
-  const { rows, held, left, timesBought } = buyInRecordOf(game, events, playerId, leaving);
+  // From the ledger, or from a player's copy of the game, which reads the same
+  const { rows, held, left, timesBought } =
+    "entries" in props
+      ? buyInRecordFrom(game, props.entries)
+      : buyInRecordOf(game, props.events, props.playerId, props.leaving);
   // Folded on arrival, however short the record
   const [open, setOpen] = useState(false);
 

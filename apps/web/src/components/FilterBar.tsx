@@ -52,6 +52,8 @@ export interface MenuValue {
   readonly label: ReactNode;
   /** What the chip shows while it is chosen, which is also its name for a reader */
   readonly face: string;
+  /** Listed struck out and not for picking: it has nothing behind it */
+  readonly disabled?: boolean;
 }
 
 /** One option a switches chip offers, shown in its own color while it is on. */
@@ -67,6 +69,8 @@ export type FilterChip =
   | {
       readonly kind: "menu";
       readonly label: string;
+      /** What its option for none chosen reads, in the list and for a reader. 不限 unless said */
+      readonly anyLabel?: string;
       /** Missing, or one not offered, for none chosen */
       readonly value: string | undefined;
       readonly values: readonly MenuValue[];
@@ -113,7 +117,7 @@ const lit = "border-highlight font-medium text-text tabular-nums";
 
 const isOn = (filter: FilterChip) =>
   filter.kind === "menu"
-    ? filter.values.some(({ value }) => value === filter.value)
+    ? filter.values.some(({ value, disabled }) => value === filter.value && !disabled)
     : filter.kind === "toggle"
       ? filter.on
       : filter.on.length < filter.values.length;
@@ -159,11 +163,23 @@ function CurrencyChip({
 }
 
 function MenuChip({ filter }: { filter: Extract<FilterChip, { kind: "menu" }> }) {
-  // One kept but no longer offered counts as none
-  const chosen = filter.values.find(({ value }) => value === filter.value);
+  // One kept but no longer offered, or with nothing behind it, counts as none
+  const chosen = filter.values.find(({ value, disabled }) => value === filter.value && !disabled);
+  const any = filter.anyLabel ?? t.me.income.any;
   const options: TextMenuOption<string>[] = [
-    { value: ANY, label: t.me.income.any, chosen: filter.label },
-    ...filter.values.map(({ value, label, face }) => ({ value, label, name: face, chosen: face })),
+    { value: ANY, label: any, chosen: filter.label },
+    ...filter.values.map(({ value, label, face, disabled }) => ({
+      value,
+      // One with nothing behind it is struck out, as the guide has it, and cannot be picked
+      label: disabled ? (
+        <span className="line-through decoration-muted decoration-[length:1.5px]">{label}</span>
+      ) : (
+        label
+      ),
+      name: face,
+      chosen: face,
+      ...(disabled && { disabled: true }),
+    })),
   ];
   return (
     <div className="shrink-0">
@@ -171,7 +187,7 @@ function MenuChip({ filter }: { filter: Extract<FilterChip, { kind: "menu" }> })
         label={filter.label}
         options={options}
         value={chosen?.value ?? ANY}
-        valueName={chosen ? chosen.face : t.me.income.any}
+        valueName={chosen ? chosen.face : any}
         onChange={(value) => filter.onChange(value === ANY ? undefined : value)}
         floating
         faceClassName={cn(chip, chosen ? lit : quiet)}

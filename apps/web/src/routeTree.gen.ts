@@ -33,6 +33,7 @@ import { Route as GamesGameIdInsuranceRouteImport } from './routes/games/$gameId
 import { Route as GamesGameIdSettingsRouteImport } from './routes/games/$gameId/settings'
 import { Route as GamesGameIdSettlementRouteImport } from './routes/games/$gameId/settlement'
 import { Route as PlayersPlayerIdEditRouteImport } from './routes/players/$playerId_.edit'
+import { Route as MeGamesSpaceIdGameIdRouteImport } from './routes/me_.games.$spaceId.$gameId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -154,6 +155,11 @@ const PlayersPlayerIdEditRoute = PlayersPlayerIdEditRouteImport.update({
   path: '/players/$playerId/edit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MeGamesSpaceIdGameIdRoute = MeGamesSpaceIdGameIdRouteImport.update({
+  id: '/me_/games/$spaceId/$gameId',
+  path: '/me/games/$spaceId/$gameId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -180,6 +186,7 @@ export interface FileRoutesByFullPath {
   '/games/$gameId/settlement': typeof GamesGameIdSettlementRoute
   '/players/$playerId/edit': typeof PlayersPlayerIdEditRoute
   '/games/$gameId/': typeof GamesGameIdIndexRoute
+  '/me/games/$spaceId/$gameId': typeof MeGamesSpaceIdGameIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -206,6 +213,7 @@ export interface FileRoutesByTo {
   '/games/$gameId/settlement': typeof GamesGameIdSettlementRoute
   '/players/$playerId/edit': typeof PlayersPlayerIdEditRoute
   '/games/$gameId': typeof GamesGameIdIndexRoute
+  '/me/games/$spaceId/$gameId': typeof MeGamesSpaceIdGameIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -233,6 +241,7 @@ export interface FileRoutesById {
   '/games/$gameId/settlement': typeof GamesGameIdSettlementRoute
   '/players/$playerId_/edit': typeof PlayersPlayerIdEditRoute
   '/games/$gameId/': typeof GamesGameIdIndexRoute
+  '/me_/games/$spaceId/$gameId': typeof MeGamesSpaceIdGameIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -261,6 +270,7 @@ export interface FileRouteTypes {
     | '/games/$gameId/settlement'
     | '/players/$playerId/edit'
     | '/games/$gameId/'
+    | '/me/games/$spaceId/$gameId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -287,6 +297,7 @@ export interface FileRouteTypes {
     | '/games/$gameId/settlement'
     | '/players/$playerId/edit'
     | '/games/$gameId'
+    | '/me/games/$spaceId/$gameId'
   id:
     | '__root__'
     | '/'
@@ -313,6 +324,7 @@ export interface FileRouteTypes {
     | '/games/$gameId/settlement'
     | '/players/$playerId_/edit'
     | '/games/$gameId/'
+    | '/me_/games/$spaceId/$gameId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -340,6 +352,7 @@ export interface RootRouteChildren {
   GamesGameIdSettlementRoute: typeof GamesGameIdSettlementRoute
   PlayersPlayerIdEditRoute: typeof PlayersPlayerIdEditRoute
   GamesGameIdIndexRoute: typeof GamesGameIdIndexRoute
+  MeGamesSpaceIdGameIdRoute: typeof MeGamesSpaceIdGameIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -512,6 +525,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PlayersPlayerIdEditRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/me_/games/$spaceId/$gameId': {
+      id: '/me_/games/$spaceId/$gameId'
+      path: '/me/games/$spaceId/$gameId'
+      fullPath: '/me/games/$spaceId/$gameId'
+      preLoaderRoute: typeof MeGamesSpaceIdGameIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -540,6 +560,7 @@ const rootRouteChildren: RootRouteChildren = {
   GamesGameIdSettlementRoute: GamesGameIdSettlementRoute,
   PlayersPlayerIdEditRoute: PlayersPlayerIdEditRoute,
   GamesGameIdIndexRoute: GamesGameIdIndexRoute,
+  MeGamesSpaceIdGameIdRoute: MeGamesSpaceIdGameIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -29,6 +29,40 @@ export const me = {
   playerFace: {
     noSettled: "还没有参加过结算的牌局。",
   },
+  /**
+   * The account's own games from every host who assigned it a record (ADR 0058): the Host chip
+   * and the rows on the Player face, and the page of another host's game, read only
+   */
+  played: {
+    // The Host chip's option for every host, and the one for the account's own games
+    allHosts: "全部",
+    me: "我",
+    // Two hosts who show the same name, told apart by the record's
+    bracketed: (host: string, record: string) => `${host}（${record}）`,
+    // Over the cards while other hosts' games could not be read
+    offline: "其他 Host 的牌局需要联网才能查看",
+    readOnly: "只读",
+    transfers: "我的转账",
+    payTo: (name: string) => `付给 ${name}`,
+    paysMe: (name: string) => `${name} 付给我`,
+    noTransfers: "没有转账",
+    // A transfer made, with the day it was marked
+    madeOn: (made: string, day: string) => `${made} ${day}`,
+    setup: "牌局设定",
+    pointsRatio: "积分 · 比例",
+    blindsBuyIn: "盲注 · Buy-in",
+    length: "时长",
+    noOptions: "这局没有开启保险、工资或台费",
+    balance: "整桌配平",
+    difference: "筹码差额",
+    over: (amount: string) => `多 ${amount}`,
+    short: (amount: string) => `少 ${amount}`,
+    handling: "处理方式",
+    // After how a split was made, what came to the player
+    myShare: (amount: string) => `我分到 ${amount}`,
+    notFound: "这局现在看不到了",
+    needsConnection: "需要联网才能查看",
+  },
   /** The settings page, reached from the gear in 我的's header: its group headings */
   settings: {
     data: "数据",

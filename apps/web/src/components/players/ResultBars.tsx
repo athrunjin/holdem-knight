@@ -1,10 +1,24 @@
-import { type Cents, cents, type PlayerGame, type PlayerReport } from "@holdem-knight/core";
+import {
+  type Cents,
+  cents,
+  type GameSummary,
+  type PlayedSummary,
+  type PlayerGame,
+  type PlayerReport,
+} from "@holdem-knight/core";
 import { ResultHead, resultNoteItems } from "@/components/players/ResultHead";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { useCountUp, useEntered, usePlaysIn } from "@/lib/motion";
 
 type Money = (value: Cents, signed?: boolean) => string;
+
+/**
+ * What of a game a player's results read: a summary, or a game the account played at another
+ * host's, from its copy.
+ */
+export type ResultGame = PlayedSummary &
+  Pick<GameSummary, "id" | "chipRatio" | "smallBlindChips" | "bigBlindChips">;
 
 /** As many of the games shown as the row of bars has room for, the latest of them. */
 export const BARS = 20;
@@ -57,7 +71,7 @@ export function Result({
   playKey,
   head = true,
 }: {
-  report: PlayerReport;
+  report: PlayerReport<ResultGame>;
   /** The title says how many games, as for the latest ten */
   hideGames: boolean;
   money: Money;
@@ -127,7 +141,7 @@ function ResultFigure({
   money,
   playKey,
 }: {
-  report: PlayerReport;
+  report: PlayerReport<ResultGame>;
   hideGames: boolean;
   money: Money;
   playKey: string;
@@ -166,7 +180,7 @@ export function Bars({
   money,
   playKey,
 }: {
-  games: readonly PlayerGame[];
+  games: readonly PlayerGame<ResultGame>[];
   money: Money;
   playKey: string;
 }) {
@@ -261,7 +275,7 @@ export function BarNote({
   shown,
   money,
 }: {
-  game: PlayerGame | undefined;
+  game: PlayerGame<ResultGame> | undefined;
   at: number;
   of: number;
   side: "over" | "under";

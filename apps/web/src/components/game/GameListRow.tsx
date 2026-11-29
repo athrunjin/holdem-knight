@@ -1,14 +1,24 @@
-import { type Cents, type Game, type GameSummary, playerResult } from "@holdem-knight/core";
+import {
+  type Cents,
+  type ChipRatio,
+  type Currency,
+  type Game,
+  type GameSummary,
+  playerResult,
+} from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
+import { OwnTag } from "@/components/players/OwnTag";
 import { useGameSummaries } from "@/data/summaries";
 import { localeTag, t } from "@/i18n";
+import { formatSeatTime } from "@/lib/charges";
 import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import { hasBadDebt, owesTransfers } from "@/lib/game-history";
 import { leaveList } from "@/lib/list-return";
+import { ratioText } from "@/lib/played-games";
 import { GameOptions } from "./GameOptions";
 import { revenueOf } from "./revenue";
 
@@ -48,26 +58,111 @@ function playerFigureOf(summary: GameSummary, playerId: string) {
   };
 }
 
+/** A game the account played, at any host's, as its row on 我的's Player face lists it. */
+export interface PlayedRow {
+  readonly day: string;
+  /** Whose game: 我, or the host's name */
+  readonly host: string;
+  readonly currency: Currency;
+  readonly chipRatio: ChipRatio;
+  readonly smallBlindChips: number;
+  readonly bigBlindChips: number;
+  readonly playedMs?: number | undefined;
+  /** What the account won or lost in chips, as `playerResult` gives it */
+  readonly result: Cents;
+  /** A game of the account's own books opens on its settlement; another host's on its own page */
+  readonly opens:
+    | { readonly own: true; readonly gameId: string }
+    | { readonly own: false; readonly spaceId: string; readonly gameId: string };
+}
+
+const dayName = (day: string) => {
+  const [, month = 1, date = 1] = day.split("-").map(Number);
+  return t.me.income.day(month, date);
+};
+
+/**
+ * The row of a game the account played, at its own table or another host's: the day, whose game
+ * in a muted pill, then the blinds, the ratio and the time played on a muted line under them, and
+ * at the right what the account won or lost in chips. The whole row opens the game, and the list
+ * is come back to where it was left.
+ */
+function PlayedGameRow({ game }: { game: PlayedRow }) {
+  const { opens } = game;
+  const details = [
+    `${game.smallBlindChips} / ${game.bigBlindChips}`,
+    ratioText(game.chipRatio),
+    ...(game.playedMs === undefined ? [] : [formatSeatTime(game.playedMs)]),
+  ].join(" · ");
+  const body = (
+    <>
+      <span className="flex min-w-0 flex-col">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 font-medium">{dayName(game.day)}</span>
+          <OwnTag>{game.host}</OwnTag>
+        </span>
+        <span className="text-xs text-muted tabular-nums">{details}</span>
+      </span>
+      <span
+        className={cn(
+          "shrink-0 text-[15px] font-medium tabular-nums",
+          game.result > 0 ? "text-win" : game.result < 0 ? "text-loss" : "text-muted",
+        )}
+      >
+        {formatGameMoney(game.result, game.currency, "exceptZero")}
+      </span>
+    </>
+  );
+  const rowClass = "flex min-h-11 items-center justify-between gap-3 rounded-xl px-4 py-1.5";
+  return (
+    <li className="rounded-xl border border-line bg-surface">
+      {opens.own ? (
+        <Link
+          to="/games/$gameId/settlement"
+          params={{ gameId: opens.gameId }}
+          search={{ from: "me" as const }}
+          onClick={leaveList}
+          className={rowClass}
+        >
+          {body}
+        </Link>
+      ) : (
+        <Link
+          to="/me/games/$spaceId/$gameId"
+          params={{ spaceId: opens.spaceId, gameId: opens.gameId }}
+          onClick={leaveList}
+          className={rowClass}
+        >
+          {body}
+        </Link>
+      )}
+    </li>
+  );
+}
+
 /**
  * A game's line in a list, and what a settled game came to for the organizer, before its date.
  * With anything to spell out, that figure is a button with a chevron: a tap opens the parts in a
  * line under the game, and another closes it. A settled game still owed transfers is marked in
  * its top left corner. Opened from the income page, a player's or 我的, its results lead back there.
- * On a player's page, and on 我的's Player face, the figure is that player's own result.
+ * On a player's page, and on 我的's Player face, the figure is that player's own result. Given a
+ * game the account played (`played`), it is that game's row of 我的's Player face instead, where
+ * games from other hosts are listed with the account's own.
  */
-export function GameListRow({
-  game,
-  fromIncome = false,
-  playerId,
-  back,
-}: {
+export function GameListRow(props: GameRowProps | { played: PlayedRow }) {
+  return "played" in props ? <PlayedGameRow game={props.played} /> : <GameRow {...props} />;
+}
+
+interface GameRowProps {
   game: Game;
   fromIncome?: boolean;
   /** Shows this player's result in place of the organizer's */
   playerId?: string;
   /** Opened from 我的, the game leads back there in place of the player's page */
   back?: "me" | undefined;
-}) {
+}
+
+function GameRow({ game, fromIncome = false, playerId, back }: GameRowProps) {
   const { data: summaries } = useGameSummaries();
   // Only a settled game has one
   const summary = summaries?.find(({ id }) => id === game.id);
