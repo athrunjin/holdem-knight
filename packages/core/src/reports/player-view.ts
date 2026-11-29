@@ -1,18 +1,28 @@
 /**
  * What a player reads of a settled game: a copy cut from its summary, which the host's app writes
- * for every player in it and a linked account reads (ADR 0055). Every amount is the summary's own,
- * so a player's copy and the host's reports never differ.
+ * for every player in it and a linked account reads (ADR 0055). Every amount of their row is the
+ * summary's own, so a player's copy and the host's reports never differ. The lines their row is
+ * made of on the settlement page, their record, charges and insurance, are cut from the same
+ * books, and a copy whose lines do not add up to its row is not made.
  */
+import type { Charge, ChargeClock } from "../charges";
 import {
   type CounterpartyRole,
   type Game,
   type GameSummary,
   INSURANCE_PLAYER_ID,
+  type LedgerEvent,
   ORGANIZER_PLAYER_ID,
   type PlayerGameView,
+  type PlayerRecordEntry,
+  type PlayerViewInsurance,
   type PlayerViewTerms,
   type PlayerViewTransfer,
+  type SummaryPlayer,
 } from "../domain";
+import { gameRecord, type RecordEntry } from "../ledger";
+import { type Cents, cents, sum } from "../money";
+import { netOf, type SettledBooks, settleBooks } from "./summary";
 
 /** What the host's books call each record, by its ID. */
 export type PlayerNames = ReadonlyMap<string, string>;
@@ -30,20 +40,113 @@ function termsOf(game: Game): PlayerViewTerms {
   };
 }
 
+/** What a game's copies are cut from besides its summary. */
+export interface ViewSource {
+  readonly events: readonly LedgerEvent[];
+  /** The clock the game's summary was made with, which its charges are worked out by. */
+  readonly clock: ChargeClock;
+}
+
+/** The game's books as its settlement page has them, with its record. */
+interface Cut {
+  readonly record: readonly RecordEntry[];
+  readonly books: SettledBooks;
+}
+
 /**
- * A player's copy of a settled game, cut from the game's summary, or `undefined` for a record with
- * no row in it and for the host's own record, whose host reads the books themselves. Names come
- * from the host's books as they are when the copy is written.
+ * The books a game's copies are cut from, worked out once for all of them. Refuses a summary or a
+ * ledger of another game, which would be cut into the copies.
+ */
+function cutOf(game: Game, summary: GameSummary, { events, clock }: ViewSource): Cut {
+  if (summary.id !== game.id || summary.organizerId !== game.organizerId) {
+    throw new Error(`The summary ${summary.id} is not of the game ${game.id}`);
+  }
+  const stray = events.find((e) => e.gameId !== game.id || e.organizerId !== game.organizerId);
+  if (stray) throw new Error(`The event ${stray.id} is not of the game ${game.id}`);
+  return { record: gameRecord(events), books: settleBooks(game, events, clock) };
+}
+
+/** What the charges of one kind come to, without those let off. */
+const due = (
+  charges: readonly Pick<Charge, "kind" | "amount" | "waived">[],
+  kind: Charge["kind"],
+) => sum(charges.filter((c) => c.kind === kind && !c.waived).map((c) => c.amount));
+
+/**
+ * The chips a record's entries bought: a buy-in or rebuy adds its chips, a Buy-in handed back
+ * (`reduce`, `remove`) takes them off. Leaves, returns, stacks and insurance buy nothing.
+ */
+export function recordBoughtChips(record: readonly Pick<PlayerRecordEntry, "kind" | "chips">[]) {
+  return record.reduce(
+    (total, { kind, chips }) =>
+      kind === "buy_in" || kind === "rebuy"
+        ? total + chips
+        : kind === "reduce" || kind === "remove"
+          ? total - chips
+          : total,
+    0,
+  );
+}
+
+/**
+ * Refuses lines that do not add up to the row they are part of: books worked out otherwise than
+ * the summary was, or a record the summary's chips bought do not match, which a copy must not
+ * show beside the summary's figures.
+ */
+function checkAddsUp(
+  game: Game,
+  result: SummaryPlayer,
+  record: readonly PlayerRecordEntry[],
+  charges: readonly Omit<Charge, "playerId">[],
+  insurance: PlayerViewInsurance | undefined,
+) {
+  const insuranceTotal: Cents = insurance
+    ? cents(insurance.beforeSplit + insurance.share)
+    : cents(0);
+  if (
+    recordBoughtChips(record) !== result.boughtChips ||
+    due(charges, "wage") !== result.wage ||
+    due(charges, "table_fee") !== result.tableFee ||
+    insuranceTotal !== result.insurance
+  ) {
+    throw new Error(`The lines of ${result.playerId} do not add up to the summary of ${game.id}`);
+  }
+}
+
+/** The player's own entries of the game's record, oldest first, without whose they are. */
+function recordOf(record: readonly RecordEntry[], playerId: string): PlayerRecordEntry[] {
+  return record
+    .filter((entry) => entry.playerId === playerId)
+    .map(({ id, kind, chips, occurredAt }) => ({ id, kind, chips, occurredAt }));
+}
+
+/**
+ * A player's copy of a settled game, cut from the game's summary and its ledger, or `undefined`
+ * for a record with no row in it and for the host's own record, whose host reads the books
+ * themselves. Names come from the host's books as they are when the copy is written.
+ *
+ * Of the ledger it takes only what is the player's own, as the settlement page shows it on their
+ * card (`settleBooks`): their entries of the game's record (`gameRecord`), their time at the table
+ * and charges, and for the player who takes the insurance its result and share of a split. These
+ * add up to their row of the summary, or the copy is refused.
  */
 export function playerGameView(
   game: Game,
   summary: GameSummary,
+  source: ViewSource,
   playerId: string,
   names: PlayerNames,
 ): PlayerGameView | undefined {
-  if (summary.id !== game.id || summary.organizerId !== game.organizerId) {
-    throw new Error(`The summary ${summary.id} is not of the game ${game.id}`);
-  }
+  return cutView(game, summary, cutOf(game, summary, source), playerId, names);
+}
+
+function cutView(
+  game: Game,
+  summary: GameSummary,
+  { record, books }: Cut,
+  playerId: string,
+  names: PlayerNames,
+): PlayerGameView | undefined {
   if (playerId === ORGANIZER_PLAYER_ID) return undefined;
   const result = summary.players.find((p) => p.playerId === playerId);
   if (!result) return undefined;
@@ -82,6 +185,23 @@ export function playerGameView(
     .map(({ playerId: _, ...waiver }) => waiver);
   const name = names.get(playerId);
 
+  const status = books.statuses.find((s) => s.playerId === playerId);
+  const chargeStatus = status && (({ playerId: _, ...rest }) => rest)(status);
+  const charges = books.charges
+    .filter((charge) => charge.playerId === playerId)
+    .map(({ playerId: _, ...charge }) => charge);
+  // As the summary has it: only where the game had an insurance seat, and its result is theirs
+  const beforeSplit = netOf(books.chipNets, INSURANCE_PLAYER_ID);
+  const insurance: PlayerViewInsurance | undefined =
+    summary.insuranceOwnerId === playerId
+      ? {
+          beforeSplit,
+          share: cents(netOf(books.outcome.nets, INSURANCE_PLAYER_ID) - beforeSplit),
+        }
+      : undefined;
+  const own = recordOf(record, playerId);
+  checkAddsUp(game, result, own, charges, insurance);
+
   return {
     gameId: game.id,
     organizerId: game.organizerId,
@@ -113,6 +233,11 @@ export function playerGameView(
           : "player",
     ...(collectorId === playerId && { collecting: true as const }),
     transfers,
+    // Always there, if empty, so a copy that has none is known to be one written before
+    record: own,
+    ...(chargeStatus && { chargeStatus }),
+    charges,
+    ...(insurance && { insurance }),
   };
 }
 
@@ -120,10 +245,12 @@ export function playerGameView(
 export function playerGameViews(
   game: Game,
   summary: GameSummary,
+  source: ViewSource,
   names: PlayerNames,
 ): PlayerGameView[] {
+  const cut = cutOf(game, summary, source);
   return summary.players.flatMap(({ playerId }) => {
-    const view = playerGameView(game, summary, playerId, names);
+    const view = cutView(game, summary, cut, playerId, names);
     return view ? [view] : [];
   });
 }
@@ -131,12 +258,14 @@ export function playerGameViews(
 /**
  * Whether the copies kept of a game are the ones its summary gives: one for each of its players
  * but the host's own record, of those `kept` says are copied, each cut from a summary with the
- * same basis. A name changed since is not looked at: copies are written again when their summary
- * is (ADR 0055).
+ * same basis and holding the player's record and charges. A copy written before copies held them
+ * is out of date, so it is written again with them; one whose player has no entries or charges
+ * holds them empty. A name changed since is not looked at: copies are written again when their
+ * summary is (ADR 0055).
  */
 export function areViewsCurrent(
   summary: GameSummary,
-  views: readonly Pick<PlayerGameView, "playerId" | "basis">[],
+  views: readonly Pick<PlayerGameView, "playerId" | "basis" | "record" | "charges">[],
   kept: (playerId: string) => boolean = () => true,
 ): boolean {
   const expected = summary.players
@@ -147,6 +276,9 @@ export function areViewsCurrent(
     views.length === expected.length &&
     there.size === expected.length &&
     expected.every((id) => there.has(id)) &&
-    views.every(({ basis }) => basis === summary.basis)
+    views.every(
+      ({ basis, record, charges }) =>
+        basis === summary.basis && record !== undefined && charges !== undefined,
+    )
   );
 }
