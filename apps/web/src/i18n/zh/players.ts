@@ -64,7 +64,7 @@ export const players = {
     offline: "需要联网",
     title: (record: string) => `把「${record}」分配给账户`,
     codeLabel: "对方的账户编号",
-    codeNote: "对方在「我的 › 设置」里可以看到并复制自己的账户编号。",
+    codeNote: "对方可以在「我的 › 设置」里复制账户编号。",
     notACode: "账户编号是 8 位字母或数字",
     noAccount: "没有这个账户编号",
     ownCode: "这是你自己的账户编号",

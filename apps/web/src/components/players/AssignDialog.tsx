@@ -87,6 +87,9 @@ export function AssignDialog({
     networkMode: "always",
     retry: false,
     gcTime: 0,
+    // Never kept, so an answer of no connection is asked again once the connection is back
+    staleTime: 0,
+    refetchOnReconnect: true,
     refetchOnWindowFocus: false,
   });
 

@@ -49,6 +49,7 @@ const {
   leaveRecord,
   lookupAccount,
   myAssignmentsQuery,
+  spaceAssignmentsKey,
   spaceAssignmentsQuery,
   useSpaceAssignments,
   withdrawAssignment,
@@ -303,15 +304,31 @@ describe("reading assignments", () => {
     ]);
   });
 
-  it("fails, and so shows nothing, where the functions are missing", async () => {
+  it("never fail: with no answer they are not known (null), and nothing shows", async () => {
     failing({ code: "PGRST202" }, 404);
-    await expect(read(myAssignmentsQuery("u1"))).rejects.toMatchObject({
-      name: "AssignmentsUnreadError",
-      failure: "unavailable",
-    });
-    await expect(read(spaceAssignmentsQuery("space-1"))).rejects.toMatchObject({
-      failure: "unavailable",
-    });
+    expect(await read(myAssignmentsQuery("u1"))).toBeNull();
+    expect(await read(spaceAssignmentsQuery("space-1"))).toBeNull();
+  });
+
+  it("keep what they had where a read again gets no answer", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    answer([
+      {
+        player_id: "p1",
+        status: "pending",
+        display_name: "阿杰",
+        code: "7F3A9C21",
+        assigned_at: "2026-11-29T01:00:00Z",
+        confirmed_at: null,
+      },
+    ]);
+    const first = await client.fetchQuery(spaceAssignmentsQuery("space-1"));
+
+    failing({}, 0);
+    const again = await client.fetchQuery({ ...spaceAssignmentsQuery("space-1"), staleTime: 0 });
+
+    expect(again).toEqual(first);
+    expect(client.getQueryState(spaceAssignmentsKey("space-1"))?.status).toBe("success");
   });
 });
 

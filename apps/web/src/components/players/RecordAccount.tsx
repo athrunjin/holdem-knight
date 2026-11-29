@@ -19,8 +19,9 @@ export type RecordAccount =
  * or when they could not be. Then nothing about an account is shown.
  */
 export function useRecordAccount(player: Pick<Player, "id">): RecordAccount | undefined {
-  const { data, isError } = useSpaceAssignments();
-  if (isOwnRecord(player) || data === undefined || isError) return undefined;
+  // Not read yet, or not known: nothing shows
+  const { data } = useSpaceAssignments();
+  if (isOwnRecord(player) || data === undefined || data === null) return undefined;
   const assignment = data.find(({ playerId }) => playerId === player.id);
   return assignment ? { status: assignment.status, assignment } : { status: "none" };
 }
@@ -58,7 +59,9 @@ export function AccountLine({ state, onAssign }: { state: RecordAccount; onAssig
   }
   if (state.status === "pending") return null;
   return (
-    <p className="flex min-h-11 min-w-0 items-center text-sm text-muted">
+    // It takes the width of the name's line and never sets it, so the account's name gives way
+    // rather than push the emblem off the header's line
+    <p className="flex min-h-11 w-0 min-w-full items-center text-sm text-muted">
       <span className="shrink-0 pr-1">{t.players.assign.account}</span>
       <AccountName assignment={state.assignment} />
     </p>

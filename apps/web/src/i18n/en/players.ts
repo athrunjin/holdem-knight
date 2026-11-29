@@ -61,14 +61,15 @@ export const players: Messages["players"] = {
     withdrawFailed: "Not withdrawn. Try again later",
     offline: "Needs a connection",
     title: (record) => `Assign “${record}” to an account`,
-    codeLabel: "Their account code",
-    codeNote: "They can find and copy their code in Me › Settings.",
-    notACode: "A code is 8 letters or digits",
-    noAccount: "No account has this code",
-    ownCode: "This is your own code",
+    // "Account ID", as the settings page calls it
+    codeLabel: "Their account ID",
+    codeNote: "They can copy their account ID in Me › Settings.",
+    notACode: "An account ID is 8 letters or digits",
+    noAccount: "No account has this ID",
+    ownCode: "This is your own account ID",
     taken: (record, waiting) =>
       `This account already has “${record}”${waiting ? " · waiting" : ""}`,
-    codeLine: (code) => `Account code ${code}`,
+    codeLine: (code) => `Account ID ${code}`,
     unavailable: "Can’t assign right now. Try again later",
     unsent: (count) =>
       count === 1

@@ -41,7 +41,7 @@ export function detailsOf(assignment: MyAssignment): string[] {
 }
 
 /** The requests addressed to the account, oldest first. */
-export function pendingOf(assignments: readonly MyAssignment[] | undefined) {
+export function pendingOf(assignments: readonly MyAssignment[] | null | undefined) {
   return (assignments ?? [])
     .filter(({ status }) => status === "pending")
     .toSorted((a, b) => a.assignedAt.localeCompare(b.assignedAt));
@@ -153,9 +153,10 @@ function RequestCard({ assignment, onLeave }: { assignment: MyAssignment; onLeav
  */
 export function AssignmentRequests() {
   const queryClient = useQueryClient();
-  const { data, isError } = useMyAssignments();
+  const { data } = useMyAssignments();
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-  const requests = isError ? [] : pendingOf(data);
+  // Not known, as offline: no card
+  const requests = pendingOf(data);
 
   // Once a card has left, what is addressed to the account is read again
   useEffect(() => {

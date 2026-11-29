@@ -242,14 +242,13 @@ export const ASSIGNMENTS_KEY = ["assignments"] as const;
 export const spaceAssignmentsKey = (space: string) => ["assignments", "space", space] as const;
 export const myAssignmentsKey = (userId: string) => ["assignments", "mine", userId] as const;
 
-/** Thrown by a read of assignments that got no answer, so the query fails and shows nothing. */
-export class AssignmentsUnreadError extends Error {
-  override readonly name = "AssignmentsUnreadError";
-
-  constructor(readonly failure: CallFailure) {
-    super(`Assignments could not be read: ${failure}`);
-  }
-}
+/**
+ * What a read of assignments gives where it got no answer: what it had already, or `null` where it
+ * had nothing, meaning not known. A read never fails, so a page shows nothing new of the
+ * assignments, and the alert that the books could not be read never counts them.
+ */
+const known = <T>(client: QueryClient, key: readonly unknown[]): T | null =>
+  client.getQueryData<T | null>(key) ?? null;
 
 const statusOf = (status: string): "pending" | "confirmed" =>
   status === "confirmed" ? "confirmed" : "pending";
@@ -257,7 +256,7 @@ const statusOf = (status: string): "pending" | "confirmed" =>
 export const spaceAssignmentsQuery = (space: string) =>
   queryOptions({
     queryKey: spaceAssignmentsKey(space),
-    queryFn: async (): Promise<readonly SpaceAssignment[]> => {
+    queryFn: async ({ client, queryKey }): Promise<readonly SpaceAssignment[] | null> => {
       const answer = await call<
         readonly {
           player_id: string;
@@ -268,7 +267,7 @@ export const spaceAssignmentsQuery = (space: string) =>
           confirmed_at: string | null;
         }[]
       >("space_assignments", { space });
-      if ("failure" in answer) throw new AssignmentsUnreadError(answer.failure);
+      if ("failure" in answer) return known(client, queryKey);
       return answer.data.map((row) => ({
         playerId: row.player_id,
         status: statusOf(row.status),
@@ -283,7 +282,7 @@ export const spaceAssignmentsQuery = (space: string) =>
 export const myAssignmentsQuery = (userId: string) =>
   queryOptions({
     queryKey: myAssignmentsKey(userId),
-    queryFn: async (): Promise<readonly MyAssignment[]> => {
+    queryFn: async ({ client, queryKey }): Promise<readonly MyAssignment[] | null> => {
       const answer =
         await call<
           readonly {
@@ -300,7 +299,7 @@ export const myAssignmentsQuery = (userId: string) =>
             confirmed_at: string | null;
           }[]
         >("my_assignments");
-      if ("failure" in answer) throw new AssignmentsUnreadError(answer.failure);
+      if ("failure" in answer) return known(client, queryKey);
       return answer.data.map((row) => ({
         id: row.id,
         spaceId: row.organizer_id,
@@ -317,12 +316,15 @@ export const myAssignmentsQuery = (userId: string) =>
     },
   });
 
-/** Assignment reads fail at once: a page shows nothing of them rather than wait. */
-const READ = { retry: false, refetchOnReconnect: true } as const;
+/**
+ * Assignment reads answer at once, also offline, where they keep what they had (`known`); they are
+ * read again when the connection is back.
+ */
+const READ = { retry: false, networkMode: "always", refetchOnReconnect: true } as const;
 
 /**
  * The assignments of the space whose books are in use, where they are an account's; for a guest,
- * or where the app cannot sign in, the query does not run.
+ * or where the app cannot sign in, the query does not run. `null` is not known.
  */
 export function useSpaceAssignments() {
   const books = useBooks();
@@ -334,7 +336,10 @@ export function useSpaceAssignments() {
   });
 }
 
-/** The assignments addressed to the signed-in account; for no account, the query does not run. */
+/**
+ * The assignments addressed to the signed-in account; for no account, the query does not run.
+ * `null` is not known.
+ */
 export function useMyAssignments() {
   const session = useSession();
   const userId = session.status === "signed-in" ? session.userId : undefined;
@@ -357,6 +362,8 @@ function useAssignmentChange<A, R>(change: (args: A) => Promise<R>, refetch = tr
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: change,
+    // Each change says itself when there is no connection, rather than wait for one
+    networkMode: "always",
     onSettled: () => (refetch ? refetchAssignments(queryClient) : undefined),
   });
 }

@@ -99,15 +99,14 @@ function RecordRow({
  */
 export function MyRecords() {
   const queryClient = useQueryClient();
-  const { data, isError } = useMyAssignments();
+  const { data } = useMyAssignments();
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-  const records = isError
-    ? []
-    : (data ?? [])
-        .filter(({ status }) => status === "confirmed")
-        .toSorted((a, b) =>
-          (a.confirmedAt ?? a.assignedAt).localeCompare(b.confirmedAt ?? b.assignedAt),
-        );
+  // Not known, as offline: no group
+  const records = (data ?? [])
+    .filter(({ status }) => status === "confirmed")
+    .toSorted((a, b) =>
+      (a.confirmedAt ?? a.assignedAt).localeCompare(b.confirmedAt ?? b.assignedAt),
+    );
 
   // Once a row has left, the account's assignments are read again
   useEffect(() => {

@@ -52,7 +52,8 @@ describe("the requests shown", () => {
     expect(shown.map(({ id }) => id)).toEqual(["early", "late"]);
   });
 
-  it("are none before anything is read", () => {
+  it("are none before anything is read, or when nothing is known", () => {
     expect(pendingOf(undefined)).toEqual([]);
+    expect(pendingOf(null)).toEqual([]);
   });
 });
