@@ -589,6 +589,87 @@ describe("backup file", () => {
     });
   });
 
+  it("round-trips a hand worked from counts of outs and a hand begun with the board dealt", () => {
+    const base = {
+      organizerId: "guest",
+      gameId: "g",
+      players: [
+        { playerId: "p", chips: 1000, cover: false, cards: [] },
+        { playerId: ORGANIZER_PLAYER_ID, chips: 1000, cover: true, cards: [] },
+      ],
+      pools: [0],
+      declined: [],
+      createdAt: 1,
+    };
+    const hands: BackupData["insuranceHands"] = [
+      {
+        ...base,
+        id: "quick",
+        status: "done",
+        step: "summary",
+        board: [],
+        quick: { leaders: { turn: "p" }, winnerIds: ["p"] },
+        purchases: [
+          {
+            id: "b",
+            offerKey: "quick:overtake",
+            playerId: "p",
+            street: "turn",
+            outs: [],
+            outsCount: 9,
+            oddsHundredths: 350,
+            premiumChips: 100,
+            payoutChips: 350,
+            hit: false,
+          },
+        ],
+      },
+      {
+        ...base,
+        id: "entered",
+        status: "open",
+        step: "buy",
+        board: [10, 20, 30, 40],
+        enteredBoardCards: 4,
+        purchases: [],
+      },
+    ];
+    const backup = { ...data, insuranceHands: hands };
+    expect(parseBackup(serializeBackup(backup, 1))).toEqual({ ok: true, data: backup });
+  });
+
+  it("reads hands from before the counts of outs and the entered board were kept", () => {
+    const hand = {
+      id: "h",
+      organizerId: "guest",
+      gameId: "g",
+      status: "done",
+      step: "summary",
+      players: [],
+      pools: [0],
+      board: [10, 20, 30],
+      purchases: [
+        {
+          id: "b",
+          offerKey: "k",
+          playerId: "p",
+          street: "turn",
+          outs: [1, 2],
+          oddsHundredths: 2400,
+          premiumChips: 10,
+          payoutChips: 240,
+          hit: false,
+        },
+      ],
+      declined: [],
+      createdAt: 1,
+    } as const;
+    const older = edit((backup) => {
+      backup.insuranceHands = [hand];
+    });
+    expect(parseBackup(older)).toEqual({ ok: true, data: { ...data, insuranceHands: [hand] } });
+  });
+
   it("rejects backups from a newer version", () => {
     const text = edit((backup) => {
       backup.version = 16;
