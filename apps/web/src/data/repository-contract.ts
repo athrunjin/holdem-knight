@@ -219,7 +219,57 @@ const view = (
     },
     { direction: "receive", amount: cents(1), with: "insurance", done: false },
   ],
+  record: [
+    { id: "e1", kind: "buy_in", chips: 20000, occurredAt: 1 },
+    { id: "e2", kind: "rebuy", chips: 40000, occurredAt: 2 },
+    { id: "e3", kind: "reduce", chips: 20000, occurredAt: 3 },
+    { id: "e4", kind: "insurance_buy", chips: 500, occurredAt: 3 },
+    { id: "e5", kind: "cash_out", chips: 0, occurredAt: 4 },
+    { id: "e6", kind: "return", chips: 0, occurredAt: 4 },
+    { id: "e7", kind: "cash_out", chips: 400, occurredAt: 5 },
+  ],
+  chargeStatus: {
+    seatedMs: 4,
+    tableFee: cents(5000),
+    wageParts: [
+      { part: "base", hourly: cents(2500), minutes: 60, amount: cents(2500) },
+      { part: "time-1", hourly: cents(3000), minutes: 30, amount: cents(1500) },
+    ],
+    tableFeeShortMs: 0,
+  },
+  charges: [
+    { kind: "table_fee", amount: cents(5000), waived: false },
+    {
+      kind: "wage",
+      part: "base",
+      hourly: cents(2500),
+      minutes: 60,
+      amount: cents(2500),
+      waived: true,
+    },
+    {
+      kind: "wage",
+      part: "time-1",
+      hourly: cents(3000),
+      minutes: 30,
+      amount: cents(1500),
+      waived: true,
+    },
+  ],
+  insurance: { beforeSplit: cents(2), share: cents(-2) },
 });
+
+/** A copy written before copies held the player's record, charges and insurance. */
+const oldView = (gameId: string, organizerId: string, playerId: string): PlayerGameView => {
+  const {
+    record: _,
+    chargeStatus: __,
+    charges: ___,
+    insurance: ____,
+    ...old
+  } = view(gameId, organizerId, playerId);
+  return old;
+};
 
 const byGameAndPlayer = (views: readonly PlayerGameView[]) =>
   views.toSorted((a, b) =>
@@ -524,6 +574,22 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       await repository.playerViews.remove("g1");
       await repository.playerViews.remove("none");
       expect(await repository.playerViews.list()).toEqual([]);
+    });
+
+    it("keeps a copy's record, charges and insurance, and a copy written before it had them", async () => {
+      await repository.games.save(game("g1", me, 1));
+      await repository.players.save(player("p1", me, "Ann"));
+      await repository.players.save(player("p2", me, "Bob"));
+      await repository.playerViews.replace("g1", [view("g1", me, "p1"), oldView("g1", me, "p2")]);
+      const kept = byGameAndPlayer(await repository.playerViews.list());
+      expect(kept).toEqual([view("g1", me, "p1"), oldView("g1", me, "p2")]);
+      expect(kept[1]).not.toHaveProperty("record");
+      expect(kept[1]).not.toHaveProperty("charges");
+
+      // A player with no entries or charges keeps them empty
+      const empty = { ...view("g1", me, "p1"), record: [], charges: [] };
+      await repository.playerViews.replace("g1", [empty]);
+      expect(await repository.playerViews.list()).toEqual([empty]);
     });
 
     it("keeps players' copies out of a backup, and takes only copies of the game named", async () => {

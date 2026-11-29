@@ -3,16 +3,19 @@ import {
   cents,
   DEFAULT_GAME_SETTINGS,
   DEFAULT_RAKE_RULE,
+  type Game,
+  gameSummary,
   INSURANCE_PLAYER_ID,
   type LedgerEvent,
   OPTIMAL_PLAN,
   ORGANIZER_PLAYER_ID,
+  playerGameViews,
   RAKE_PLAYER_ID,
   RULE_30,
 } from "@holdem-knight/core";
 import { describe, expect, it } from "vitest";
 
-import { parseBackup, serializeBackup } from "./backup";
+import { parseBackup, playerGameViewSchema, serializeBackup } from "./backup";
 
 const data: BackupData = {
   games: [
@@ -693,5 +696,73 @@ describe("backup file", () => {
       (backup.ledgerEvents as [unknown, { reversedEventId: string }])[1].reversedEventId = "nope";
     });
     expect(parseBackup(missingEvent)).toEqual({ ok: false, issue: "invalid" });
+  });
+});
+
+describe("a player's copy of a game", () => {
+  const MIN = 60_000;
+  const game: Game = {
+    id: "g",
+    organizerId: "me",
+    currency: "CNY",
+    smallBlindChips: 5,
+    bigBlindChips: 10,
+    chipRatio: { chips: 1, amount: cents(100) },
+    handChips: 1000,
+    status: "settled",
+    createdAt: 0,
+    settledAt: 120 * MIN,
+    timer: { elapsedMs: 120 * MIN, runs: [{ from: 0, to: 120 * MIN }] },
+    wage: { hourly: cents(2500), unitMinutes: 15, rounding: "up" },
+    tableFee: { amount: cents(5000), minMinutes: 30 },
+    insurance: RULE_30,
+    insuranceOwner: "a",
+    waivedCharges: [{ playerId: "a", kind: "table_fee" }],
+  };
+  const meta = (id: string, minute: number) => ({
+    id,
+    organizerId: "me",
+    gameId: "g",
+    occurredAt: minute * MIN,
+  });
+  const events: LedgerEvent[] = [
+    { ...meta("e1", 0), type: "buy_in", playerId: "a", chips: 1000 },
+    { ...meta("e2", 0), type: "buy_in", playerId: "b", chips: 1000 },
+    { ...meta("e3", 0), type: "buy_in", playerId: INSURANCE_PLAYER_ID, chips: 1000 },
+    { ...meta("e4", 10), type: "rebuy", playerId: "a", chips: 1000 },
+    { ...meta("e5", 60), type: "cash_out", playerId: "b", chips: 500 },
+    { ...meta("e6", 90), type: "cash_out", playerId: "a", chips: 2300 },
+    { ...meta("e7", 90), type: "cash_out", playerId: INSURANCE_PLAYER_ID, chips: 1200 },
+  ];
+  const clock = { now: 120 * MIN, minuteOfDay: () => 0 };
+  const [copy] = playerGameViews(
+    game,
+    gameSummary(game, events, { clock, day: "2026-11-29" }),
+    { events, clock },
+    new Map([["a", "阿安"]]),
+  );
+  if (!copy) throw new Error("No copy of A");
+
+  it("takes a copy with its record, charges and insurance, and one written before it had them", () => {
+    expect(copy.record).toHaveLength(3);
+    expect(copy.charges?.some((c) => c.waived)).toBe(true);
+    expect(copy.insurance).toBeDefined();
+    expect(playerGameViewSchema.parse(copy)).toEqual(copy);
+    const { record: _, chargeStatus: __, charges: ___, insurance: ____, ...old } = copy;
+    expect(playerGameViewSchema.parse(old)).toEqual(old);
+  });
+
+  it("keeps whose an entry is out of what is written, and refuses the host's rake", () => {
+    const [entry] = copy.record ?? [];
+    if (!entry) throw new Error("No entry");
+    const parsed = playerGameViewSchema.parse({
+      ...copy,
+      record: [{ ...entry, playerId: "b" }],
+      charges: [{ ...copy.charges?.[0], playerId: "b" }],
+    });
+    expect(parsed.record).toEqual([entry]);
+    expect(parsed.charges).toEqual([copy.charges?.[0]]);
+    const raked = { ...copy, record: [{ ...entry, kind: "rake" }] };
+    expect(playerGameViewSchema.safeParse(raked).success).toBe(false);
   });
 });

@@ -130,10 +130,46 @@ describe("currentSummaries", () => {
     await currentSummaries(books);
     await books.playerViews.remove("g");
     const listByGame = vi.spyOn(books.ledger, "listByGame");
+    const save = vi.spyOn(books.gameSummaries, "save");
     await currentSummaries(books);
-    // From the summary kept, with no ledger read
-    expect(listByGame).not.toHaveBeenCalled();
+    // From the summary kept, which stays as it is, and the game's ledger read once
+    expect(save).not.toHaveBeenCalled();
+    expect(listByGame).toHaveBeenCalledTimes(1);
     expect(await books.playerViews.list()).toHaveLength(2);
+  });
+
+  it("holds each player's record and charges in their copy", async () => {
+    await currentSummaries(books);
+    const a = (await books.playerViews.list()).find((v) => v.playerId === "a");
+    expect(a?.record?.map(({ id, kind, chips }) => [id, kind, chips])).toEqual([
+      ["e1", "buy_in", 1000],
+      ["e3", "cash_out", 1500],
+    ]);
+    expect(a?.charges).toEqual([{ kind: "table_fee", amount: 5000, waived: false }]);
+    expect(a?.chargeStatus).toMatchObject({ seatedMs: 3_600_000, tableFee: 5000 });
+    expect(a?.result.tableFee).toBe(5000);
+    expect(JSON.stringify(a)).not.toMatch(/"e2"|"e4"|"b"/);
+  });
+
+  it("writes again the copies written before they held the record, and only once", async () => {
+    await currentSummaries(books);
+    const current = await books.playerViews.list();
+    // As copies written before this were kept, for a game settled before it
+    const old = current.map(({ record: _, chargeStatus: __, charges: ___, ...view }) => view);
+    await books.playerViews.replace("g", old);
+    const save = vi.spyOn(books.gameSummaries, "save");
+    const replace = vi.spyOn(books.playerViews, "replace");
+
+    await currentSummaries(books);
+    expect(save).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledTimes(1);
+    const sorted = (views: readonly { playerId: string }[]) =>
+      views.toSorted((x, y) => x.playerId.localeCompare(y.playerId));
+    expect(sorted(await books.playerViews.list())).toEqual(sorted(current));
+
+    // Current now, so they are not written again
+    await currentSummaries(books);
+    expect(replace).toHaveBeenCalledTimes(1);
   });
 
   it("writes the copies again with their summary, and not for a name changed alone", async () => {

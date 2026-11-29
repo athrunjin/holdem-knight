@@ -35,17 +35,24 @@ const namesOf = (players: readonly Player[]): PlayerNames =>
   new Map(players.map(({ id, name }) => [id, name]));
 
 /**
- * The copies of a settled game that its players read, cut from its summary (ADR 0055): one for
- * every player in it but the host's own record. Only records the books have get one: the right to
- * read a copy follows a record, and the account refuses a copy of a record it does not have.
+ * The copies of a settled game that its players read, cut from its summary and its ledger (ADR
+ * 0055): one for every player in it but the host's own record, with what their card on the
+ * settlement page is made of: their entries of the game's record, their charges and the insurance
+ * they take. Only records the books have get one: the right to read a copy follows a record,
+ * and the account refuses a copy of a record it does not have.
  */
 export function viewsOf(
   game: Game,
   summary: GameSummary,
+  events: readonly LedgerEvent[],
   players: readonly Player[],
 ): PlayerGameView[] {
   const names = namesOf(players);
-  return playerGameViews(game, summary, names).filter(({ playerId }) => names.has(playerId));
+  // The clock the summary is made with, so the copies' charges are the summary's
+  const source = { events, clock: chargeClock(game) };
+  return playerGameViews(game, summary, source, names).filter(({ playerId }) =>
+    names.has(playerId),
+  );
 }
 
 /**
@@ -59,7 +66,7 @@ async function followGame(game: Game, events: readonly LedgerEvent[]) {
       const summary = summarize(game, events);
       await repository.gameSummaries.save(summary);
       const players = await repository.players.list();
-      await repository.playerViews.replace(game.id, viewsOf(game, summary, players));
+      await repository.playerViews.replace(game.id, viewsOf(game, summary, events, players));
     } else {
       await repository.gameSummaries.remove(game.id);
       await repository.playerViews.remove(game.id);
@@ -140,7 +147,9 @@ export function useMarkTransfers() {
  * is no longer settled goes.
  *
  * The players' copies of each game follow its summary the same way (ADR 0055): written again
- * where they are missing or were cut from another summary, and gone with the summary.
+ * where they are missing, were cut from another summary or were written before copies held the
+ * player's record, and gone with the summary. Copies are written again on their own, with the
+ * summary left as it is.
  */
 export async function currentSummaries(books: Repository = repository): Promise<GameSummary[]> {
   const [games, kept, views] = await Promise.all([
@@ -151,12 +160,19 @@ export async function currentSummaries(books: Repository = repository): Promise<
   ]);
   const byGame = new Map(kept.map((summary) => [summary.id, summary]));
   const settled = games.filter((game) => game.status === "settled");
+  // Each game's ledger read once, by its summary and its copies alike
+  const ledgers = new Map<string, Promise<LedgerEvent[]>>();
+  const ledgerOf = (gameId: string) => {
+    const read = ledgers.get(gameId) ?? books.ledger.listByGame(gameId);
+    ledgers.set(gameId, read);
+    return read;
+  };
 
   const summaries = await Promise.all(
     settled.map(async (game) => {
       const summary = byGame.get(game.id);
       if (summary && isSummaryCurrent(game, summary)) return summary;
-      const made = summarize(game, await books.ledger.listByGame(game.id));
+      const made = summarize(game, await ledgerOf(game.id));
       // Shown even if it cannot be kept this time
       await books.gameSummaries.save(made).catch(() => undefined);
       return made;
@@ -168,7 +184,7 @@ export async function currentSummaries(books: Repository = repository): Promise<
     ...kept
       .filter(({ id }) => !settledIds.has(id))
       .map(({ id }) => books.gameSummaries.remove(id).catch(() => undefined)),
-    ...(views ? [followViews(books, settled, summaries, views)] : []),
+    ...(views ? [followViews(books, settled, summaries, views, ledgerOf)] : []),
   ]);
   return summaries;
 }
@@ -182,6 +198,7 @@ async function followViews(
   settled: readonly Game[],
   summaries: readonly GameSummary[],
   views: readonly PlayerGameView[],
+  ledgerOf: (gameId: string) => Promise<LedgerEvent[]>,
 ) {
   const players = await books.players.list().catch(() => undefined);
   if (!players) return;
@@ -201,9 +218,14 @@ async function followViews(
   const left = [...viewsByGame.keys()].filter((id) => !settledIds.has(id));
 
   await Promise.all([
-    ...stale.map(({ game, summary }) =>
-      books.playerViews.replace(game.id, viewsOf(game, summary, players)).catch(() => undefined),
-    ),
+    ...stale.map(async ({ game, summary }) => {
+      try {
+        const events = await ledgerOf(game.id);
+        await books.playerViews.replace(game.id, viewsOf(game, summary, events, players));
+      } catch {
+        // Made again the next time the summaries are brought up to date
+      }
+    }),
     ...left.map((id) => books.playerViews.remove(id).catch(() => undefined)),
   ]);
 }
