@@ -217,6 +217,49 @@ describe("playerGameView", () => {
     ]);
   });
 
+  it("gives a player who collects every party's whole result as a transfer, the seats' among them", () => {
+    // A +200, B -200, C -300, the insurance seat +200 apart, and 100 of rake: in balance
+    const events = [
+      buy("a", 0, 1000),
+      buy("b", 0, 1000),
+      buy("c", 0, 1000),
+      buy(INSURANCE_PLAYER_ID, 0, 1000),
+      rake(100),
+      leave("b", 60, 800),
+      leave("c", 90, 700),
+      leave("a", 120, 1200),
+      leave(INSURANCE_PLAYER_ID, 130, 1200),
+    ];
+    const tableFee = { amount: cents(5000), minMinutes: 0 };
+    const settled = game({
+      collectorId: "c",
+      tableFee,
+      rake: DEFAULT_RAKE_RULE,
+      insurance: RULE_30,
+      insuranceOwner: INSURANCE_PLAYER_ID,
+    });
+    const { summary, view } = viewOf(settled, events, "c");
+    // Pinned on purpose (ADR 0055): what the collector reads here is a decision, not an accident
+    expect(view).toMatchObject({
+      plan: "player",
+      collecting: true,
+      difference: 0,
+      playerCount: 3,
+      terms: { tableFee, rake: DEFAULT_RAKE_RULE, insurance: RULE_30 },
+      result: { playerId: "c", chipNet: -30000, tableFee: 5000, total: -35000 },
+    });
+    expect(view.transfers).toEqual([
+      { direction: "receive", amount: 25000, with: "player", withName: "小白", done: false },
+      { direction: "pay", amount: 15000, with: "player", withName: "阿安", done: false },
+      // The insurance seat's result, and the host's: the rake and the table fees
+      { direction: "pay", amount: 20000, with: "insurance", done: false },
+      { direction: "pay", amount: 25000, with: "organizer", withName: "老王", done: false },
+    ]);
+    expect(summary.income.rake + summary.income.tableFee).toBe(25000);
+    const written = JSON.stringify(view);
+    expect(written).not.toMatch(/income|absorbed|insuranceOwnerId|"a"|"b"/);
+  });
+
   it("keeps a transfer made or set down as a bad debt, with when", () => {
     const base = game({ tableFee: { amount: cents(100), minMinutes: 0 } });
     const summary = gameSummary(base, played(), context);
