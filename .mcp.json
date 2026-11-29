@@ -10,7 +10,9 @@
         "--headless",
         "--isolated",
         "--output-dir",
-        "gan-harness/screenshots"
+        "gan-harness/screenshots",
+        "--image-responses",
+        "omit"
       ]
     }
   }
