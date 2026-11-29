@@ -259,7 +259,7 @@ export const myAssignmentsKey = (userId: string) => ["assignments", "mine", user
  * had nothing, meaning not known. A read never fails, so a page shows nothing new of the
  * assignments, and the alert that the books could not be read never counts them.
  */
-const known = <T>(client: QueryClient, key: readonly unknown[]): T | null =>
+export const known = <T>(client: QueryClient, key: readonly unknown[]): T | null =>
   client.getQueryData<T | null>(key) ?? null;
 
 /**
@@ -343,7 +343,7 @@ export const myAssignmentsQuery = (userId: string) =>
  * Assignment reads answer at once, also offline, where they keep what they had (`known`); they are
  * read again when the connection is back.
  */
-const READ = { retry: false, networkMode: "always", refetchOnReconnect: true } as const;
+export const READ = { retry: false, networkMode: "always", refetchOnReconnect: true } as const;
 
 /**
  * The assignments of the space whose books are in use, where they are an account's; for a guest,
