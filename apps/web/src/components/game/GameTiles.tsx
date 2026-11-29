@@ -37,9 +37,12 @@ export function formatStart(time: number) {
  */
 export function GameHostLine({
   game,
+  host,
   end,
 }: {
   game: Pick<Game, "organizerId" | "createdAt">;
+  /** What the host is called, where it is not the name of a space of the books in use. */
+  host?: string;
   /** Small text at the right end of the line, over the last box. */
   end?: ReactNode;
 }) {
@@ -48,7 +51,7 @@ export function GameHostLine({
     <div className="mt-1 mb-1 flex items-end justify-between gap-2 pb-0.5 leading-none">
       <p className="flex min-w-0 items-end gap-1.5 text-sm leading-none whitespace-nowrap text-muted tabular-nums">
         <span className="truncate text-lg leading-none font-semibold text-white">
-          {organizerNameOf(game)}
+          {host ?? organizerNameOf(game)}
         </span>
         <span className="shrink-0 pb-px">· {formatStart(game.createdAt)}</span>
       </p>
@@ -149,12 +152,23 @@ function useCashOrChips(game: Pick<Game, "chipRatio" | "currency">) {
 
 type TileGame = Pick<Game, "chipRatio" | "currency" | "handChips">;
 
-/** Everything bought in: how many Buy-ins, then their cash value or, after a tap, their chips. */
-export function BuyInTile({ game, boughtChips }: { game: TileGame; boughtChips: number }) {
+/**
+ * Everything bought in: how many Buy-ins, then their cash value or, after a tap, their chips.
+ * `readOnly`, on a page with nothing to tap but what opens, it stays in cash and is no button.
+ */
+export function BuyInTile({
+  game,
+  boughtChips,
+  readOnly = false,
+}: {
+  game: TileGame;
+  boughtChips: number;
+  readOnly?: boolean;
+}) {
   const { show, labelRef, hint, toggle, mark } = useCashOrChips(game);
   const { handChips } = game;
-  return (
-    <button type="button" onClick={toggle} className={cn(tileClass, "relative")}>
+  const body = (
+    <>
       {mark}
       <span ref={labelRef} className={labelClass}>
         {t.game.gameTiles.totalBuyIn(
@@ -164,6 +178,12 @@ export function BuyInTile({ game, boughtChips }: { game: TileGame; boughtChips: 
       <span className="block">
         <Figure text={show(boughtChips)} />
       </span>
+    </>
+  );
+  if (readOnly) return <div className={cn(tileClass, "relative")}>{body}</div>;
+  return (
+    <button type="button" onClick={toggle} className={cn(tileClass, "relative")}>
+      {body}
       <span className="sr-only">{hint}</span>
     </button>
   );
@@ -174,7 +194,16 @@ export function BuyInTile({ game, boughtChips }: { game: TileGame; boughtChips: 
  * so in red over how far and which way: more chips on the table than were bought, or fewer. A tap
  * switches that figure between cash and chips, apart from the Buy-in box.
  */
-export function BalanceTile({ game, balanceChips }: { game: TileGame; balanceChips: number }) {
+export function BalanceTile({
+  game,
+  balanceChips,
+  readOnly = false,
+}: {
+  game: TileGame;
+  balanceChips: number;
+  /** In cash, and no button, as the Buy-in box `readOnly` */
+  readOnly?: boolean;
+}) {
   const { show, labelRef, hint, toggle, mark } = useCashOrChips(game);
   if (balanceChips === 0) {
     return (
@@ -184,8 +213,8 @@ export function BalanceTile({ game, balanceChips }: { game: TileGame; balanceChi
       </div>
     );
   }
-  return (
-    <button type="button" onClick={toggle} className={cn(tileClass, "relative text-loss")}>
+  const body = (
+    <>
       {mark}
       <span ref={labelRef} className="flex items-center justify-center text-xs whitespace-nowrap">
         {t.game.gameTiles.notBalanced}
@@ -197,6 +226,12 @@ export function BalanceTile({ game, balanceChips }: { game: TileGame; balanceChi
           lead={balanceChips > 0 ? t.game.gameTiles.over : t.game.gameTiles.short}
         />
       </span>
+    </>
+  );
+  if (readOnly) return <div className={cn(tileClass, "relative text-loss")}>{body}</div>;
+  return (
+    <button type="button" onClick={toggle} className={cn(tileClass, "relative text-loss")}>
+      {body}
       <span className="sr-only">{hint}</span>
     </button>
   );

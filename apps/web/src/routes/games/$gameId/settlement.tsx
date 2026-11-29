@@ -34,7 +34,7 @@ import {
   splitLine,
 } from "@/components/game/chargeLines";
 import { GameBlindsCash, GameOptionLine, GameTitle } from "@/components/game/GameOptions";
-import { GameRules, hasGameRules } from "@/components/game/GameRules";
+import { GameRulesPanel, hasGameRules } from "@/components/game/GameRules";
 import {
   InsuranceRow,
   RakeRow,
@@ -46,7 +46,6 @@ import { SettlementSummary } from "@/components/game/SettlementSummary";
 import { imageCard, imageHeader, imageRecord } from "@/components/game/settlementImage";
 import type { TransferPlan } from "@/components/game/TransferPlanPicker";
 import { Transfers } from "@/components/game/Transfers";
-import { InfoButton } from "@/components/InfoButton";
 import { Modal } from "@/components/insurance/Modal";
 import { Page } from "@/components/Page";
 import { organizerNameOf } from "@/data";
@@ -55,7 +54,7 @@ import { useLedger } from "@/data/ledger";
 import { usePlayers } from "@/data/players";
 import { useSaveSettlement } from "@/data/summaries";
 import { t } from "@/i18n";
-import { CHARGE_CLOCK_RULE, chargeClock, chargeRuleSections } from "@/lib/charges";
+import { chargeClock } from "@/lib/charges";
 import { formatSignedChips } from "@/lib/chips";
 import { cn } from "@/lib/cn";
 import { formatGameAmount, formatGameMoney } from "@/lib/currency";
@@ -116,7 +115,6 @@ function SettlementPage() {
   // Settled in one place, which a settled game's summary is kept from too (ADR 0049)
   const books = settleBooks(game, events, chargeClock(game));
   const { ledger, charges } = books;
-  const ruleSections = chargeRuleSections(game, game.currency);
   const nameOf = gameNameOf(players, game, events);
   const nameSuffixOf = gameNameSuffixOf(players, events);
   const initialsOf = gameInitialsOf(players);
@@ -141,37 +139,7 @@ function SettlementPage() {
       }
     >
       {/* The game's settings, to read only: they are changed from the game page */}
-      {rulesOpen && (
-        <section
-          aria-label={t.common.settings}
-          className="mb-3 flex items-start justify-between gap-2 rounded-xl border border-line bg-surface px-3 pt-2 pb-1"
-        >
-          {hasGameRules(game) ? (
-            <GameRules game={game} charges={charges} />
-          ) : (
-            <p className="pb-1 text-xs text-muted">
-              {t.gamePages.settlement.thisGameHasNoInsuranceDealer}
-            </p>
-          )}
-          {ruleSections.length > 0 && (
-            <InfoButton title={t.gamePages.settlement.charges} small>
-              <div className="flex flex-col gap-2 text-sm">
-                {ruleSections.map(({ title, lines }) => (
-                  <section key={title}>
-                    <h4 className="font-medium">{title}</h4>
-                    {lines.map((line) => (
-                      <p key={line} className="text-muted">
-                        {line}
-                      </p>
-                    ))}
-                  </section>
-                ))}
-                <p className="text-xs text-muted">{CHARGE_CLOCK_RULE}</p>
-              </div>
-            </InfoButton>
-          )}
-        </section>
-      )}
+      {rulesOpen && <GameRulesPanel game={game} charges={charges} />}
       {seated.length > 0 ? (
         <Notice gameId={gameId}>
           {t.gamePages.settlement.stillAtTheTableEveryoneHas(

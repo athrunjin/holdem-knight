@@ -235,14 +235,13 @@ describe("currentSummaries", () => {
     const current = await books.playerViews.list();
     expect(current.every((view) => view.tableBoughtChips !== undefined)).toBe(true);
     // One without the two figures, and one marked as written without its lines and without them
-    const old = current.map(
-      ({ tableBoughtChips: _, differenceChips: __, ...view }, i) =>
-        i === 0
-          ? (({ record: ___, chargeStatus: ____, charges: _____, ...bare }) => ({
-              ...bare,
-              linesLeftOut: true as const,
-            }))(view)
-          : view,
+    const old = current.map(({ tableBoughtChips: _, differenceChips: __, ...view }, i) =>
+      i === 0
+        ? (({ record: ___, chargeStatus: ____, charges: _____, ...bare }) => ({
+            ...bare,
+            linesLeftOut: true as const,
+          }))(view)
+        : view,
     );
     await books.playerViews.replace("g", old);
     const replace = vi.spyOn(books.playerViews, "replace");
