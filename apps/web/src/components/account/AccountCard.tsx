@@ -130,7 +130,7 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
                 setNameIssue(undefined);
                 rename.reset();
               }}
-              className="min-h-11 shrink-0 text-sm font-medium text-highlight disabled:opacity-60"
+              className="min-h-11 min-w-11 shrink-0 text-sm font-medium text-highlight disabled:opacity-60"
             >
               {t.me.account.rename}
             </button>
