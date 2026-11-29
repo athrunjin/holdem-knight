@@ -61,6 +61,10 @@ ${b} game settings use it. Games started from them will follow the new values.`,
   currency: {
     australianDollar: "Australian dollar",
     chineseYuan: "Chinese yuan",
+    shortUnits: {
+      large: { whole: 1_000_000, unit: "M" },
+      small: { whole: 1_000, unit: "K" },
+    },
   },
   playerName: {
     enterAName: "Enter a name",

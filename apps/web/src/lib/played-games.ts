@@ -1,4 +1,5 @@
 import {
+  add,
   type Cents,
   type ChipRatio,
   type Currency,
@@ -65,24 +66,24 @@ const optionsOf = (rules: Partial<Record<GameOption, unknown>>): PlayedOption[] 
 
 /** One part of what a played game came to for the account, as its row spells it out. */
 export interface PlayedPart {
-  readonly key: "play" | "shared" | "insurance" | "wage" | "tableFee";
+  readonly key: "play" | "shared" | "wage" | "tableFee";
   readonly amount: Cents;
 }
 
 /**
  * What a played game came to for the account, its row's `total`, and the parts it is made of in
- * the order the row spells them out: the chips, the share of a split difference, the insurance
- * result of the player who takes it, then the wages and the table fee as what they took off. Only
- * the parts that are not 0; with the chips alone there is nothing to spell out, and none at all.
+ * the order the row spells them out: what the chips came to, with the insurance result of the
+ * player who takes it counted in, the share of a split difference, then the wages and the table
+ * fee as what they took off. Only the parts that are not 0; with the chips alone there is nothing
+ * to spell out, and none at all.
  */
 export function playedParts(row: SummaryPlayer): {
   readonly total: Cents;
   readonly parts: readonly PlayedPart[];
 } {
   const parts: PlayedPart[] = [
-    { key: "play", amount: row.chipNet },
+    { key: "play", amount: add(row.chipNet, row.insurance) },
     { key: "shared", amount: row.share },
-    { key: "insurance", amount: row.insurance },
     { key: "wage", amount: cents(-row.wage) },
     { key: "tableFee", amount: cents(-row.tableFee) },
   ];

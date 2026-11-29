@@ -66,10 +66,9 @@ export const gamePages = {
   list: {
     all: "全部",
     unsettled: "未结清",
-    asPlayer: "下场",
+    // A row's part for what the chips came to: the Host's own play, or a player's with its insurance
+    chips: "筹码",
     shared: "分摊",
-    // A played game's figure: what the chips came to, its first part
-    fromPlay: "打牌",
     // A played game's corner marks: a transfer of the player's still to pay, or to receive
     toPay: "待交付",
     toReceive: "待收款",

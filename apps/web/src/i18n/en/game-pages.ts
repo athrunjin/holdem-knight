@@ -71,10 +71,9 @@ export const gamePages: Messages["gamePages"] = {
   list: {
     all: "All",
     unsettled: "Unsettled",
-    asPlayer: "As player",
+    // A row's part for what the chips came to: the Host's own play, or a player's with its insurance
+    chips: "Chips",
     shared: "Split",
-    // A played game's figure: what the chips came to, its first part
-    fromPlay: "Play",
     // A played game's corner marks: a transfer of the player's still to pay, or to receive
     toPay: "To pay",
     toReceive: "To receive",

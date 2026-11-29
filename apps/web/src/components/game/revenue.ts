@@ -19,7 +19,7 @@ export function revenueOf(summary: GameSummary) {
   const parts: { key: string; label: string; className: string; amount: Cents }[] = [
     {
       key: "asPlayer",
-      label: t.gamePages.list.asPlayer,
+      label: t.gamePages.list.chips,
       className: "text-muted",
       // Without their share of a difference, which has its own place at the end
       amount: cents((own?.total ?? 0) - (own?.share ?? 0)),

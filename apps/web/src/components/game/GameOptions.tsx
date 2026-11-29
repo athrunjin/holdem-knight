@@ -1,6 +1,7 @@
 import { chipsToCents, type Game } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
 import { Settings } from "lucide-react";
+import type { Ref } from "react";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -32,15 +33,41 @@ export function gameOptions(game: OptionsOf, shown: readonly GameOption[] = GAME
   }));
 }
 
-/** One small colored label per option that is on. The caller lays them out. */
-export function GameOptions({ game }: { game: Game }) {
-  return gameOptions(game)
-    .filter((option) => option.on)
-    .map(({ label, className }) => (
-      <span key={label} className={cn("text-xs font-medium", className)}>
-        {label}
-      </span>
-    ));
+/** The options of a game that are on, in their fixed order. */
+export const optionsOn = (game: OptionsOf): GameOption[] =>
+  GAME_OPTIONS.filter((option) => game[option] !== undefined);
+
+/**
+ * The options that are on as a game's row names them: a small block of colored words that only
+ * remind the reader they were on, on one line, or two by two where there are four and the row
+ * says so (`inLine` false), filling by rows in their fixed order. It takes its own narrow width
+ * and never grows; with none, nothing.
+ */
+export function GameOptionBlock({
+  options,
+  inLine = true,
+  ref,
+}: {
+  options: readonly GameOption[];
+  inLine?: boolean;
+  ref?: Ref<HTMLSpanElement>;
+}) {
+  if (options.length === 0) return null;
+  return (
+    <span
+      ref={ref}
+      className={cn(
+        "grid shrink-0 gap-x-1.5 gap-y-px text-[11px] leading-[14px] font-medium whitespace-nowrap",
+        options.length === 4 && !inLine ? "grid-cols-[auto_auto]" : "grid-flow-col",
+      )}
+    >
+      {options.map((option) => (
+        <span key={option} className={OPTION_MARKS[option].className}>
+          {OPTION_MARKS[option].label}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 /** A game page's title: the blinds in chips. */
