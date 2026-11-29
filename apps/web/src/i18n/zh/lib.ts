@@ -59,6 +59,11 @@ export const lib = {
   currency: {
     australianDollar: "澳元",
     chineseYuan: "人民币",
+    // A figure too long for its row, shortened by the larger unit it reaches: 125万, 1.2亿
+    shortUnits: {
+      large: { whole: 100_000_000, unit: "亿" },
+      small: { whole: 10_000, unit: "万" },
+    },
   },
   playerName: {
     enterAName: "请输入名字",

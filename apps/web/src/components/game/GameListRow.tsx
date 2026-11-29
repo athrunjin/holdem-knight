@@ -7,16 +7,17 @@ import {
 } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { useGameSummaries } from "@/data/summaries";
 import { localeTag, t } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { formatGameMoney } from "@/lib/currency";
+import { type Fitted, figureForms, fitFigure } from "@/lib/fit-figure";
+import type { GameOption } from "@/lib/game-history";
 import { hasBadDebt, owesTransfers } from "@/lib/game-history";
 import { leaveList } from "@/lib/list-return";
 import type { PlayedPart, PlayedRow } from "@/lib/played-games";
-import { GameOptions, OPTION_MARKS } from "./GameOptions";
+import { GameOptionBlock, OPTION_MARKS, optionsOn } from "./GameOptions";
 import { revenueOf } from "./revenue";
 
 /** The day a game started, as 26/7/21 */
@@ -91,8 +92,8 @@ interface RowFrameProps {
   readonly currency: Currency;
   readonly smallBlindChips: number;
   readonly bigBlindChips: number;
-  /** The game's option words, after the blinds */
-  readonly options: ReactNode;
+  /** The options that are on, in their fixed order, named in a small block after the blinds */
+  readonly options: readonly GameOption[];
   /** The figure and its parts; missing for a game that has none yet */
   readonly figure?: { readonly total: Cents; readonly parts: readonly RowPart[] } | undefined;
   readonly startedAt: number;
@@ -102,16 +103,57 @@ interface RowFrameProps {
   readonly hideLabel: string;
   /** The link that opens the game, given its class and what it holds */
   readonly link: (className: string, children: ReactNode) => ReactNode;
-  /**
-   * A played game's parts: each with its sign, and as many lines as they need, opening to their
-   * height. The Host's fit one line, unsigned, and open as they always have
-   */
+  /** A played game's parts carry their signs; the Host's are written unsigned */
   readonly played?: boolean;
 }
 
+/** The figure's type: 15px where it fits, down to 12px where it must. */
+const FIGURE = { max: 15, min: 12 } as const;
+/** The parts' type: 12px where they fit, down to 10px where they must. */
+const PARTS = { max: 12, min: 10 } as const;
+/** The gap between two parts, and between a part's name and its amount, in px */
+const PART_GAP = 12;
+const LABEL_GAP = 4;
+/** The row's padding at the left and at the right, in px, which the parts' line keeps too */
+const ROW_PADDING = { left: 8, right: 16 } as const;
+
+/** How the parts are fitted, and where they end under the figure, how far it is from the row's end. */
+type PartsFit = Fitted & { readonly under?: number };
+
+/** Each of a set of elements' widths, as laid out. */
+const widthsOf = (holder: HTMLElement | null) =>
+  [...(holder?.children ?? [])].map((child) => child.getBoundingClientRect().width);
+
+/**
+ * Runs `measure` now, again whenever `watched` changes size, and once the fonts are in, since a
+ * figure is measured in them. Without the means to watch a size, on what it shows only.
+ */
+function useRefit(watched: RefObject<HTMLElement | null>, measure: () => void, key: string) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measures again on what it shows, by its key
+  useLayoutEffect(() => {
+    const element = watched.current;
+    if (!element) return;
+    measure();
+    let live = true;
+    document.fonts?.ready.then(() => live && measure());
+    const observer =
+      typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(element);
+    return () => {
+      live = false;
+      observer?.disconnect();
+    };
+  }, [key]);
+}
+
+/** Holds what a measure is hidden in: out of sight, out of a reader's way and out of the layout. */
+const MEASURE = "invisible absolute top-0 left-0 size-0 overflow-hidden";
+
 /**
  * The frame of a game's row: the marks in its corner, the link with the currency, blinds and
- * options, the figure that opens its parts, and the date it started.
+ * option block, the figure that opens its parts, and the date it started. The figure takes the
+ * room the rest leaves and fits it, smaller type first, then without its cents, then shortened;
+ * its parts open in one line under it that fits the row the same way.
  */
 function GameRowFrame({
   currency,
@@ -129,52 +171,115 @@ function GameRowFrame({
   const [open, setOpen] = useState(false);
   // Still in the page while the parts close up
   const [closing, setClosing] = useState(false);
-  const money = (value: Cents) =>
-    played ? formatGameMoney(value, currency, "exceptZero") : formatGameMoney(value, currency);
+  const shown = open || closing;
+  const partSign = played ? "exceptZero" : "auto";
+
+  // The figure, fitted to the room the blinds, the options and the date leave it
+  const forms = revenue ? figureForms(revenue.total, currency, "exceptZero") : [];
+  const roomRef = useRef<HTMLSpanElement>(null);
+  const figureRef = useRef<HTMLSpanElement>(null);
+  const figureMeasureRef = useRef<HTMLSpanElement>(null);
+  const [fitted, setFitted] = useState<Fitted>({ form: 0, size: FIGURE.max });
+  useRefit(
+    roomRef,
+    () => {
+      const room = roomRef.current;
+      const shownFigure = figureRef.current;
+      if (!room || !shownFigure) return;
+      const holder = shownFigure.parentElement;
+      // What stands beside the figure in its button: the chevron and its gap
+      const beside =
+        holder && holder !== room
+          ? holder.getBoundingClientRect().width - shownFigure.getBoundingClientRect().width
+          : 0;
+      const next = fitFigure(
+        widthsOf(figureMeasureRef.current),
+        room.getBoundingClientRect().width - beside - 1,
+        FIGURE,
+      );
+      setFitted((last) => (last.form === next.form && last.size === next.size ? last : next));
+    },
+    forms.join("|"),
+  );
+
+  // The parts, each in its forms, fitted all together to one line of the row
+  const partForms = (revenue?.parts ?? []).map((part) =>
+    figureForms(part.amount, currency, partSign),
+  );
+  const levels = Math.max(1, ...partForms.map((each) => each.length));
+  const lineRef = useRef<HTMLDivElement>(null);
+  const partsMeasureRef = useRef<HTMLSpanElement>(null);
+  const [partsFit, setPartsFit] = useState<PartsFit>({
+    form: 0,
+    size: PARTS.max,
+  });
+  useRefit(
+    lineRef,
+    () => {
+      const line = lineRef.current;
+      const room = roomRef.current;
+      if (!line || !room) return;
+      const count = revenue?.parts.length ?? 0;
+      const fixed = PART_GAP * Math.max(0, count - 1) + LABEL_GAP * count;
+      const widths = widthsOf(partsMeasureRef.current).map((width) => width - fixed);
+      const inner = line.getBoundingClientRect().width - ROW_PADDING.left - ROW_PADDING.right - 1;
+      // Ending under the figure where they fit there whole, else across the row
+      const figureEnd = figureRef.current?.getBoundingClientRect().right;
+      const under =
+        figureEnd === undefined
+          ? 0
+          : line.getBoundingClientRect().right - ROW_PADDING.right - figureEnd;
+      const first = widths[0] ?? 0;
+      const next: PartsFit =
+        under > 0 && first <= inner - under - fixed
+          ? { form: 0, size: PARTS.max, under }
+          : fitFigure(widths, inner, { ...PARTS, fixed });
+      setPartsFit((last) =>
+        last.form === next.form && last.size === next.size && last.under === next.under
+          ? last
+          : next,
+      );
+    },
+    `${shown}|${partForms.map((each) => each.join("|")).join("/")}`,
+  );
+
+  // A form shorter than the whole amount is shown, and the whole one is what a reader hears
+  const writeOut = (all: readonly string[], form: number) => {
+    const text = all[Math.min(form, all.length - 1)] ?? "";
+    const whole = all[0] ?? "";
+    return text === whole ? (
+      text
+    ) : (
+      <>
+        <span className="sr-only">{whole}</span>
+        <span aria-hidden>{text}</span>
+      </>
+    );
+  };
+
   // A gain in green with its plus, a loss in red with its minus
   const figure = revenue && (
     <span
+      ref={figureRef}
+      style={{ fontSize: `${fitted.size}px` }}
       className={cn(
-        "text-[15px] font-medium tabular-nums",
+        "font-medium whitespace-nowrap tabular-nums",
         revenue.total > 0 ? "text-win" : revenue.total < 0 ? "text-loss" : "text-muted",
       )}
     >
-      {formatGameMoney(revenue.total, currency, "exceptZero")}
-    </span>
-  );
-  const started = (
-    <span className="flex flex-col items-end text-sm leading-tight text-muted tabular-nums">
-      {STARTED_ON.format(startedAt)}
-      <span className="text-xs leading-tight">
-        {STARTED_WEEKDAY.format(startedAt)}·{STARTED_AT.format(startedAt)}
-      </span>
+      {writeOut(forms, fitted.form)}
     </span>
   );
 
-  const parts = revenue && (
-    <>
-      {/* Unrolls leftward from under the figure, where its right end stays */}
-      <ul
-        className={cn(
-          "flex min-w-0 flex-wrap justify-end gap-x-3 gap-y-0.5 pb-2 text-xs",
-          // A played row's parts stay unrolled while their rows fold them away
-          closing && !played ? "animate-roll-up-right" : "animate-unroll-left",
-        )}
-      >
-        {revenue.parts.map(({ key, label, className, amount }) => (
-          <li key={key} className="flex items-baseline gap-1 whitespace-nowrap">
-            <span className={cn("font-medium", className)}>{label}</span>
-            <span className={cn("tabular-nums", amount < 0 && "text-loss")}>{money(amount)}</span>
-          </li>
-        ))}
-      </ul>
-      {/* As wide as the chevron and the date over it, so the line ends where the figure does */}
-      <span className="invisible flex h-0 shrink-0 items-center gap-2" aria-hidden>
-        <span className="-ml-1.5 w-4" />
-        {started}
-      </span>
-    </>
-  );
+  const partItems = (form: number) =>
+    revenue?.parts.map(({ key, label, className, amount }, index) => (
+      <li key={key} className="flex items-baseline gap-1">
+        <span className={cn("font-medium", className)}>{label}</span>
+        <span className={cn("tabular-nums", amount < 0 && "text-loss")}>
+          {writeOut(partForms[index] ?? [], form)}
+        </span>
+      </li>
+    ));
 
   return (
     <li className="relative rounded-xl border border-line bg-surface">
@@ -189,68 +294,117 @@ function GameRowFrame({
           ))}
         </span>
       )}
-      <div className="flex min-h-[2.875rem] items-center justify-between gap-3 px-4 py-px">
+      {revenue && (
+        // Each form of the figure at its full size, to know which fits
+        <span ref={figureMeasureRef} className={MEASURE} aria-hidden>
+          {forms.map((form) => (
+            <span
+              key={form}
+              className="absolute font-medium whitespace-nowrap tabular-nums"
+              style={{ fontSize: `${FIGURE.max}px` }}
+            >
+              {form}
+            </span>
+          ))}
+        </span>
+      )}
+      <div className="flex min-h-[3.375rem] items-center gap-3 py-px pr-4 pl-2">
         {link(
           // The whole frame opens the game, but for the button over it
-          "flex min-w-0 flex-wrap items-baseline gap-x-2 after:absolute after:inset-0 after:rounded-xl",
+          "flex shrink-0 items-center gap-2 whitespace-nowrap after:absolute after:inset-0 after:rounded-xl",
           <>
-            <CurrencyIcon currency={currency} className="size-4.5 self-center text-muted" />
+            <CurrencyIcon currency={currency} className="size-4.5 shrink-0 text-muted" />
             <span className="font-medium">
               {smallBlindChips} / {bigBlindChips}
             </span>
-            {options}
+            <GameOptionBlock options={options} />
           </>,
         )}
-        <span className="flex shrink-0 items-center gap-2">
-          {revenue &&
-            (revenue.parts.length === 0 ? (
-              figure
-            ) : (
-              <button
-                type="button"
-                aria-expanded={open}
-                aria-label={open ? hideLabel : showLabel}
-                onClick={() => {
-                  setClosing(open);
-                  setOpen(!open);
-                }}
-                className="relative z-10 flex min-h-11 items-center gap-0.5"
-              >
-                {figure}
-                <ChevronDown
-                  className={cn(
-                    "size-4 text-muted transition-transform duration-300",
-                    open && "rotate-180",
-                  )}
-                  aria-hidden
-                />
-              </button>
-            ))}
-          {started}
+        <span className="flex min-w-0 flex-1 items-center justify-end gap-2">
+          <span ref={roomRef} className="flex min-w-0 flex-1 justify-end">
+            {revenue &&
+              (revenue.parts.length === 0 ? (
+                figure
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-label={open ? hideLabel : showLabel}
+                  onClick={() => {
+                    setClosing(open);
+                    setOpen(!open);
+                  }}
+                  className="relative z-10 flex min-h-11 items-center gap-0.5"
+                >
+                  {figure}
+                  <ChevronDown
+                    className={cn(
+                      "size-4 shrink-0 text-muted transition-transform duration-300",
+                      open && "rotate-180",
+                    )}
+                    aria-hidden
+                  />
+                </button>
+              ))}
+          </span>
+          <span className="flex shrink-0 flex-col items-end text-sm leading-tight text-muted tabular-nums">
+            {STARTED_ON.format(startedAt)}
+            <span className="text-xs leading-tight">
+              {STARTED_WEEKDAY.format(startedAt)}·{STARTED_AT.format(startedAt)}
+            </span>
+          </span>
         </span>
       </div>
-      {revenue && (open || closing) && (
+      {revenue && shown && (
         <div
           // With motion turned down the stylesheet cuts these animations short, and they still end:
           // switching them off here instead would leave the line waiting for an end that never comes
           onAnimationEnd={(event) => {
-            // A played row's parts are gone once their own fold ends, and not before
-            if (!played || event.target === event.currentTarget) setClosing(false);
+            // The parts are gone once their own fold ends, and not before
+            if (event.target === event.currentTarget) setClosing(false);
           }}
           className={cn(
-            played
-              ? cn("grid overflow-hidden", closing ? "animate-fold-rows" : "animate-unfold-rows")
-              : cn(
-                  "flex justify-end gap-2 overflow-hidden px-4",
-                  closing ? "animate-fold" : "animate-unfold",
-                ),
+            "grid overflow-hidden",
+            closing ? "animate-fold-rows" : "animate-unfold-rows",
           )}
         >
-          {played ? (
-            <div className="flex min-h-0 justify-end gap-2 overflow-hidden px-4">{parts}</div>
-          ) : (
-            parts
-          )}
+          <div className="min-h-0 overflow-hidden">
+            <div ref={lineRef} className="relative flex h-6 justify-end pr-4 pl-2">
+              {/* Each form of the parts in one line at their full size, to know which fits */}
+              <span ref={partsMeasureRef} className={MEASURE} aria-hidden>
+                {Array.from({ length: levels }, (_, form) => (
+                  <ul
+                    // biome-ignore lint/suspicious/noArrayIndexKey: one measure per form, in order
+                    key={form}
+                    className="absolute flex gap-x-3 leading-4 whitespace-nowrap"
+                    style={{ fontSize: `${PARTS.max}px` }}
+                  >
+                    {revenue.parts.map(({ key, label }, index) => (
+                      <li key={key} className="flex items-baseline gap-1">
+                        <span className="font-medium">{label}</span>
+                        <span className="tabular-nums">
+                          {partForms[index]?.[Math.min(form, (partForms[index]?.length ?? 1) - 1)]}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ))}
+              </span>
+              {/* Unrolls leftward from its right end, under the figure where it fits there */}
+              <ul
+                style={{ fontSize: `${partsFit.size}px` }}
+                className={cn(
+                  "flex min-w-0 gap-x-3 leading-4 whitespace-nowrap",
+                  closing ? "animate-roll-up-right" : "animate-unroll-left",
+                )}
+              >
+                {partItems(partsFit.form)}
+              </ul>
+              {partsFit.under !== undefined && (
+                <span className="shrink-0" style={{ width: `${partsFit.under}px` }} aria-hidden />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </li>
@@ -259,9 +413,8 @@ function GameRowFrame({
 
 /** How each part of a played game's figure is named, and its color, as the Host row names them. */
 const PLAYED_PARTS: Record<PlayedPart["key"], { label: string; className: string }> = {
-  play: { label: t.gamePages.list.fromPlay, className: "text-muted" },
+  play: { label: t.gamePages.list.chips, className: "text-muted" },
   shared: { label: t.gamePages.list.shared, className: "text-muted" },
-  insurance: OPTION_MARKS.insurance,
   wage: OPTION_MARKS.wage,
   tableFee: OPTION_MARKS.tableFee,
 };
@@ -288,11 +441,7 @@ function PlayedGameRow({ game }: { game: PlayedRow }) {
       currency={game.currency}
       smallBlindChips={game.smallBlindChips}
       bigBlindChips={game.bigBlindChips}
-      options={game.options.map((option) => (
-        <span key={option} className={cn("text-xs font-medium", OPTION_MARKS[option].className)}>
-          {OPTION_MARKS[option].label}
-        </span>
-      ))}
+      options={game.options}
       figure={{
         total: game.total,
         parts: game.parts.map(({ key, amount }) => ({ key, amount, ...PLAYED_PARTS[key] })),
@@ -360,7 +509,7 @@ function GameRow({ game, fromIncome = false, playerId, back }: GameRowProps) {
       currency={game.currency}
       smallBlindChips={game.smallBlindChips}
       bigBlindChips={game.bigBlindChips}
-      options={<GameOptions game={game} />}
+      options={optionsOn(game)}
       figure={revenue}
       startedAt={game.createdAt}
       marks={marks}

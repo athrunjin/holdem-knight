@@ -1,4 +1,5 @@
 import {
+  add,
   cents,
   DEFAULT_RAKE_RULE,
   type Game,
@@ -13,6 +14,7 @@ import {
   RULE_30,
   type SummaryPlayer,
 } from "@holdem-knight/core";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { t } from "@/i18n";
 import {
@@ -343,18 +345,24 @@ describe("playedParts", () => {
       const row = playedRow(game);
       expect(row.total).toBe(game.players[0]?.total);
       // With nothing to spell out, the chips are the whole of it
-      expect(row.parts.length > 0 ? sum(row.parts) : game.players[0]?.chipNet).toBe(row.total);
+      const seat = game.players[0];
+      expect(
+        row.parts.length > 0 ? sum(row.parts) : seat && add(seat.chipNet, seat.insurance),
+      ).toBe(row.total);
       // Never a part of 0
       expect(row.parts.every(({ amount }) => amount !== 0)).toBe(true);
     }
   });
 
-  it("gives the insurance owner its result, and takes the charges off as costs", () => {
-    const c = playedRow(games.find(({ spaceId }) => spaceId === "space-c") as PlayedGame);
-    // Its share of the split is 0, and left out
-    expect(c.parts.map(({ key }) => key)).toEqual(["play", "insurance", "wage", "tableFee"]);
+  it("counts the insurance owner's result in its chips, and takes the charges off as costs", () => {
+    const game = games.find(({ spaceId }) => spaceId === "space-c") as PlayedGame;
+    const c = playedRow(game);
+    // Its share of the split is 0, and left out; the insurance has no part of its own
+    expect(c.parts.map(({ key }) => key)).toEqual(["play", "wage", "tableFee"]);
     const amounts = Object.fromEntries(c.parts.map(({ key, amount }) => [key, amount]));
-    expect(amounts.insurance).toBeGreaterThan(0);
+    const seat = game.players[0] as SummaryPlayer;
+    expect(seat.insurance).toBeGreaterThan(0);
+    expect(amounts.play).toBe(seat.chipNet + seat.insurance);
     expect(amounts.wage).toBeLessThan(0);
     expect(amounts.tableFee).toBeLessThan(0);
     expect(sum(c.parts)).toBe(c.total);
@@ -400,6 +408,60 @@ describe("playedParts", () => {
       { key: "play", amount: 160000 },
       { key: "wage", amount: -3000 },
     ]);
+  });
+
+  it("counts a player's insurance result in what the chips came to, so the parts still add up", () => {
+    // 阿杰 loses ¥50 in chips, wins ¥20 on the insurance, takes ¥2.05 of a split and pays both charges
+    const taken = {
+      ...row("x", -5000),
+      insurance: cents(2000),
+      share: cents(205),
+      wage: cents(12000),
+      tableFee: cents(5000),
+      total: cents(-19795),
+    };
+    expect(playedParts(taken)).toEqual({
+      total: -19795,
+      parts: [
+        { key: "play", amount: -3000 },
+        { key: "shared", amount: 205 },
+        { key: "wage", amount: -12000 },
+        { key: "tableFee", amount: -5000 },
+      ],
+    });
+    // An insurance result that evens out the chips leaves nothing of them
+    const evened = { ...row("x", -2000), insurance: cents(2000), wage: cents(1000) };
+    expect(playedParts({ ...evened, total: cents(-1000) }).parts).toEqual([
+      { key: "wage", amount: -1000 },
+    ]);
+  });
+
+  it("spells out parts that add up to the total, whatever the row holds", () => {
+    const amount = fc.integer({ min: -10_000_000, max: 10_000_000 });
+    const charge = fc.integer({ min: 0, max: 1_000_000 });
+    fc.assert(
+      fc.property(
+        amount,
+        amount,
+        amount,
+        charge,
+        charge,
+        (chipNet, insurance, share, wage, fee) => {
+          const total = cents(chipNet + insurance + share - wage - fee);
+          const seat: SummaryPlayer = {
+            ...row("x", chipNet),
+            insurance: cents(insurance),
+            share: cents(share),
+            wage: cents(wage),
+            tableFee: cents(fee),
+            total,
+          };
+          const { parts } = playedParts(seat);
+          expect(parts.some(({ key }) => (key as string) === "insurance")).toBe(false);
+          expect(parts.length > 0 ? sum(parts) : chipNet + insurance).toBe(total);
+        },
+      ),
+    );
   });
 
   it("names the options it was played under, never the rake", () => {

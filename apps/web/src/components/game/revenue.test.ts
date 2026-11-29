@@ -47,7 +47,7 @@ describe("revenueOf", () => {
     const revenue = revenueOf(summary([seat(ORGANIZER_PLAYER_ID, -200000), seat("p1", 200000)]));
     expect(amounts(revenue)).toEqual({ asPlayer: -200000, wage: 132500, tableFee: 80000 });
     expect(revenue.total).toBe(12500);
-    expect(revenue.parts[0]?.label).toBe("下场");
+    expect(revenue.parts[0]?.label).toBe("筹码");
   });
 
   it("adds what the organizer won at the table", () => {

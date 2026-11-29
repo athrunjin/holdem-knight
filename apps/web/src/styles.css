@@ -185,9 +185,12 @@
     }
   }
 
-  /* A line unrolling leftward from its right end, and rolling back up into it */
+  /*
+   * A line unrolling leftward from its right end, and rolling back up into it. Two names, so a
+   * line opened, closed and opened again plays each time rather than keeping the last one's end
+   */
   --animate-unroll-left: unroll-left 0.35s ease-out both;
-  --animate-roll-up-right: unroll-left 0.25s ease-in both reverse;
+  --animate-roll-up-right: roll-up-right 0.25s ease-in both;
 
   @keyframes unroll-left {
     from {
@@ -195,6 +198,15 @@
     }
     to {
       clip-path: inset(0 0 0 0);
+    }
+  }
+
+  @keyframes roll-up-right {
+    from {
+      clip-path: inset(0 0 0 0);
+    }
+    to {
+      clip-path: inset(0 0 0 100%);
     }
   }
 
