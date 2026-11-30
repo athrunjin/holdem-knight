@@ -61,7 +61,7 @@ A player's avatar is the first character of the name in bone on one of six deep 
 
 ### Contrast
 
-Text meets WCAG 2.2 AA (4.5:1) on both `bg` and `surface`: `text` 13.6:1, `muted` 6.2:1, `highlight` 7.8:1, `win` 7.8:1, `loss` 6.6:1, `accent` 4.7:1. `line` is 1.5:1 and is never text. Color is never the only signal: a loss also has its minus sign, a switched-off option is also struck through, an unsettled game also has its word.
+Text meets WCAG 2.2 AA (4.5:1) on both `bg` and `surface`: `text` 13.6:1, `muted` 6.2:1, `highlight` 7.8:1, `win` 7.8:1, `loss` 6.6:1, `accent` 4.7:1. `line` is 1.5:1 and is never text. A focus ring is a 2px `highlight` outline drawn the moment focus lands, with no transition or delay, and keeps at least 3:1 against what it sits on (8.6:1 on `bg`, 7.8:1 on `surface`). Color is never the only signal: a loss also has its minus sign, a switched-off option is also struck through, an unsettled game also has its word.
 
 ## 3. Type
 
@@ -150,6 +150,7 @@ Motion shows where something came from and that a figure changed. It never delay
 - **Once per arrival.** A page plays in when it is opened, and a card plays in again, all of it, when its period, days or filter change: what was already there does not stay put while the rest moves. Coming back to the page from a game, it is as it was left, at the place it was left, with nothing playing again; what changes after that plays as usual.
 - **A line added to a chart is drawn in, and drawn back out when it is taken off.** The chart keeps room for it either way, so nothing else moves.
 - **Something of no fixed height opens by its grid row.** `animate-unfold` ends at a 4rem height and would cut off anything taller, so a block whose height depends on its text, as the refusal alert, opens by a transition of its grid row from `0fr` to `1fr` with its opacity (350ms ease-out) and closes the same way backward (250ms ease-in); what is under it moves with it.
+- **A transition names what it moves.** It lists the properties that change (`transition-[width,height,background-color]`, `transition-colors`), never `transition-all` or `transition: all`.
 - **Reduced motion.** With motion turned down on the device, everything is in its final state at once.
 - Use `useCountUp`, `useEntered` and `usePlaysIn` from `lib/motion.ts` and the `animate-*` tokens in the stylesheet. A new keyframe is added to the stylesheet with a line saying what it is for. No animation library.
 
@@ -173,6 +174,8 @@ A tick that would take its line out of the list does not act at once: buttons co
 
 A step back that loses access, as 取消分配 on a record's edit page or 退出 on 我的档案, does not act at once either: it opens in place under its row by its grid row, a muted sentence on what it means, then 返回 at the left (outline) and the step at the right, tinted red (`border-loss`, `text-loss`), both 48px. A step that only takes back what was not yet granted, as 撤回 or 拒绝, acts at once.
 
+A page or component that changes its look keeps what it already had: its links, its event handlers, its accessible names and its `id`s. They are recorded with `pnpm capture:before` before the change and compared after it.
+
 **What a page opens on,** before the organizer has chosen anything: this month, panda points where there are any, and no other filter. Charts of periods open on four months.
 
 ## 8. Words
@@ -190,6 +193,8 @@ A step back that loses access, as 取消分配 on a record's edit page or 退出
 - Icons where a word is clearer, and words where the app already has a mark.
 - Motion that loops, bounces, or makes the organizer wait before they can tap.
 - A row, menu or switch built again for one page.
+- `transition-all` or `transition: all`; a transition lists what it moves (section 6).
+- A page that scrolls sideways, or an element sized by `100vw`. `html` and `body` clip what is wider (`overflow-x: clip`, not `hidden`, which would stop sticky headers); `100vw` only caps a width, as `max-w-[calc(100vw-2rem)]`.
 
 ## 10. Known gaps
 
@@ -242,3 +247,4 @@ Things that do not follow this guide yet. A pull request that touches one of the
 | 2026-11-29 | A played row's parts carry their signs and wrap to as many lines as they need, opening to their height by the grid row, and 我的's Player face lists the own games in played rows too when no other host's are there: one row for the Player face whatever the account has. The Host face's rows stay as they are (the organizer's decision) |
 | 2026-11-30 | A game's row, as the organizer decided from a phone where a long figure pushed 抽水 onto a second line: the currency mark at the row's left (8px in), the row 54px tall, the option words as a small `text-[11px]` block after the blinds (two by two with four, else one line), a figure that fits the room left to it (15px down to 12px, then without cents, then shortened by 万 or M, toward zero) and parts on one line that fit the same way (12px down to 10px). The Host's own play and a player's play both read 筹码, a played row counts the insurance in it and lists no 保险, and the parts open and close with their motion on every tap on both faces. This replaces the played row's parts wrapping to as many lines as they need (2026-11-29) |
 | 2026-11-30 | A game row's four option words, as the organizer decided: on one line whenever the row is wide enough, which the figure decides: four on a line only where the figure is still shown whole (every digit and its cents) at 15px or shrunk to 12px; else two by two with the figure back at 15px, and only then the steps of smaller type, no cents and shortening. Three or fewer stay on one line. A settled game's row is held unseen until its figure is read, so the block is never seen changing its form |
+| 2026-12-01 | Four rules: a transition lists the properties it moves, never `all`; no page scrolls sideways (`overflow-x: clip` on `html` and `body`, no width from `100vw`); a focus ring appears at once, at 3:1 or more against what it sits on; a change of look keeps the links, handlers, accessible names and `id`s it had, recorded before and compared after |

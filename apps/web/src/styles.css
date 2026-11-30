@@ -246,10 +246,14 @@ dialog {
   html {
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
+    /* No page scrolls sideways; clip, unlike hidden, makes no scroll container, so sticky headers still stick */
+    overflow-x: clip;
   }
 
   body {
     @apply bg-bg font-sans text-text antialiased;
+    /* Same as html: nothing wider than the screen scrolls the page sideways */
+    overflow-x: clip;
     /* Money uses tabular figures so columns align and numbers do not jitter */
     font-variant-numeric: tabular-nums;
   }
