@@ -258,6 +258,13 @@ dialog {
     font-variant-numeric: tabular-nums;
   }
 
+  /* The ring's color is set before focus, so transition-colors cannot fade it in from currentColor */
+  *,
+  ::before,
+  ::after {
+    outline-color: var(--highlight);
+  }
+
   :focus-visible {
     outline: 2px solid var(--highlight);
     outline-offset: 2px;
