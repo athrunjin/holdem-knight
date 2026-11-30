@@ -105,7 +105,7 @@ export function LetterIndex({ letters, active }: LetterIndexProps) {
           onPointerUp={handleUp}
           onPointerCancel={handleUp}
           className={cn(
-            "flex touch-none flex-col items-center rounded-full py-1 transition-all select-none",
+            "flex touch-none flex-col items-center rounded-full py-1 transition-[margin,padding,background-color,box-shadow] select-none",
             enlarged && "-mr-1 bg-surface px-1 shadow-lg ring-1 ring-line",
           )}
         >
@@ -113,7 +113,7 @@ export function LetterIndex({ letters, active }: LetterIndexProps) {
             <span
               key={letter}
               className={cn(
-                "grid place-items-center rounded-full font-semibold transition-all",
+                "grid place-items-center rounded-full font-semibold transition-[width,height,font-size,line-height,background-color,color]",
                 enlarged ? "size-6.5 text-sm" : "size-5 text-[11px]",
                 letter === shown ? "bg-highlight text-bg" : "text-muted",
               )}

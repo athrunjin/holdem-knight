@@ -51,9 +51,12 @@ Measure where the eye cannot be trusted: row heights, touch targets and alignmen
 - [ ] Every touch target at least 44px, none overlapping
 - [ ] Holds at 360px; right at 393 to 412px; long names and six-digit amounts wrap as the guide says
 - [ ] Holds at 768, 1024 and 1440px
+- [ ] No sideways scroll: `scrollWidth` equals `clientWidth` on every changed page at 360, 393 and 412px
+- [ ] Focus rings appear at once on a Tab, at 3:1 or more against `bg` and `surface`
 
 **Components and layout**
 - [ ] Existing components used; anything new is justified in the pull request and added to the guide
+- [ ] A changed page keeps its links, handlers, accessible names and `id`s, compared with its `pnpm capture:before` record
 - [ ] Choices open in place; dialogs only for typing or long lists
 - [ ] Fixed orders kept: charges, currencies, periods
 - [ ] The page's order follows the guide: headline, breakdown, charts, lists
@@ -64,6 +67,7 @@ Measure where the eye cannot be trusted: row heights, touch targets and alignmen
 - [ ] Nothing loops, and nothing blocks a tap while it plays
 - [ ] Plays once on arrival, not again on return from a game
 - [ ] Reduced motion gives the final state at once
+- [ ] No `transition-all` or `transition: all`; each transition lists what it moves
 
 **Words**
 - [ ] Text in the catalogs, Chinese and English together; 设置, never 配置
