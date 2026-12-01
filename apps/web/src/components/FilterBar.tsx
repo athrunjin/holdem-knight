@@ -2,6 +2,7 @@ import type { Currency } from "@holdem-knight/core";
 import { ChevronDown, ChevronUp, X } from "lucide-react";
 import {
   type CSSProperties,
+  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -288,7 +289,9 @@ const OPTION_GAP = 6;
 /**
  * The options of a filter of values: as many as two lines hold, the rest behind a last chip
  * 更多 n, which unfolds the row in place until the panel closes. `opened` counts the panel's
- * openings: each new one folds the row again.
+ * openings: each new one folds the row again. What is folded is worked out when the panel opens,
+ * when 更多 is tapped and when the row's width changes, never as options are lit or put out: an
+ * option that shows stays under the finger until the panel closes.
  */
 function Choices({
   filter,
@@ -299,7 +302,8 @@ function Choices({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
-  const [folded, setFolded] = useState<readonly number[]>([]);
+  // The values folded, by value, so a value offered or taken away meanwhile moves nothing else
+  const [folded, setFolded] = useState<readonly string[]>([]);
   const [unfolded, setUnfolded] = useState(false);
   // Folded again while rendering a new opening, so the row keeps its element, and with it the
   // closed style its open transition starts from
@@ -310,18 +314,24 @@ function Choices({
   }
   const [focusAt, setFocusAt] = useState<number>();
   const litAt = filter.values.map(({ value }) => filter.on.includes(value));
-  const litKey = litAt.join();
-  const valuesKey = filter.values.map(({ value }) => value).join();
+  // Read when the row is folded, which what is lit does not start
+  const now = useRef({ values: filter.values, litAt });
+  now.current = { values: filter.values, litAt };
 
   // Laid out with every option shown, then folded to two lines before it is painted
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `opened` is what folds the row again
   useLayoutEffect(() => {
     const row = box.current;
-    // Nothing to fold while unfolded, or with no values
-    if (!row || unfolded || valuesKey === "") {
+    if (!row || unfolded) {
       setFolded([]);
       return;
     }
+    let width = -1;
     const fold = () => {
+      // Only a new width folds the row again, not a chip growing as it is lit
+      if (row.clientWidth === width) return;
+      width = row.clientWidth;
+      const { values, litAt: lit } = now.current;
       const chips = [...row.querySelectorAll<HTMLElement>("[data-option]")];
       const wasHidden = chips.map((chip) => chip.hidden);
       for (const chip of chips) chip.hidden = false;
@@ -331,19 +341,19 @@ function Choices({
       });
       const next = foldedOf(
         widths,
-        litKey.split(",").map((on) => on === "true"),
+        lit,
         row.clientWidth,
         OPTION_GAP,
         measure.current?.getBoundingClientRect().width ?? 0,
-      );
-      setFolded((now) => (now.join() === next.join() ? now : next));
+      ).map((i) => values[i]?.value ?? "");
+      setFolded((was) => (was.join() === next.join() ? was : next));
     };
     fold();
     if (typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(fold);
     watch.observe(row);
     return () => watch.disconnect();
-  }, [unfolded, litKey, valuesKey]);
+  }, [opened, unfolded]);
 
   // Unfolded, focus goes to the first option that was folded, where 更多 was
   useEffect(() => {
@@ -352,7 +362,9 @@ function Choices({
     setFocusAt(undefined);
   }, [focusAt]);
 
-  const hidden = unfolded ? [] : folded;
+  const hidden = unfolded
+    ? []
+    : filter.values.flatMap(({ value }, i) => (folded.includes(value) ? [i] : []));
   return (
     <div ref={box} className="relative flex min-w-0 flex-wrap gap-1.5">
       {filter.values.map(({ value, label, face }, i) => (
@@ -457,7 +469,11 @@ function Group({ filter, index, opened }: { filter: FilterChip; index: number; o
       style={{ "--row": index } as CSSProperties}
     >
       {/* A word too long for its column breaks rather than running under the options */}
-      <p id={labelId} className="flex min-h-11 items-center pr-1 text-xs leading-tight text-muted">
+      {/* On the first 44px line of its options, however many lines they wrap to */}
+      <p
+        id={labelId}
+        className="flex min-h-11 items-center self-start pr-1 text-xs leading-tight text-muted"
+      >
         <span className="min-w-0 wrap-break-word hyphens-auto">{filter.label}</span>
       </p>
       {options}
@@ -472,25 +488,56 @@ const inOrder = (options: readonly (Currency | "all")[]) =>
   [...options].sort((a, b) => CURRENCY_ORDER.indexOf(a) - CURRENCY_ORDER.indexOf(b));
 
 /**
- * While the panel is open, everything outside the bar and the panel is dimmed, the page's title
- * and the navigation included: each sibling of the bar and of each of its ancestors. A tap there
- * only closes the panel, and nothing behind it acts; the page still scrolls. What comes into the
- * page meanwhile, as the list narrowing, is dimmed as it comes.
+ * Whether an element is a bar laid over the page, fixed or sticky with a background of its own, as
+ * the bottom navigation: dimmed whole, its background would let the page show through it.
  */
-function useDim(root: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+function isOverlaidBar(element: Element): boolean {
+  const style = getComputedStyle(element);
+  if (style.position !== "fixed" && style.position !== "sticky") return false;
+  const background = style.backgroundColor.replace(/\s+/g, "");
+  const clear =
+    background === "" ||
+    background === "transparent" ||
+    /,0\)$/.test(background) ||
+    /\/0\)$/.test(background);
+  const blurred = (style.backdropFilter || "none") !== "none";
+  return !clear || blurred;
+}
+
+/**
+ * While the panel is open, everything outside the bar and the panel is dimmed, the page's title
+ * and the navigation included: each sibling of the bar and of each of its ancestors. A bar laid
+ * over the page keeps its background whole and only what is in it is dimmed, so the page never
+ * shows through it. A tap there, or a middle click, only closes the panel, and nothing behind it
+ * acts; the page still scrolls. If focus was in the bar or the panel, it goes to the button, as on
+ * 收起. What comes into the page meanwhile, as the list narrowing, is dimmed as it comes.
+ */
+function useDim(
+  root: RefObject<HTMLElement | null>,
+  open: boolean,
+  close: (focusButton: boolean) => void,
+) {
   const closeRef = useRef(close);
   closeRef.current = close;
 
   useLayoutEffect(() => {
     if (!open) return;
     const marked = new Set<Element>();
+    const dim = (element: Element) => {
+      if (element.tagName === "SCRIPT") return;
+      if (element.getAttribute(DIM) !== "on") element.setAttribute(DIM, "on");
+      marked.add(element);
+    };
     const mark = () => {
       for (let node = root.current; node?.parentElement; node = node.parentElement) {
         if (node === document.body) break;
         for (const sibling of node.parentElement.children) {
           if (sibling === node || sibling.tagName === "SCRIPT") continue;
-          if (sibling.getAttribute(DIM) !== "on") sibling.setAttribute(DIM, "on");
-          marked.add(sibling);
+          if (isOverlaidBar(sibling)) {
+            for (const child of sibling.children) dim(child);
+          } else {
+            dim(sibling);
+          }
         }
       }
     };
@@ -500,25 +547,37 @@ function useDim(root: RefObject<HTMLElement | null>, open: boolean, close: () =>
 
     const inside = (target: EventTarget | null) =>
       target instanceof Node && (root.current?.contains(target) ?? false);
+    // Where focus was when the press began, before the press could move it
+    let focusWasInside = false;
     const onClick = (event: MouseEvent) => {
       if (inside(event.target)) return;
       event.preventDefault();
       event.stopPropagation();
-      closeRef.current();
+      closeRef.current(focusWasInside || inside(document.activeElement));
     };
     // Nothing behind the dim hears a press either, though the page still scrolls under it
-    const onPress = (event: Event) => {
-      if (!inside(event.target)) event.stopPropagation();
+    const onPointer = (event: Event) => {
+      if (inside(event.target)) return;
+      focusWasInside = inside(document.activeElement);
+      event.stopPropagation();
+    };
+    // Nor takes focus from where it is
+    const onMouse = (event: Event) => {
+      if (inside(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
     };
     window.addEventListener("click", onClick, true);
-    window.addEventListener("pointerdown", onPress, true);
-    window.addEventListener("mousedown", onPress, true);
+    window.addEventListener("auxclick", onClick, true);
+    window.addEventListener("pointerdown", onPointer, true);
+    window.addEventListener("mousedown", onMouse, true);
 
     return () => {
       watch.disconnect();
       window.removeEventListener("click", onClick, true);
-      window.removeEventListener("pointerdown", onPress, true);
-      window.removeEventListener("mousedown", onPress, true);
+      window.removeEventListener("auxclick", onClick, true);
+      window.removeEventListener("pointerdown", onPointer, true);
+      window.removeEventListener("mousedown", onMouse, true);
       // Fades back in, then gives the elements their own transitions back
       for (const element of marked) element.setAttribute(DIM, "off");
       window.setTimeout(() => {
@@ -541,8 +600,9 @@ const UNDIM_MS = 200;
  * button unfolds a panel in the page under the line, which pushes what is under it down: one row
  * for each filter with something to choose, its label at the left and its options at the right, a
  * tap counting at once, then a foot row with 清除 while any is on and 收起. The rest of the page is
- * dimmed meanwhile. It stays open while choices are made, and closes on the button, 收起, Escape or
- * a tap on the dim. Without a filter to show the currency stands alone.
+ * dimmed meanwhile. It stays open while choices are made, and closes on the button, 收起, Escape,
+ * a tap on the dim, focus leaving it, or no row being left. Without a filter to show the currency
+ * stands alone.
  */
 export function FilterBar({
   currency,
@@ -565,18 +625,33 @@ export function FilterBar({
   const panel = useId();
   const shown = filters.filter(isShown);
   const on = shown.filter(isOn).length;
+  // With no row left it closes, so it cannot open again by itself when rows come back
+  if (open && shown.length === 0) setOpenState(false);
   const closeTo = () => {
     setOpen(false);
     button.current?.focus();
   };
+  // Escape closes it from anywhere in the bar, the currency chip included
   const close = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || !open) return;
     closeTo();
   };
-  useDim(root, open && shown.length > 0, () => setOpen(false));
+  // Focus gone by keyboard to something outside the bar and the panel closes it, and stays there.
+  // Not to an element that holds the bar, as `main`, which a tap on a chip's text gives focus to
+  const leave = (event: FocusEvent) => {
+    if (!open) return;
+    const to = event.relatedTarget;
+    const bar = event.currentTarget;
+    if (to instanceof Node && !bar.contains(to) && !to.contains(bar)) setOpen(false);
+  };
+  useDim(root, open && shown.length > 0, (focusButton) => {
+    setOpen(false);
+    if (focusButton) button.current?.focus();
+  });
 
   return (
-    <div ref={root} className={cn("min-w-0", className)}>
+    // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the panel from anywhere in the bar
+    <div ref={root} onKeyDown={close} onBlur={leave} className={cn("min-w-0", className)}>
       {announce !== undefined && (
         <p className="sr-only" aria-live="polite">
           {announce}
@@ -604,7 +679,6 @@ export function FilterBar({
               aria-expanded={open}
               aria-controls={panel}
               onClick={() => setOpen(!open)}
-              onKeyDown={close}
               className="group flex min-h-11 shrink-0 items-center focus-visible:outline-none"
             >
               <span
@@ -630,14 +704,7 @@ export function FilterBar({
       {shown.length > 0 && (
         // Of no fixed height, so it opens by its grid row, and what is under it moves with it.
         // Its motion is in `styles.css`
-        // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the panel from any option in it
-        <div
-          id={panel}
-          inert={!open}
-          data-open={open || undefined}
-          onKeyDown={close}
-          className="filter-panel"
-        >
+        <div id={panel} inert={!open} data-open={open || undefined} className="filter-panel">
           <div className="min-h-0 overflow-hidden">
             {/* Room at the right and the foot for the focus rings, which the fold would cut off */}
             <div className="border-b border-line pr-1 pb-1">

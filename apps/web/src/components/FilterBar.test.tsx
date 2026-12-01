@@ -2,7 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "@/i18n";
 import { FilterBar, type FilterChip, foldedOf, shortName } from "./FilterBar";
 
@@ -204,6 +204,122 @@ describe("FilterBar", () => {
     expect(behind.getAttribute("data-filter-dim")).toBe("on");
     fireEvent.click(button());
     expect(behind.getAttribute("data-filter-dim")).toBe("off");
+  });
+
+  it("leaves nothing behind when it goes while open: the page hears taps, and the dim goes", () => {
+    vi.useFakeTimers();
+    try {
+      const behind = document.createElement("button");
+      behind.textContent = "elsewhere";
+      document.body.append(behind);
+      const { unmount } = render(<Page />);
+      fireEvent.click(button());
+      expect(behind.getAttribute("data-filter-dim")).toBe("on");
+      unmount();
+
+      let reached = false;
+      behind.addEventListener("click", () => {
+        reached = true;
+      });
+      const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+      behind.dispatchEvent(click);
+      expect(reached).toBe(true);
+      expect(click.defaultPrevented).toBe(false);
+
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(document.querySelector("[data-filter-dim]")).toBeNull();
+      behind.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives focus to the button when a tap on the dim closes it with focus in the panel", () => {
+    render(<Page />);
+    fireEvent.click(button());
+    const option = screen.getByRole("checkbox", { name: "老王" });
+    option.focus();
+    const behind = screen.getByText("behind");
+    act(() => {
+      fireEvent.pointerDown(behind);
+      fireEvent.mouseDown(behind);
+      fireEvent.click(behind);
+    });
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("closes when no row is left, and does not open again by itself when rows come back", () => {
+    const bar = (values: readonly string[]) => (
+      <FilterBar
+        filters={[
+          {
+            kind: "choice",
+            label: "盲注",
+            on: [],
+            values: values.map((value) => ({ value, label: value, face: value })),
+            onChange: () => {},
+          },
+        ]}
+      />
+    );
+    const { rerender } = render(bar(["5/10", "10/20"]));
+    fireEvent.click(button());
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+
+    rerender(bar(["5/10"]));
+    expect(screen.queryByRole("button", { name: /^筛选/ })).toBeNull();
+
+    rerender(bar(["5/10", "10/20"]));
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector("[data-filter-dim]")).toBeNull();
+  });
+
+  it("closes when focus goes by keyboard to something outside it, and leaves focus there", () => {
+    const { container } = render(<Page />);
+    fireEvent.click(button());
+    const collapse = screen.getByRole("button", { name: t.ui.filterBar.collapse });
+    const option = screen.getByRole("checkbox", { name: "老王" });
+    // Within the panel, to nowhere (another window), or to what holds the bar (a tap on a chip's
+    // text gives focus to `main`), it stays open
+    fireEvent.focusOut(collapse, { relatedTarget: option });
+    fireEvent.focusOut(collapse, { relatedTarget: null });
+    fireEvent.focusOut(option, { relatedTarget: document.body });
+    fireEvent.focusOut(option, { relatedTarget: container });
+    expect(button().getAttribute("aria-expanded")).toBe("true");
+
+    const behind = screen.getByText("behind");
+    collapse.focus();
+    act(() => {
+      behind.focus();
+      fireEvent.focusOut(collapse, { relatedTarget: behind });
+    });
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(behind);
+  });
+
+  it("closes on Escape from the currency chip too", () => {
+    render(
+      <FilterBar
+        currency={{ value: "CNY", options: ["CNY", "AUD"], onChange: () => {} }}
+        filters={[
+          {
+            kind: "choice",
+            label: "盲注",
+            on: [],
+            values: ["5/10", "10/20"].map((value) => ({ value, label: value, face: value })),
+            onChange: () => {},
+          },
+        ]}
+      />,
+    );
+    fireEvent.click(button());
+    const chip = screen.getByRole("button", { name: new RegExp(t.me.income.currency) });
+    fireEvent.keyDown(chip, { key: "Escape" });
+    expect(button().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(button());
   });
 
   it("does not remember the panel: a page opens with it closed", () => {
