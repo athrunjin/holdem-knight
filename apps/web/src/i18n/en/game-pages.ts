@@ -71,6 +71,7 @@ export const gamePages: Messages["gamePages"] = {
   list: {
     all: "All",
     unsettled: "Unsettled",
+    unsettledRow: "Owed",
     // A row's part for what the chips came to: the Host's own play, or a player's with its insurance
     chips: "Chips",
     shared: "Split",

@@ -172,7 +172,7 @@ export function HistorySection({
     ? [
         {
           kind: "toggle",
-          label: t.gamePages.list.unsettled,
+          label: t.gamePages.list.unsettledRow,
           option: t.gamePages.list.unsettled,
           on: inForce.onlyUnsettled,
           onChange: (onlyUnsettled) => change({ onlyUnsettled }),

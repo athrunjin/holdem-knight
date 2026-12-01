@@ -254,23 +254,26 @@
     transition: grid-template-rows 220ms ease-out;
   }
 
+  /*
+   * Both ways by transitions, so a closing row fades from where it is: closed, it fades out over
+   * 80ms and moves back up only once it is gone; open, it fades in and settles over 120ms after
+   * its delay
+   */
   .filter-panel-row {
     opacity: 0;
-    transition: opacity 80ms ease-in;
+    transform: translateY(-6px);
+    transition:
+      opacity 80ms ease-in,
+      transform 0s linear 80ms;
   }
 
   .filter-panel[data-open] .filter-panel-row {
     opacity: 1;
-    transition: none;
-    animation: filter-row-in 120ms ease-out both;
-    animation-delay: calc(160ms + var(--row, 0) * 20ms);
-  }
-
-  @keyframes filter-row-in {
-    from {
-      opacity: 0;
-      transform: translateY(-6px);
-    }
+    transform: none;
+    transition-property: opacity, transform;
+    transition-duration: 120ms;
+    transition-timing-function: ease-out;
+    transition-delay: calc(160ms + var(--row, 0) * 20ms);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -279,7 +282,6 @@
     .filter-panel-row,
     .filter-panel[data-open] .filter-panel-row {
       transition: none;
-      animation: none;
     }
   }
 }

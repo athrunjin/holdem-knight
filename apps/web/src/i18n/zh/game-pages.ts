@@ -66,6 +66,8 @@ export const gamePages = {
   list: {
     all: "全部",
     unsettled: "未结清",
+    // The filter panel's label for the row of unsettled games, which must fit its narrow label column
+    unsettledRow: "未结清",
     // A row's part for what the chips came to: the Host's own play, or a player's with its insurance
     chips: "筹码",
     shared: "分摊",
