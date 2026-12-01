@@ -2,7 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CHECK_LIMIT, CHECK_MOMENT, RETURN_GAP } from "@/lib/app-update";
-import { type AppUpdate, useAppUpdateSource, useUpdateCheck } from "./app-update";
+import { type AppUpdate, type CheckAnswer, useAppUpdateSource, useUpdateCheck } from "./app-update";
 
 // The registration the plugin hands over, and whether it says a refresh waits
 const plugin = vi.hoisted(() => ({
@@ -26,7 +26,7 @@ vi.mock("virtual:pwa-register/react", () => ({
 
 /** An update state whose check answers when the test says */
 function fakeUpdate(changes: Partial<AppUpdate> = {}) {
-  let answer: (found: boolean) => void = () => {};
+  let answer: (found: CheckAnswer) => void = () => {};
   let fail: () => void = () => {};
   const update: AppUpdate = {
     needRefresh: false,
@@ -35,14 +35,28 @@ function fakeUpdate(changes: Partial<AppUpdate> = {}) {
     refresh: () => {},
     check: vi.fn(
       () =>
-        new Promise<boolean>((resolve, reject) => {
+        new Promise<CheckAnswer>((resolve, reject) => {
           answer = resolve;
           fail = () => reject(new Error("failed"));
         }),
     ),
     ...changes,
   };
-  return { update, answer: (found: boolean) => answer(found), fail: () => fail() };
+  return { update, answer: (found: CheckAnswer) => answer(found), fail: () => fail() };
+}
+
+/** A service worker being installed, whose state the test moves on */
+function fakeWorker() {
+  const target = new EventTarget();
+  let state: ServiceWorkerState = "installing";
+  Object.defineProperty(target, "state", { get: () => state });
+  return {
+    worker: target as ServiceWorker,
+    become(next: ServiceWorkerState) {
+      state = next;
+      target.dispatchEvent(new Event("statechange"));
+    },
+  };
 }
 
 beforeEach(() => {
@@ -74,7 +88,7 @@ describe("the Updates row's check", () => {
     expect(result.current.shown).toBe(false);
     act(() => vi.advanceTimersByTime(1));
     expect(result.current.shown).toBe(true);
-    await act(async () => answer(false));
+    await act(async () => answer({ found: "none" }));
     expect(result.current.state).toBe("latest");
   });
 
@@ -83,7 +97,7 @@ describe("the Updates row's check", () => {
     const { result } = renderHook(() => useUpdateCheck(update, true));
     act(() => result.current.check());
     act(() => vi.advanceTimersByTime(200));
-    await act(async () => answer(false));
+    await act(async () => answer({ found: "none" }));
     expect(result.current.state).toBe("latest");
     expect(result.current.shown).toBe(true);
   });
@@ -112,7 +126,7 @@ describe("the Updates row's check", () => {
     expect(result.current.state).toBe("checking");
     act(() => vi.advanceTimersByTime(1));
     expect(result.current.state).toBe("failed");
-    await act(async () => answer(false));
+    await act(async () => answer({ found: "none" }));
     expect(result.current.state).toBe("failed");
   });
 
@@ -123,10 +137,41 @@ describe("the Updates row's check", () => {
       { initialProps: { current: update } },
     );
     act(() => result.current.check());
-    await act(async () => answer(true));
+    await act(async () => answer({ found: "waiting" }));
     expect(result.current.state).toBe("checking");
     rerender({ current: { ...update, needRefresh: true } });
     expect(result.current.state).toBe("available");
+  });
+
+  it("follows a version being installed past 10s until it waits", async () => {
+    const { update, answer } = fakeUpdate();
+    const worker = fakeWorker();
+    const { result, rerender } = renderHook(
+      ({ current }: { current: AppUpdate }) => useUpdateCheck(current, true),
+      { initialProps: { current: update } },
+    );
+    act(() => result.current.check());
+    act(() => vi.advanceTimersByTime(1_000));
+    await act(async () => answer({ found: "installing", worker: worker.worker }));
+    act(() => vi.advanceTimersByTime(CHECK_LIMIT * 3));
+    expect(result.current.state).toBe("checking");
+    expect(result.current.shown).toBe(true);
+    act(() => worker.become("installed"));
+    expect(result.current.state).toBe("checking");
+    rerender({ current: { ...update, needRefresh: true } });
+    expect(result.current.state).toBe("available");
+  });
+
+  it("has failed where the install of the version found is given up", async () => {
+    const { update, answer } = fakeUpdate();
+    const worker = fakeWorker();
+    const { result } = renderHook(() => useUpdateCheck(update, true));
+    act(() => result.current.check());
+    await act(async () => answer({ found: "installing", worker: worker.worker }));
+    act(() => vi.advanceTimersByTime(CHECK_LIMIT + 5_000));
+    expect(result.current.state).toBe("checking");
+    act(() => worker.become("redundant"));
+    expect(result.current.state).toBe("failed");
   });
 
   it("says a new version whenever the shared state has one", () => {
@@ -149,7 +194,7 @@ describe("the Updates row's check", () => {
     act(() => result.current.check());
     rerender({ online: false });
     expect(result.current.state).toBe("offline");
-    await act(async () => answer(false));
+    await act(async () => answer({ found: "none" }));
     expect(result.current.state).toBe("offline");
     rerender({ online: true });
     expect(result.current.state).toBe("idle");
@@ -162,7 +207,7 @@ describe("the Updates row's check", () => {
       { initialProps: { online: true } },
     );
     act(() => result.current.check());
-    await act(async () => answer(false));
+    await act(async () => answer({ found: "none" }));
     rerender({ online: false });
     expect(result.current.state).toBe("latest");
   });
@@ -231,13 +276,13 @@ describe("the check when the app comes back", () => {
     plugin.registration = registration;
     const { result } = renderHook(() => useAppUpdateSource());
     await act(async () => {});
-    await expect(result.current.check()).resolves.toBe(true);
+    await expect(result.current.check()).resolves.toEqual({ found: "waiting" });
 
     cleanup();
     plugin.registration = fakeRegistration();
     const second = renderHook(() => useAppUpdateSource());
     await act(async () => {});
-    await expect(second.result.current.check()).resolves.toBe(false);
+    await expect(second.result.current.check()).resolves.toEqual({ found: "none" });
   });
 
   it("cannot check with no registration", async () => {

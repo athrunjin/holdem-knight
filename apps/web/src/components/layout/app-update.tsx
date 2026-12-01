@@ -9,6 +9,15 @@ import {
 } from "@/lib/app-update";
 
 /**
+ * What a check found: no new version, one waiting for a refresh, or one still being installed,
+ * whose install is followed to its end
+ */
+export type CheckAnswer =
+  | { readonly found: "none" }
+  | { readonly found: "waiting" }
+  | { readonly found: "installing"; readonly worker: ServiceWorker };
+
+/**
  * The app's one service worker registration and what it says of a new version. The toast and the
  * settings' 版本更新 row both read it, so the row says 有新版本 whenever the toast would.
  */
@@ -21,10 +30,10 @@ export interface AppUpdate {
   /** Loads the new version */
   readonly refresh: () => void;
   /**
-   * Asks the registration for a new version. Resolves `true` where one is being installed or
-   * waits, `false` where there is none; rejects where it cannot ask or the asking fails.
+   * Asks the registration for a new version. Resolves with what it found; rejects where it cannot
+   * ask or the asking fails.
    */
-  readonly check: () => Promise<boolean>;
+  readonly check: () => Promise<CheckAnswer>;
 }
 
 /**
@@ -53,7 +62,12 @@ export function useAppUpdateSource(): AppUpdate {
     checkedAt.current = now;
     storeCheckedAt(now);
     await registration.update();
-    return registration.installing !== null || registration.waiting !== null;
+    const answer: CheckAnswer = registration.installing
+      ? { found: "installing", worker: registration.installing }
+      : registration.waiting
+        ? { found: "waiting" }
+        : { found: "none" };
+    return answer;
   }, [registration]);
 
   useEffect(() => {
@@ -105,13 +119,16 @@ type Phase = "idle" | "checking" | "latest" | "failed";
 /**
  * The 版本更新 row's state: a check asked by a tap, its answer, and a new version whenever the
  * shared state has one. Checking is told only once it has run 600ms; a check that ends sooner goes
- * straight to its answer. One with no answer in 10s has failed. Offline, before a check or during
+ * straight to its answer. One whose asking has no answer in 10s has failed; a new version found
+ * being installed is followed, with no limit, until it waits (a new version) or its install fails. Offline, before a check or during
  * one, it needs a connection; up to date stays until the page is left.
  */
 export function useUpdateCheck(update: AppUpdate, online: boolean) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [startedAt, setStartedAt] = useState(0);
   const [slow, setSlow] = useState(false);
+  // A new version the check found still being installed, followed until it waits or fails
+  const [installing, setInstalling] = useState<ServiceWorker>();
   // The check whose answer counts: a later one, or going offline, leaves an earlier one unheard
   const current = useRef(0);
 
@@ -120,20 +137,41 @@ export function useUpdateCheck(update: AppUpdate, online: boolean) {
   // Timeouts against the start, never an interval (ADR 0001)
   useEffect(() => {
     if (!checking) return;
-    const elapsed = Date.now() - startedAt;
-    const moment = setTimeout(() => setSlow(true), Math.max(0, CHECK_MOMENT - elapsed));
+    const moment = setTimeout(
+      () => setSlow(true),
+      Math.max(0, CHECK_MOMENT - (Date.now() - startedAt)),
+    );
+    return () => clearTimeout(moment);
+  }, [checking, startedAt]);
+
+  // The 10s limit is on the asking alone: a new version being downloaded is not a failed check
+  useEffect(() => {
+    if (!checking || installing) return;
     const limit = setTimeout(
       () => {
         current.current += 1;
         setPhase("failed");
       },
-      Math.max(0, CHECK_LIMIT - elapsed),
+      Math.max(0, CHECK_LIMIT - (Date.now() - startedAt)),
     );
-    return () => {
-      clearTimeout(moment);
-      clearTimeout(limit);
-    };
-  }, [checking, startedAt]);
+    return () => clearTimeout(limit);
+  }, [checking, installing, startedAt]);
+
+  // A version being installed: it is told by the shared state once it waits, and has failed where
+  // its install is given up (the worker turns redundant). Followed by its events, with no limit
+  useEffect(() => {
+    if (!checking || !installing) return;
+    const id = current.current;
+    function follow() {
+      if (installing?.state === "redundant" && id === current.current) {
+        current.current += 1;
+        setPhase("failed");
+      }
+    }
+    follow();
+    installing.addEventListener("statechange", follow);
+    return () => installing.removeEventListener("statechange", follow);
+  }, [checking, installing]);
 
   // Going offline during a check leaves it; a new version found ends it
   useEffect(() => {
@@ -148,11 +186,14 @@ export function useUpdateCheck(update: AppUpdate, online: boolean) {
     const id = ++current.current;
     setStartedAt(Date.now());
     setSlow(false);
+    setInstalling(undefined);
     setPhase("checking");
     update.check().then(
-      (found) => {
-        // A version being installed is told by the shared state once it waits
-        if (id === current.current && !found) setPhase("latest");
+      (answer) => {
+        if (id !== current.current) return;
+        if (answer.found === "none") setPhase("latest");
+        // One being installed is followed; one waiting is told by the shared state
+        if (answer.found === "installing") setInstalling(answer.worker);
       },
       () => {
         if (id === current.current) setPhase("failed");

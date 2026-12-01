@@ -40,11 +40,16 @@ after an update, and a check when the app comes back; the version as the release
 - The notes of the running version are shown once after an update, in a read-only dialog, when the last
   version seen (`app.seen-version` in `localStorage`) differs from it; the running version is kept as the
   dialog closes. A first install keeps it at once and shows nothing. Over a sign-in page, books that are
-  not open, or another dialog, nothing is shown or kept until the next load. Without storage it is never
-  shown. The settings' 更新内容 row shows every version's notes again.
+  not open, or another dialog, nothing is shown or kept until the next load. Books that are still opening
+  are waited for on the same load: once they have opened or stopped, it is decided once. A running version
+  with no notes is kept without a word and nothing is shown. Without storage it is never shown. The
+  settings' 更新内容 row shows every version's notes again.
 - The settings' 版本更新 row checks on a tap (`registration.update()`), and the app checks when it comes
   back to the screen, at most once every 10 minutes (`app.update-checked-at`). The service worker is
   registered once, and the toast and the row read the same state. A new version is offered, never forced.
+  The row's 10s limit is on `registration.update()` settling alone. A new worker found installing is
+  followed by its `statechange` events with no time limit: waiting, the row says 有新版本; turned
+  `redundant`, its install failed and the row says 没能检查. A slow download is not a failed check.
 - A pull request that changes what the app shows adds a line to the notes of the version it ships in and
   bumps the version (`CLAUDE.md`).
 
