@@ -77,15 +77,19 @@ export function Tile({ label, children }: { label: string; children: ReactNode }
  * phone. Cents show only where there are some.
  */
 function Figure({ text, lead }: { text: string; lead?: string }) {
-  // A character of these figures is at most 0.58 of the type size wide; the word and its gap, 1.3
-  const width = text.length * 0.58 + (lead ? 1.3 : 0);
+  // A word in Latin letters (`short`) is set apart by a space, so it also reads as two words; a
+  // Chinese one (少) by a quarter of the type size
+  const latin = lead !== undefined && /[A-Za-z]$/.test(lead);
+  // A character of these figures is at most 0.58 of the type size wide; a Chinese word and its
+  // gap, 1.3; a word in Latin letters, as many characters as it has with its space
+  const width = text.length * 0.58 + (lead ? (latin ? (lead.length + 1) * 0.58 : 1.3) : 0);
   const fit = `calc(100cqw / ${width.toFixed(2)})`;
   return (
     <span
       style={{ fontSize: `min(1rem, ${fit})` }}
       className="font-semibold whitespace-nowrap tabular-nums"
     >
-      {lead && <span className="mr-[0.25em]">{lead}</span>}
+      {lead && (latin ? <span>{`${lead} `}</span> : <span className="mr-[0.25em]">{lead}</span>)}
       {text}
     </span>
   );

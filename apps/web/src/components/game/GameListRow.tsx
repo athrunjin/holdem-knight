@@ -197,7 +197,8 @@ function GameRowFrame({
       const shownFigure = figureRef.current;
       if (!room || !shownFigure) return;
       const holder = shownFigure.parentElement;
-      // What stands beside the figure in its button: the chevron and its gap
+      // What stands beside the figure in its button, or in its place where it has none: the
+      // chevron and its gap
       const beside =
         holder && holder !== room
           ? holder.getBoundingClientRect().width - shownFigure.getBoundingClientRect().width
@@ -361,7 +362,11 @@ function GameRowFrame({
           <span ref={roomRef} className="flex min-w-0 flex-1 justify-end">
             {revenue &&
               (revenue.parts.length === 0 ? (
-                figure
+                // The chevron's room kept empty, so every figure of a list ends on one line
+                <span className="flex items-center gap-0.5">
+                  {figure}
+                  <span className="size-4 shrink-0" aria-hidden />
+                </span>
               ) : (
                 <button
                   type="button"

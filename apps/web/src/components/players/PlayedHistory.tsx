@@ -1,7 +1,12 @@
 import { inPeriod, PERIOD_CHOICES, type PeriodChoice, periodOf } from "@holdem-knight/core";
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown } from "lucide-react";
 import { GameListRow } from "@/components/game/GameListRow";
-import { chevronClass, FoldHeading } from "@/components/game/HistorySection";
+import {
+  chevronClass,
+  FoldHeading,
+  foldButtonClass,
+  sortButtonClass,
+} from "@/components/game/HistorySection";
 import { TextMenu } from "@/components/TextMenu";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -17,9 +22,6 @@ export interface PlayedEntry {
   readonly startedAt: number;
   readonly row: PlayedRow;
 }
-
-/** Kept 36px wide so the two icons at the end of the heading sit close together, as on 牌局. */
-const iconButton = "grid h-11 w-9 shrink-0 place-items-center text-muted";
 
 const inDays = (games: readonly PlayedEntry[], period: PeriodChoice, today: string) => {
   const days = periodOf(period, today);
@@ -147,7 +149,7 @@ export function PlayedHistory({
                 : t.gamePages.list.sortedByTimeOldestFirst
             }
             onClick={() => change({ newestFirst: !view.newestFirst })}
-            className={cn(iconButton, !view.newestFirst && "text-highlight")}
+            className={cn(sortButtonClass, !view.newestFirst && "text-highlight")}
           >
             {view.newestFirst ? (
               <ArrowDownWideNarrow className="size-5" aria-hidden />
@@ -155,12 +157,12 @@ export function PlayedHistory({
               <ArrowUpNarrowWide className="size-5" aria-hidden />
             )}
           </button>
-          {/* Pulled out so its chevron lines up with the ones on the sections above */}
+          {/* As on 牌局: a 44px target, its chevron where it always was */}
           <button
             type="button"
             aria-label={t.gamePages.list.collapsePastGames}
             onClick={() => setOpen(false)}
-            className={cn(iconButton, "-mr-1")}
+            className={foldButtonClass}
           >
             <ChevronDown className={chevronClass(true)} aria-hidden />
           </button>

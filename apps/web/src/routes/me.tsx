@@ -31,6 +31,7 @@ import { Page } from "@/components/Page";
 import { PlayedHistory } from "@/components/players/PlayedHistory";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
 import { PlayerResults, PlayerResultsPlaceholder } from "@/components/players/PlayerResults";
+import { otherHostsUnread } from "@/components/players/played-unread";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
 import { LATE_DAYS, linesOf } from "@/components/transfers/TransferRows";
 import { type MyAssignment, useMyAssignments } from "@/data/assignments";
@@ -481,7 +482,7 @@ function PlayerFacePlaceholder() {
  * Signed in, with records other hosts assigned to the account and it confirmed, their games are
  * listed with its own once they are read (ADR 0058): a Host chip narrows them to one host, and each
  * row says whose game it is. Until they are read it is as without them; where they could not be,
- * a muted line over the cards says that they need a connection.
+ * or the assignments could not be, a muted line over the cards says that they need a connection.
  */
 function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolean }) {
   const { data: summaries } = useGameSummaries();
@@ -498,8 +499,8 @@ function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolea
   const confirmed = (assignments ?? []).filter(
     ({ status, spaceId }) => status === "confirmed" && !mine.has(spaceId),
   );
-  // Known to be there, and not read: not while they are being read
-  const unread = confirmed.length > 0 && copies === null;
+  // Known to be there and not read, or not known to be there at all: never while being read
+  const unread = otherHostsUnread(assignments, confirmed.length, copies);
   const offline = unread && <p className="mb-2 text-xs text-muted">{t.me.played.offline}</p>;
   const own = summaries.filter((s) => s.players.some((p) => p.playerId === ORGANIZER_PLAYER_ID));
   const all =
