@@ -57,9 +57,11 @@ export function UpdateRow({ className }: { className?: string }) {
       {/* One button whatever the state, so focus stays on it as its words change */}
       <button
         type="button"
-        disabled={state === "checking"}
-        onClick={available ? update.refresh : check.check}
-        className="-mr-2 mt-0.5 min-h-11 shrink-0 rounded-lg px-2 text-sm font-medium text-highlight disabled:opacity-60"
+        // Dimmed but still focusable while checking, so focus stays on it as its words change; a
+        // tap meanwhile does nothing, as a check under way is not asked again
+        aria-disabled={state === "checking"}
+        onClick={state === "checking" ? undefined : available ? update.refresh : check.check}
+        className="-mr-2 mt-0.5 min-h-11 shrink-0 rounded-lg px-2 text-sm font-medium text-highlight aria-disabled:opacity-60"
       >
         {available ? t.common.refresh : t.me.update.check}
       </button>

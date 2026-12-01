@@ -26,35 +26,40 @@ export function WhatsNewDialog({ releases, onClose, returnFocus }: WhatsNewDialo
 
   useEffect(() => {
     const dialog = ref.current;
-    if (dialog && !dialog.open) dialog.showModal();
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    // Focus rests on the dialog itself, with no ring, rather than on its first control or its notes
+    dialog.focus({ preventScroll: true });
   }, []);
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape is the keyboard's way out; a tap on the backdrop is the pointer's
     <dialog
       ref={ref}
+      tabIndex={-1}
       aria-labelledby={titleId}
       onClose={(event) => {
         if (event.target !== event.currentTarget) return;
-        close.current.returnFocus()?.focus();
+        close.current.returnFocus()?.focus({ preventScroll: true });
         close.current.onClose();
       }}
       // A tap outside the content lands on the dialog itself: the backdrop
       onClick={(event) => {
         if (event.target === event.currentTarget) event.currentTarget.close();
       }}
-      className="m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-sm flex-col rounded-2xl border border-line bg-surface p-0 text-text backdrop:bg-black/60 open:flex"
+      className="m-auto max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-sm flex-col rounded-2xl border border-line bg-surface p-0 text-text outline-none backdrop:bg-black/60 open:flex"
     >
       <h2 id={titleId} className="px-4 pt-4 font-semibold">
         {t.shell.whatsNew.title}
       </h2>
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-2">
         {releases.map(({ version, notes }) => (
           <section key={version} className="mt-1 mb-3">
             <p className="text-xs text-muted">{t.shell.whatsNew.version(version)}</p>
             <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-sm marker:text-muted">
-              {notes.map((note) => (
-                <li key={note}>{note}</li>
+              {notes.map((note, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a version's notes are a fixed text that never moves
+                <li key={index}>{note}</li>
               ))}
             </ul>
           </section>

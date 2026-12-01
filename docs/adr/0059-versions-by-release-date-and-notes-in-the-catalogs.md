@@ -49,7 +49,9 @@ after an update, and a check when the app comes back; the version as the release
   registered once, and the toast and the row read the same state. A new version is offered, never forced.
   The row's 10s limit is on `registration.update()` settling alone. A new worker found installing is
   followed by its `statechange` events with no time limit: waiting, the row says 有新版本; turned
-  `redundant`, its install failed and the row says 没能检查. A slow download is not a failed check.
+  `redundant`, its install failed and the row says 没能检查; `activated` without ever waiting, as where no
+  worker controlled the page yet, it replaced nothing and the row says 已是最新. A slow download is not a
+  failed check.
 - A pull request that changes what the app shows adds a line to the notes of the version it ships in and
   bumps the version (`CLAUDE.md`).
 

@@ -158,14 +158,20 @@ export function useUpdateCheck(update: AppUpdate, online: boolean) {
   }, [checking, installing, startedAt]);
 
   // A version being installed: it is told by the shared state once it waits, and has failed where
-  // its install is given up (the worker turns redundant). Followed by its events, with no limit
+  // its install is given up (the worker turns redundant). One that activates at once, as where no
+  // worker controls the page yet, replaced nothing and leaves nothing to refresh: up to date.
+  // Followed by its events, with no limit
   useEffect(() => {
     if (!checking || !installing) return;
     const id = current.current;
     function follow() {
-      if (installing?.state === "redundant" && id === current.current) {
+      if (id !== current.current) return;
+      if (installing?.state === "redundant") {
         current.current += 1;
         setPhase("failed");
+      } else if (installing?.state === "activated") {
+        current.current += 1;
+        setPhase("latest");
       }
     }
     follow();

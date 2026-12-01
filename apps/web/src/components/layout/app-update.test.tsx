@@ -174,6 +174,18 @@ describe("the Updates row's check", () => {
     expect(result.current.state).toBe("failed");
   });
 
+  it("is up to date where the version found activates at once, with nothing to refresh", async () => {
+    const { update, answer } = fakeUpdate();
+    const worker = fakeWorker();
+    const { result } = renderHook(() => useUpdateCheck(update, true));
+    act(() => result.current.check());
+    await act(async () => answer({ found: "installing", worker: worker.worker }));
+    act(() => worker.become("activating"));
+    expect(result.current.state).toBe("checking");
+    act(() => worker.become("activated"));
+    expect(result.current.state).toBe("latest");
+  });
+
   it("says a new version whenever the shared state has one", () => {
     const { update } = fakeUpdate({ needRefresh: true, toastHidden: true });
     const { result } = renderHook(() => useUpdateCheck(update, true));
