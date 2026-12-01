@@ -4,6 +4,7 @@ import { GameListRow } from "@/components/game/GameListRow";
 import { FoldHeading, HistorySection } from "@/components/game/HistorySection";
 import { Page } from "@/components/Page";
 import { PlayedHistory } from "@/components/players/PlayedHistory";
+import { otherHostsUnread } from "@/components/players/played-unread";
 import { RoleSwitch, useRole } from "@/components/RoleSwitch";
 import { useMyAssignments } from "@/data/assignments";
 import { useGames } from "@/data/games";
@@ -90,7 +91,7 @@ const PLAYED_HISTORY: HistoryState = {
 const PLAYER_FACE = "flex flex-col gap-2 pb-6";
 
 /**
- * Said where there is no game to list (signed out, a guest, or none played yet), and where the
+ * Said where there is no game to list (signed out, a guest, or none played yet), with whether the
  * hosts' games could not be read: where the Host face says it has no game.
  */
 function PlayedNote({ offline, none }: { offline: boolean; none: boolean }) {
@@ -138,14 +139,19 @@ function PlayerGames() {
     ({ status, spaceId }) => status === "confirmed" && !mine.has(spaceId),
   );
   const games = playedGames(summaries, hosts.length > 0 ? (copies.data ?? []) : [], mine, ownGames);
-  // Known to be there, and not read, as on 我的
-  const offline = hosts.length > 0 && copies.data === null;
+  // Known to be there and not read, or not known to be there at all, as on 我的
+  const offline = otherHostsUnread(assignments.data, hosts.length, copies.data);
   return (
     <div className={PLAYER_FACE}>
-      {(offline || games.length === 0) && (
-        <PlayedNote offline={offline} none={games.length === 0} />
+      {games.length === 0 ? (
+        <PlayedNote offline={offline} none />
+      ) : (
+        <>
+          {/* Over the list, as 我的's Player face says it over its cards */}
+          {offline && <p className="text-xs text-muted">{t.me.played.offline}</p>}
+          <PlayedList games={games} />
+        </>
       )}
-      {games.length > 0 && <PlayedList games={games} />}
     </div>
   );
 }

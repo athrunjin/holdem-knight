@@ -64,8 +64,15 @@ export function FoldHeading({ title, count, open, onToggle }: FoldHeadingProps) 
   );
 }
 
-/** Kept 36px wide so the three icons at the end of the heading sit close together. */
-const iconButton = "grid h-11 w-9 shrink-0 place-items-center text-muted";
+/**
+ * The order and the fold at the end of a list's heading: each a 44px target, their icons 36px
+ * apart as they always were. The order's target reaches 8px further left and the fold's 8px further
+ * right, each icon held to the side they share, so the two never overlap and nothing else moves.
+ */
+const iconButton = "grid h-11 w-11 shrink-0 items-center text-muted";
+export const sortButtonClass = cn(iconButton, "-ml-2 justify-items-end pr-2");
+/** Pulled out 4px more than the order, so its chevron lines up with the ones on the sections above */
+export const foldButtonClass = cn(iconButton, "-mr-3 justify-items-start pl-2");
 
 /**
  * Settled games, which come back the way they were left: unfolded at first. Folded, the heading
@@ -236,7 +243,7 @@ export function HistorySection({
                 : t.gamePages.list.sortedByTimeOldestFirst
             }
             onClick={() => change({ newestFirst: !view.newestFirst })}
-            className={cn(iconButton, !view.newestFirst && "text-highlight")}
+            className={cn(sortButtonClass, !view.newestFirst && "text-highlight")}
           >
             {view.newestFirst ? (
               <ArrowDownWideNarrow className="size-5" aria-hidden />
@@ -244,12 +251,11 @@ export function HistorySection({
               <ArrowUpNarrowWide className="size-5" aria-hidden />
             )}
           </button>
-          {/* Pulled out so its chevron lines up with the ones on the sections above */}
           <button
             type="button"
             aria-label={t.gamePages.list.collapsePastGames}
             onClick={() => setOpen(false)}
-            className={cn(iconButton, "-mr-1")}
+            className={foldButtonClass}
           >
             <ChevronDown className={chevronClass(true)} aria-hidden />
           </button>
