@@ -58,6 +58,17 @@ export const me = {
     data: "数据",
     about: "关于",
   },
+  /** The 版本更新 and 更新内容 rows of the settings' 关于 card (ADR 0059) */
+  update: {
+    title: "版本更新",
+    check: "检查更新",
+    checking: "检查中…",
+    latest: "已是最新",
+    available: "有新版本",
+    offline: "需要联网",
+    failed: "没能检查",
+    whatsNew: "更新内容",
+  },
   guestOnly: {
     body: "记录只保存在这台设备上。登录后可以保存玩家库和历史牌局，并在多台设备间同步。",
   },

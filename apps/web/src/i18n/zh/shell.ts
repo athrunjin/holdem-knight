@@ -26,6 +26,12 @@ export const shell = {
     ready: "有新版本可用",
     later: "稍后",
   },
+  /** The dialog of what a version changed, shown once after an update (ADR 0059) */
+  whatsNew: {
+    title: "更新内容",
+    version: (version: string) => `版本 ${version}`,
+    gotIt: "知道了",
+  },
   routeError: {
     title: "页面没能打开",
     body: "可能是刚发布了新版本，刷新后就能打开。数据都保存在本机，不会丢失。",

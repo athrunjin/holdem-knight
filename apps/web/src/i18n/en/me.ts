@@ -60,6 +60,16 @@ export const me: Messages["me"] = {
     data: "Data",
     about: "About",
   },
+  update: {
+    title: "Updates",
+    check: "Check",
+    checking: "Checking…",
+    latest: "Up to date",
+    available: "New version",
+    offline: "Needs a connection",
+    failed: "Couldn’t check",
+    whatsNew: "What’s new",
+  },
   guestOnly: {
     body: "Records are kept on this device only. Signing in will keep your players and past games, and sync them across devices.",
   },

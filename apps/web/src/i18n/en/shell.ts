@@ -36,6 +36,11 @@ export const shell: Messages["shell"] = {
     ready: "A new version is ready",
     later: "Later",
   },
+  whatsNew: {
+    title: "What’s new",
+    version: (version: string) => `Version ${version}`,
+    gotIt: "Got it",
+  },
   routeError: {
     title: "This page didn’t open",
     body: "A new version may have just been released; a refresh should open it. Your records are kept on this device and are not lost.",

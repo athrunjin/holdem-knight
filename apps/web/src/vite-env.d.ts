@@ -1,6 +1,9 @@
 /// <reference types="vite/client" />
 
-/** Version injected at build time (see vite.config.ts) */
+/**
+ * The app's version, the release date and a digit as 2026.12.02.1, injected at build time from
+ * `appVersion` in package.json (see vite.config.ts, ADR 0059)
+ */
 declare const __APP_VERSION__: string;
 
 interface ImportMetaEnv {

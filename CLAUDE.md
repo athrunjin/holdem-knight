@@ -60,6 +60,8 @@ pnpm capture:before   # Screenshots and row text of the pages that list games (n
   and is read from `t` (ADR 0047). No Chinese text is written in components, routes or helpers.
   Discussions with the user are in Chinese.
 - Decisions that affect the long-term structure get a new record in `docs/adr/`.
+- A pull request that changes what the app shows adds a line to the release notes of the version it ships in
+  (`apps/web/src/i18n/*/releases.ts`, Chinese and English) and bumps `appVersion` in `apps/web/package.json` (ADR 0059).
 
 ## Design
 

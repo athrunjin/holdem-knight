@@ -9,7 +9,9 @@ import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version),
+    // The app's version is the day it is released and a digit for each release that day, as
+    // 2026.12.02.1 (ADR 0059). It is kept as `appVersion`, since `version` must be semver
+    __APP_VERSION__: JSON.stringify(pkg.appVersion),
   },
   plugins: [
     // Must come before react(): generates the route tree from src/routes

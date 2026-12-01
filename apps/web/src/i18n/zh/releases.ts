@@ -1,0 +1,13 @@
+/**
+ * What each version changed, in a few plain sentences, keyed by version and newest first
+ * (ADR 0059). The first is the running version: a pull request that changes what the app shows
+ * adds a line here and bumps `appVersion` in `apps/web/package.json`. Nothing before
+ * 2026.12.02.1 is written.
+ */
+export const releases = {
+  "2026.12.02.1": [
+    "在「设置 › 版本更新」可以检查有没有新版本。",
+    "更新后第一次打开会显示这次的更新内容，之后可以在「更新内容」里再看。",
+    "回到应用时会自动检查新版本，有新版本时提示刷新，不会强制刷新。",
+  ],
+};
