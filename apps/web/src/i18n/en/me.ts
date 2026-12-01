@@ -27,7 +27,6 @@ const kinds = ({
 
 export const me: Messages["me"] = {
   title: "Me",
-  version: (version) => `Hold’em Knight · dev ${version}`,
   header: {
     guest: "Guest",
     // Shorter than the Chinese, to keep the header on one row at 360px

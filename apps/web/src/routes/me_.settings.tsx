@@ -81,9 +81,8 @@ function LinkRow({
 
 /**
  * What used to be at the foot of 我的, reached from the gear in its header: the account, the data
- * kept and its backups, the language, the terms, updates and what they changed, the way out and
- * the version. The emblem leads
- * back to 我的, whose tab stays lit.
+ * kept and its backups, the language, the terms, updates and what they changed (the version shows
+ * under 版本更新), and the way out. The emblem leads back to 我的, whose tab stays lit.
  */
 function SettingsPage() {
   const session = useSession();
@@ -137,8 +136,6 @@ function SettingsPage() {
             <SignOutCard />
           </div>
         )}
-
-        <p className="mt-6 text-center text-xs text-muted">{t.me.version(__APP_VERSION__)}</p>
       </div>
     </Page>
   );

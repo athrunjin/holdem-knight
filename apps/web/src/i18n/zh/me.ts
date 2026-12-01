@@ -18,7 +18,6 @@ const kinds = ({ games, players, settings }: ImportKinds) =>
 
 export const me = {
   title: "我的",
-  version: (version: string) => `Hold’em Knight · 开发版 ${version}`,
   header: {
     guest: "游客",
     localOnly: "记录仅在本机",
