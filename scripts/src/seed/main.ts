@@ -45,10 +45,13 @@ async function main() {
       `${account.key.toUpperCase()} ${account.displayName} ${account.email} on ${account.origin} (code ${code})`,
     );
   }
+  for (const host of scenario.hosts) {
+    out.push(`${host.key} ${host.displayName} ${host.email} (a record of C's, confirmed)`);
+  }
   for (const game of scenario.games) {
     const marks = [game.marks.owed && "owed", game.marks.badDebt && "bad debt"].filter(Boolean);
     out.push(
-      `  ${game.owner}/${game.id} ${game.state}${game.hostFigure ? ` ${game.hostFigure}` : ""}` +
+      `  ${game.owner}/${game.id} ${game.state} ${game.currency} ${game.blinds} ${game.ratio}${game.hostFigure ? ` ${game.hostFigure}` : ""}` +
         ` [${game.options.join(",")}]${marks.length > 0 ? ` ${marks.join(", ")}` : ""}`,
     );
   }

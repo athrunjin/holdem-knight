@@ -8,6 +8,7 @@
  */
 import {
   type ChipEvent,
+  type Currency,
   cents,
   DEFAULT_RAKE_RULE,
   type Game,
@@ -83,6 +84,8 @@ interface Setup {
   readonly id: string;
   readonly name: string;
   readonly space: OrganizerId;
+  /** CNY where none is given */
+  readonly currency?: Currency;
   readonly start: number;
   readonly smallBlindChips: number;
   readonly bigBlindChips: number;
@@ -161,7 +164,7 @@ function gameOf(setup: Setup, status: GameState, endMinute?: number): Game {
   return {
     id,
     organizerId: space,
-    currency: "CNY",
+    currency: setup.currency ?? "CNY",
     smallBlindChips: rest.smallBlindChips,
     bigBlindChips: rest.bigBlindChips,
     chipRatio: { chips: ratio.chips, amount: cents(ratio.amount) },
@@ -312,7 +315,7 @@ function recordsOf(space: OrganizerId, names: Record<string, string>, own: strin
 const FEE: TableFeeRule = { amount: cents(5000), minMinutes: 30 };
 const WAGE: WageRule = { hourly: cents(3000) };
 
-/** Host A's books: eight games, one record (阿杰) to assign to C. */
+/** Host A's books: twelve games, one record (阿杰) to assign to C. */
 export function hostBooks(space: OrganizerId, now: number): SeededBooks {
   const players = recordsOf(space, A_PLAYERS, "老王", eveningOf(now, 30));
   const base = {
@@ -507,6 +510,157 @@ export function hostBooks(space: OrganizerId, now: number): SeededBooks {
     ),
   );
 
+  // Settled games at two of the blinds a new game offers, two each, one of them at a second
+  // ratio: A's 牌局 then has 盲注 and 比例 as well as 未结清 and 设置
+  const picks = (id: string, daysAgo: number, small: number, big: number, chips = 10) => ({
+    ...base,
+    id,
+    name: `${small}/${big} ${chips}:1`,
+    start: eveningOf(now, daysAgo),
+    smallBlindChips: small,
+    bigBlindChips: big,
+    ratio: { chips, amount: 100 },
+  });
+  games.push(
+    plain(
+      { ...picks("g9", 9, 5, 10), wage: WAGE },
+      "settled",
+      (t) =>
+        playOut(t, [
+          [C_RECORD_ID, 2, 12],
+          ["p-xiaobai", 2, -5],
+          ["p-daliu", 2, -7],
+        ]),
+      players,
+    ),
+    plain(
+      { ...picks("g10", 10, 5, 10), tableFee: FEE },
+      "settled",
+      (t) =>
+        playOut(t, [
+          [C_RECORD_ID, 2, -3],
+          ["p-laochen", 2, 8],
+          ["p-pangzi", 2, -5],
+        ]),
+      players,
+    ),
+    plain(
+      picks("g11", 11, 10, 20),
+      "settled",
+      (t) =>
+        playOut(t, [
+          [C_RECORD_ID, 2, 12],
+          ["p-xiaobai", 2, -7],
+          ["p-daliu", 2, -5],
+        ]),
+      players,
+    ),
+    plain(
+      picks("g12", 12, 10, 20, 5),
+      "settled",
+      (t) =>
+        playOut(t, [
+          [C_RECORD_ID, 2, -10],
+          ["p-pangzi", 2, 10],
+        ]),
+      players,
+    ),
+  );
+
+  return { players, games };
+}
+
+/**
+ * Each seat buys in for its hands at the start and cashes out with its result in tenths of a
+ * hand: the results add up to nothing, so the table balances. Returns the minute it ends.
+ */
+function playOut(
+  t: ReturnType<typeof table>,
+  seats: readonly (readonly [seat: Seat, hands: number, tenths: number])[],
+): number {
+  const total = seats.reduce((all, [, , tenths]) => all + tenths, 0);
+  if (total !== 0) throw new Error(`The results add up to ${total} tenths of a hand, not 0`);
+  seats.forEach(([seat, hands], index) => {
+    t.buyIn(seat, index, hands);
+  });
+  seats.forEach(([seat, hands, tenths], index) => {
+    const chips = hands * t.handChips + (tenths * t.handChips) / 10;
+    if (chips < 0) throw new Error(`${seat} cashes out ${chips} chips`);
+    t.cashOut(seat, 150 + index * 5, chips);
+  });
+  return 150 + seats.length * 5;
+}
+
+/** One settled game at another host's, with C's record in it. */
+export interface OtherGame {
+  readonly id: string;
+  readonly currency?: Currency;
+  readonly blinds: readonly [small: number, big: number];
+  /** Chips to ¥1 (or $1) */
+  readonly chips: number;
+  readonly daysAgo: number;
+  /** C's result and the other player's, in tenths of a hand; the host's own seat takes the rest */
+  readonly tenths: readonly [record: number, guest: number];
+}
+
+/**
+ * The games at the other hosts', by the account's key in `OTHER_HOSTS`. Across them and A's and
+ * C's own, C's CNY games have all six blinds a new game offers and all four ratios; h8's are in
+ * AUD only, at one ratio, so it is no host to choose in CNY and AUD has no 比例.
+ */
+export const OTHER_HOST_GAMES: Record<string, readonly OtherGame[]> = {
+  h1: [
+    { id: "h1-1", blinds: [1, 1], chips: 1, daysAgo: 9, tenths: [6, -2] },
+    { id: "h1-2", blinds: [5, 5], chips: 1, daysAgo: 14, tenths: [-4, 1] },
+  ],
+  h2: [
+    { id: "h2-1", blinds: [10, 10], chips: 20, daysAgo: 10, tenths: [3, -8] },
+    { id: "h2-2", blinds: [5, 10], chips: 10, daysAgo: 15, tenths: [-5, 2] },
+  ],
+  h3: [{ id: "h3-1", blinds: [1, 2], chips: 1, daysAgo: 11, tenths: [7, -3] }],
+  h4: [{ id: "h4-1", blinds: [10, 20], chips: 20, daysAgo: 12, tenths: [-6, 9] }],
+  h5: [{ id: "h5-1", blinds: [1, 1], chips: 5, daysAgo: 13, tenths: [2, 2] }],
+  h6: [{ id: "h6-1", blinds: [5, 5], chips: 1, daysAgo: 16, tenths: [-1, -4] }],
+  h7: [{ id: "h7-1", blinds: [10, 10], chips: 10, daysAgo: 17, tenths: [9, -9] }],
+  h8: [
+    { id: "h8-1", currency: "AUD", blinds: [1, 2], chips: 1, daysAgo: 18, tenths: [4, -1] },
+    { id: "h8-2", currency: "AUD", blinds: [5, 10], chips: 1, daysAgo: 19, tenths: [-3, 5] },
+  ],
+};
+
+const OTHER_PLAYERS = { [C_RECORD_ID]: "阿杰", "p-aming": "阿明" } as const;
+
+/** Another host's books: its own seat, C's record (also `C_RECORD_ID`) and a guest, settled games. */
+export function otherHostBooks(
+  space: OrganizerId,
+  hostName: string,
+  plan: readonly OtherGame[],
+  now: number,
+): SeededBooks {
+  const players = recordsOf(space, OTHER_PLAYERS, hostName, eveningOf(now, 30));
+  const games = plan.map(({ id, currency, blinds: [small, big], chips, daysAgo, tenths }) =>
+    plain(
+      {
+        id,
+        name: `${small}/${big} ${chips}:1${currency ? ` ${currency}` : ""}`,
+        space,
+        ...(currency && { currency }),
+        start: eveningOf(now, daysAgo),
+        smallBlindChips: small,
+        bigBlindChips: big,
+        buyInBigBlinds: 100,
+        ratio: { chips, amount: 100 },
+      },
+      "settled",
+      (t) =>
+        playOut(t, [
+          [C_RECORD_ID, 2, tenths[0]],
+          ["p-aming", 2, tenths[1]],
+          [ORGANIZER_PLAYER_ID, 2, -tenths[0] - tenths[1]],
+        ]),
+      players,
+    ),
+  );
   return { players, games };
 }
 
