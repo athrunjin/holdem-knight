@@ -17,13 +17,14 @@ afterAll(async () => {
 describe("pnpm seed:local", () => {
   it("makes the scenario, the same each time, and clears it away", async () => {
     const first = await seed(clients);
+    // A and C, and C's eight other hosts, each with a record of C's
     const expected = {
-      accounts: 2,
-      spaces: 2,
-      games: 9,
-      players: 9,
-      game_summaries: 7,
-      record_assignments: 1,
+      accounts: 10,
+      spaces: 10,
+      games: 24,
+      players: 33,
+      game_summaries: 22,
+      record_assignments: 9,
     };
     expect(first.counts).toMatchObject(expected);
     expect(first.counts.ledger_events).toBeGreaterThan(0);
@@ -52,6 +53,12 @@ describe("pnpm seed:local", () => {
       .eq("organizer_id", first.accounts.a.space)
       .single();
     expect(assignment.data).toEqual({ status: "confirmed", player_id: "p-ajie" });
+    const confirmed = await clients.admin
+      .from("record_assignments")
+      .select("status")
+      .in("organizer_id", [first.accounts.a.space, ...first.hosts.map(({ space }) => space)]);
+    expect(confirmed.data).toHaveLength(9);
+    expect(confirmed.data?.every(({ status }) => status === "confirmed")).toBe(true);
 
     const again = await seed(clients);
     expect(again.counts).toEqual(first.counts);

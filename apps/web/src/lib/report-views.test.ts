@@ -78,16 +78,22 @@ describe("currencyShown", () => {
 describe("parseIncomeView", () => {
   it("reads a kept view", () => {
     expect(
+      parseIncomeView({ period: "lastMonth", currency: "AUD", ratio: ["5:100"], blinds: [] }),
+    ).toEqual({ period: "lastMonth", currency: "AUD", ratio: ["5:100"], blinds: [] });
+  });
+
+  it("reads a ratio and blinds kept as one value, as before, as a list of one", () => {
+    expect(
       parseIncomeView({ period: "lastMonth", currency: "AUD", ratio: "5:100", blinds: "5/10" }),
-    ).toEqual({ period: "lastMonth", currency: "AUD", ratio: "5:100", blinds: "5/10" });
+    ).toEqual({ period: "lastMonth", currency: "AUD", ratio: ["5:100"], blinds: ["5/10"] });
   });
 
   it("drops an unknown currency and filters that are not text", () => {
     expect(parseIncomeView({ period: "thisWeek", currency: "EUR", ratio: 5 })).toEqual({
       period: "thisWeek",
       currency: undefined,
-      ratio: undefined,
-      blinds: undefined,
+      ratio: [],
+      blinds: [],
     });
   });
 
@@ -129,6 +135,7 @@ describe("incomeShown", () => {
     summary("b", "CNY", "2026-11-10", { chips: 1 }),
     summary("c", "CNY", "2026-10-12", { chips: 5 }),
     summary("d", "AUD", "2026-11-25", { blinds: [10, 20] }),
+    summary("e", "AUD", "2026-11-24", { blinds: [5, 10] }),
   ];
 
   it("opens on this month in panda points with all four items", () => {
@@ -158,26 +165,62 @@ describe("incomeShown", () => {
   });
 
   it("narrows to a kept ratio the period's games offer", () => {
-    const shown = incomeShown(games, { period: "thisMonth", ratio: "5:100" }, INCOME_ITEMS, TODAY);
-    expect(shown.ratio).toBe("5:100");
+    const shown = incomeShown(
+      games,
+      { period: "thisMonth", ratio: ["5:100"] },
+      INCOME_ITEMS,
+      TODAY,
+    );
+    expect(shown.ratio).toEqual(["5:100"]);
+    expect(shown.choices.ratios.map(({ value }) => value)).toEqual(["1:100", "5:100"]);
     expect(shown.report.games.map((g) => g.summary.id)).toEqual(["a"]);
   });
 
+  it("narrows to any of two kept ratios, as the union of each alone", () => {
+    const view = { period: "all" as const, ratio: ["1:100", "5:100"] };
+    const both = incomeShown(games, view, INCOME_ITEMS, TODAY);
+    expect(both.ratio).toEqual(["1:100", "5:100"]);
+    const ids = (ratio: string[]) =>
+      incomeShown(games, { ...view, ratio }, INCOME_ITEMS, TODAY)
+        .narrowed.map(({ id }) => id)
+        .toSorted();
+    expect(both.narrowed.map(({ id }) => id).toSorted()).toEqual(
+      [...ids(["1:100"]), ...ids(["5:100"])].toSorted(),
+    );
+  });
+
   it("counts a kept ratio the period's games do not offer as no choice", () => {
-    const shown = incomeShown(games, { period: "thisMonth", ratio: "20:100" }, INCOME_ITEMS, TODAY);
-    expect(shown.ratio).toBeUndefined();
+    const shown = incomeShown(
+      games,
+      { period: "thisMonth", ratio: ["20:100"] },
+      INCOME_ITEMS,
+      TODAY,
+    );
+    expect(shown.ratio).toEqual([]);
+    expect(shown.report.games).toHaveLength(2);
+  });
+
+  it("offers no ratio row with one ratio in the currency, and a kept one narrows nothing", () => {
+    const shown = incomeShown(
+      games,
+      { period: "thisMonth", currency: "AUD", ratio: ["1:100"] },
+      INCOME_ITEMS,
+      TODAY,
+    );
+    expect(shown.choices.ratios).toEqual([]);
+    expect(shown.ratio).toEqual([]);
     expect(shown.report.games).toHaveLength(2);
   });
 
   it("narrows to kept blinds in the kept currency", () => {
     const shown = incomeShown(
       games,
-      { period: "thisMonth", currency: "AUD", blinds: "10/20" },
+      { period: "thisMonth", currency: "AUD", blinds: ["10/20"] },
       INCOME_ITEMS,
       TODAY,
     );
     expect(shown.currency).toBe("AUD");
-    expect(shown.blinds).toBe("10/20");
+    expect(shown.blinds).toEqual(["10/20"]);
     expect(shown.report.games.map((g) => g.summary.id)).toEqual(["d"]);
   });
 });

@@ -5,17 +5,27 @@
  * records' schemas apply as they do in the app. The secret key only makes and deletes the
  * accounts, and counts what is left.
  */
-import { formatMoney, ORGANIZER_PLAYER_ID } from "@holdem-knight/core";
+import { type Currency, formatMoney, ORGANIZER_PLAYER_ID } from "@holdem-knight/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseRepository } from "@/data/supabase-repository";
 import { TERMS_VERSION } from "@/lib/terms";
 
 import type { LocalClients } from "../local/guard";
-import { HOST_A, PLAYER_C, SEED_ACCOUNTS, SEED_PASSWORD, type SeedAccount } from "./accounts";
+import {
+  HOST_A,
+  OTHER_HOSTS,
+  type OtherHost,
+  PLAYER_C,
+  SEED_EMAILS,
+  SEED_PASSWORD,
+  type SeedAccount,
+} from "./accounts";
 import {
   C_RECORD_ID,
   hostBooks,
   hostFigure,
+  OTHER_HOST_GAMES,
+  otherHostBooks,
   playerBooks,
   type SeededBooks,
   type SeededGame,
@@ -34,7 +44,7 @@ const SPACE_TABLES = [
 export type Counts = Record<(typeof SPACE_TABLES)[number] | "accounts" | "spaces", number>;
 
 async function seedUsers(admin: SupabaseClient) {
-  const wanted = new Set(SEED_ACCOUNTS.map(({ email }) => email));
+  const wanted = new Set(SEED_EMAILS);
   const found: { id: string; email: string }[] = [];
   for (let page = 1; ; page++) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
@@ -82,15 +92,20 @@ export async function clean(clients: LocalClients): Promise<{ removed: Counts; l
   return { removed, left: await countSeed(clients.admin) };
 }
 
-interface Signed {
-  readonly account: SeedAccount;
+type Account = SeedAccount | OtherHost;
+
+interface Signed<A extends Account = Account> {
+  readonly account: A;
   readonly client: SupabaseClient;
   readonly userId: string;
   readonly space: string;
   readonly code: string;
 }
 
-async function createAndSignIn(clients: LocalClients, account: SeedAccount): Promise<Signed> {
+async function createAndSignIn<A extends Account>(
+  clients: LocalClients,
+  account: A,
+): Promise<Signed<A>> {
   const created = await clients.admin.auth.admin.createUser({
     email: account.email,
     password: SEED_PASSWORD,
@@ -141,7 +156,7 @@ async function rpc(client: SupabaseClient, fn: string, args: Record<string, unkn
   return data as unknown;
 }
 
-/** A's record 阿杰 assigned to C by C's code, and confirmed by C. */
+/** A host's record 阿杰 (`C_RECORD_ID` in every host's books) assigned to C by C's code, and confirmed by C. */
 async function assign(host: Signed, player: Signed) {
   const assigned = await rpc(host.client, "assign_record", {
     space: host.space,
@@ -157,12 +172,13 @@ async function assign(host: Signed, player: Signed) {
     throw new Error(`confirm_assignment answered ${String(confirmed)}`);
 }
 
-const money = (amount: number) =>
-  formatMoney(amount as never, { currency: "CNY", locale: "zh-CN", signDisplay: "exceptZero" });
+const moneyIn = (currency: Currency) => (amount: number) =>
+  formatMoney(amount as never, { currency, locale: "zh-CN", signDisplay: "exceptZero" });
 
 /** What a spec names a game's row by. */
-function gameEntry(owner: SeedAccount, seeded: SeededGame) {
+function gameEntry(owner: Pick<Account, "key">, seeded: SeededGame) {
   const { game, summary } = seeded;
+  const money = moneyIn(game.currency);
   const options = (["insurance", "wage", "tableFee", "rake"] as const).filter(
     (option) => game[option] !== undefined,
   );
@@ -175,6 +191,9 @@ function gameEntry(owner: SeedAccount, seeded: SeededGame) {
     state: seeded.state,
     link: `/games/${seeded.id}`,
     day: summary?.day,
+    currency: game.currency,
+    blinds: `${game.smallBlindChips}/${game.bigBlindChips}`,
+    ratio: `${game.chipRatio.chips}:1`,
     options,
     ...(figure && {
       hostFigure: money(figure.total),
@@ -223,7 +242,17 @@ export interface Scenario {
       readonly code: string;
     }
   >;
+  /** C's other hosts, oldest assignment first, after A */
+  readonly hosts: readonly {
+    readonly key: string;
+    readonly displayName: string;
+    readonly email: string;
+    readonly userId: string;
+    readonly space: string;
+  }[];
   readonly assignment: { readonly host: "a"; readonly record: string; readonly account: "c" };
+  /** Every host's record of C, assigned and confirmed in this order */
+  readonly assignments: readonly { readonly host: string; readonly record: string }[];
   readonly games: ReturnType<typeof gameEntry>[];
   readonly counts: Counts;
 }
@@ -238,9 +267,23 @@ export async function seed(clients: LocalClients, now = Date.now()): Promise<Sce
   await writeBooks(host, a);
   await writeBooks(player, c);
   await assign(host, player);
-  await Promise.all([host.client.auth.signOut(), player.client.auth.signOut()]);
+  const others: { signed: Signed<OtherHost>; books: SeededBooks }[] = [];
+  for (const account of OTHER_HOSTS) {
+    const plan = OTHER_HOST_GAMES[account.key];
+    if (!plan) throw new Error(`${account.key} has no games in OTHER_HOST_GAMES`);
+    const signed = await createAndSignIn(clients, account);
+    const books = otherHostBooks(signed.space, account.displayName, plan, now);
+    await writeBooks(signed, books);
+    await assign(signed, player);
+    others.push({ signed, books });
+  }
+  await Promise.all(
+    [host, player, ...others.map(({ signed }) => signed)].map(({ client }) =>
+      client.auth.signOut(),
+    ),
+  );
 
-  const accountEntry = ({ account, userId, space, code }: Signed) => ({
+  const accountEntry = ({ account, userId, space, code }: Signed<SeedAccount>) => ({
     displayName: account.displayName,
     email: account.email,
     origin: account.origin,
@@ -254,10 +297,21 @@ export async function seed(clients: LocalClients, now = Date.now()): Promise<Sce
     seededAt: new Date(now).toISOString(),
     password: SEED_PASSWORD,
     accounts: { a: accountEntry(host), c: accountEntry(player) },
+    hosts: others.map(({ signed: { account, userId, space } }) => ({
+      key: account.key,
+      displayName: account.displayName,
+      email: account.email,
+      userId,
+      space,
+    })),
     assignment: { host: "a", record: C_RECORD_ID, account: "c" },
+    assignments: [HOST_A, ...OTHER_HOSTS].map(({ key }) => ({ host: key, record: C_RECORD_ID })),
     games: [
       ...a.games.map((game) => gameEntry(HOST_A, game)),
       ...c.games.map((game) => gameEntry(PLAYER_C, game)),
+      ...others.flatMap(({ signed, books }) =>
+        books.games.map((game) => gameEntry(signed.account, game)),
+      ),
     ],
     counts: await countSeed(clients.admin),
   };

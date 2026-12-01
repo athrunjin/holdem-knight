@@ -6,7 +6,6 @@ import {
   INCOME_ITEMS,
   type IncomeItem,
   type IncomeReport,
-  inPeriod,
   ORGANIZER_PLAYER_ID,
   transferReport,
 } from "@holdem-knight/core";
@@ -47,7 +46,7 @@ import { formatGameMoney } from "@/lib/currency";
 import { dayOf } from "@/lib/game-day";
 import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
 import { useHeldAtMost } from "@/lib/held-at-most";
-import { blindsKey, filterChoices, ratioKey } from "@/lib/income-filter";
+import { matchesAny, matchesFilter } from "@/lib/income-filter";
 import { useListReturn } from "@/lib/list-return";
 import { QuietMotion, useCountUp, usePlaysIn, useQuietArrival } from "@/lib/motion";
 import { periodName } from "@/lib/period-names";
@@ -183,23 +182,25 @@ function IncomePreview({
     );
   }
 
-  const { currency, period, days, ratio, blinds, report } = incomeShown(
+  const { currency, period, choices, ratio, blinds, report } = incomeShown(
     summaries,
     view,
     items,
     today,
   );
-  // A ratio or blinds in force, written as 收益's filter writes them, after the period
-  const offered = filterChoices(
-    summaries.filter((s) => inPeriod(days, s.day)),
-    currency,
-  );
-  const filters = [
-    offered.ratios.find(({ value }) => value === ratio)?.chips,
-    offered.blinds.find(({ value }) => value === blinds)?.name,
-  ].flatMap((part, index) =>
-    part === undefined ? [] : [index === 0 ? `${part} : 1` : String(part)],
-  );
+  // The ratios and blinds in force, after the period: one written as 收益's panel writes it, two or
+  // more of a kind as how many
+  const ratioPart =
+    ratio.length > 1
+      ? t.me.income.ratioCount(ratio.length)
+      : choices.ratios
+          .filter(({ value }) => ratio.includes(value))
+          .map(({ chips }) => `${chips} : 1`);
+  const blindsPart =
+    blinds.length > 1
+      ? t.me.income.blindsCount(blinds.length)
+      : choices.blinds.filter(({ value }) => blinds.includes(value)).map(({ name }) => name);
+  const filters = [ratioPart, blindsPart].flat();
 
   return (
     <Link to="/me/income" className={card}>
@@ -212,7 +213,7 @@ function IncomePreview({
         report={report}
         items={items}
         money={(value) => formatGameMoney(value, currency)}
-        playKey={[period, currency, ratio, blinds].join()}
+        playKey={[period, currency, ratio.join("|"), blinds.join("|")].join()}
         onPlayed={onPlayed}
       />
       <TailRow>{t.me.income.view}</TailRow>
@@ -515,7 +516,7 @@ function PlayerFace({ played, held }: { played: RefObject<boolean>; held: boolea
     );
   }
   if (all !== undefined) {
-    return <AllResults games={all} hosts={confirmed} ownGames={own.length} played={played} />;
+    return <AllResults games={all} hosts={confirmed} played={played} />;
   }
   return (
     <OwnResults
@@ -564,17 +565,12 @@ function OwnResults({
         curveKey="me"
         notice={notice}
       >
-        {({ currency, ratio, blinds }) => (
+        {(filter) => (
           // Narrowed by the bar at the top, and drawn as the played rows of every Player face
           <div className="mt-3">
             <PlayedHistory
               games={games
-                .filter(
-                  (game) =>
-                    game.currency === currency &&
-                    (!ratio || ratioKey(game) === ratio) &&
-                    (!blinds || blindsKey(game) === blinds),
-                )
+                .filter((game) => matchesFilter(game, filter))
                 .map((game) => ({
                   id: game.id,
                   startedAt: game.startedAt,
@@ -599,25 +595,19 @@ function OwnResults({
 function AllResults({
   games,
   hosts,
-  ownGames,
   played,
 }: {
   games: readonly PlayedGame[];
   /** The confirmed assignments, oldest first */
   hosts: readonly MyAssignment[];
-  ownGames: number;
   played: RefObject<boolean>;
 }) {
   const quiet = useQuietReturn(played);
   const names = hostNames(hosts);
+  // 我 first, then each host: the bar offers only those with a game in the currency shown, so 我
+  // is not there without a game of the account's own
   const values: MenuValue[] = [
-    // With no game of its own, 我 is there struck out, and cannot be chosen
-    {
-      value: OWN_HOST,
-      label: t.me.played.me,
-      face: t.me.played.me,
-      ...(ownGames === 0 && { disabled: true }),
-    },
+    { value: OWN_HOST, label: t.me.played.me, face: t.me.played.me },
     ...hosts.map(({ spaceId }) => {
       const name = hostNameOf(names, spaceId);
       return { value: spaceId, label: name, face: name };
@@ -633,16 +623,12 @@ function AllResults({
         curveKey="me"
         hosts={{ values, of: hostOf }}
       >
-        {({ currency, ratio, blinds, host }) => (
+        {(filter) => (
           <div className="mt-3">
             <PlayedHistory
               games={games
                 .filter(
-                  (game) =>
-                    game.currency === currency &&
-                    (!ratio || ratioKey(game) === ratio) &&
-                    (!blinds || blindsKey(game) === blinds) &&
-                    (!host || hostOf(game) === host),
+                  (game) => matchesFilter(game, filter) && matchesAny(filter.host, hostOf(game)),
                 )
                 .map((game) => ({
                   id: game.id,

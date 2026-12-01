@@ -39,7 +39,6 @@ import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import { dayOf } from "@/lib/game-day";
-import { filterChoices } from "@/lib/income-filter";
 import { useListReturn } from "@/lib/list-return";
 import { QuietMotion, useCountUp, useEntered, usePlaysIn, useQuietArrival } from "@/lib/motion";
 import { periodName } from "@/lib/period-names";
@@ -140,7 +139,7 @@ function Income({ summaries }: { summaries: readonly GameSummary[] }) {
 
   // The currencies there are games in, in the app's own order. Panda points come up first, and
   // the newest game's currency where there are none. The preview on 我的 resolves it the same way
-  const { currencies, currency, period, days, ratio, blinds, narrowed, report } = incomeShown(
+  const { currencies, currency, period, choices, ratio, blinds, narrowed, report } = incomeShown(
     summaries,
     view,
     items,
@@ -183,36 +182,30 @@ function Income({ summaries }: { summaries: readonly GameSummary[] }) {
       />
     </div>
   );
-  // The ratios and blinds of the period's games in the currency
-  const choices = filterChoices(
-    summaries.filter((s) => inPeriod(days, s.day)),
-    currency,
-  );
 
   return (
     <QuietMotion value={quiet}>
       <div className="pb-8">
         {/* Over the total, the trend and the games still owed, which it narrows together */}
         <FilterBar
-          memoryKey={INCOME_VIEW_KEY}
           announce={t.ui.filterBar.games(report.games.length)}
           currency={{
             value: currency,
             options: currencies,
             // Another currency has its own ratios and blinds
             onChange: (value) =>
-              value !== "all" && change({ currency: value, ratio: undefined, blinds: undefined }),
+              value !== "all" && change({ currency: value, ratio: [], blinds: [] }),
           }}
           filters={[
             blindsChip(choices, blinds, (value) => change({ blinds: value })),
             ratioChip(choices, ratio, currency, (value) => change({ ratio: value })),
           ]}
-          onClear={() => change({ ratio: undefined, blinds: undefined })}
+          onClear={() => change({ ratio: [], blinds: [] })}
           className="mb-1"
         />
         <Breakdown
           // What is shown comes in afresh for another period or other games, not for an item ticked
-          playKey={[period, currency, ratio, blinds].join()}
+          playKey={[period, currency, ratio.join("|"), blinds.join("|")].join()}
           header={header}
           report={report}
           items={items}

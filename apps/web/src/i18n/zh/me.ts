@@ -34,8 +34,7 @@ export const me = {
    * and the rows on the Player face, and the page of another host's game, read only
    */
   played: {
-    // The Host chip's option for every host, and the one for the account's own games
-    allHosts: "全部",
+    // The Host row's option for the account's own games
     me: "我",
     // Two hosts who show the same name, told apart by the record's
     bracketed: (host: string, record: string) => `${host}（${record}）`,
@@ -188,7 +187,9 @@ export const me = {
     filter: "筛选",
     ratio: "比例",
     blinds: "盲注",
-    any: "不限",
+    // In the income preview's title, for two or more of a kind chosen on 收益
+    blindsCount: (count: number) => `盲注 ${count} 种`,
+    ratioCount: (count: number) => `比例 ${count} 种`,
     due: "总应收",
     gameCount: "局",
     ring: "各项收入占比",
