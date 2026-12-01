@@ -92,6 +92,16 @@ describe("FilterBar", () => {
     expect(document.activeElement).toBe(button());
   });
 
+  it("keeps each row's element from one opening to the next, so the rows fade in from closed", () => {
+    render(<Page />);
+    const host = screen.getByRole("group", { hidden: true, name: "Host" });
+    fireEvent.click(button());
+    expect(screen.getByRole("group", { name: "Host" })).toBe(host);
+    fireEvent.click(button());
+    fireEvent.click(button());
+    expect(screen.getByRole("group", { name: "Host" })).toBe(host);
+  });
+
   it("shows a row only with something to choose, with no 不限 or 全部", () => {
     render(<Page />);
     fireEvent.click(button());

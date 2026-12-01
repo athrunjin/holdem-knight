@@ -287,13 +287,27 @@ const OPTION_GAP = 6;
 
 /**
  * The options of a filter of values: as many as two lines hold, the rest behind a last chip
- * 更多 n, which unfolds the row in place until the panel closes.
+ * 更多 n, which unfolds the row in place until the panel closes. `opened` counts the panel's
+ * openings: each new one folds the row again.
  */
-function Choices({ filter }: { filter: Extract<FilterChip, { kind: "choice" }> }) {
+function Choices({
+  filter,
+  opened,
+}: {
+  filter: Extract<FilterChip, { kind: "choice" }>;
+  opened: number;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const measure = useRef<HTMLSpanElement>(null);
   const [folded, setFolded] = useState<readonly number[]>([]);
   const [unfolded, setUnfolded] = useState(false);
+  // Folded again while rendering a new opening, so the row keeps its element, and with it the
+  // closed style its open transition starts from
+  const [foldedAt, setFoldedAt] = useState(opened);
+  if (foldedAt !== opened) {
+    setFoldedAt(opened);
+    setUnfolded(false);
+  }
   const [focusAt, setFocusAt] = useState<number>();
   const litAt = filter.values.map(({ value }) => filter.on.includes(value));
   const litKey = litAt.join();
@@ -384,11 +398,11 @@ function Choices({ filter }: { filter: Extract<FilterChip, { kind: "choice" }> }
 }
 
 /** One filter of the panel, one row: its muted label at the left, its options at the right. */
-function Group({ filter, index }: { filter: FilterChip; index: number }) {
+function Group({ filter, index, opened }: { filter: FilterChip; index: number; opened: number }) {
   const labelId = `${useId()}-label`;
   const options =
     filter.kind === "choice" ? (
-      <Choices filter={filter} />
+      <Choices filter={filter} opened={opened} />
     ) : (
       <div className="flex min-w-0 flex-wrap gap-1.5">
         {filter.kind === "toggle" ? (
@@ -539,7 +553,8 @@ export function FilterBar({
   className,
 }: FilterBarProps) {
   const [open, setOpenState] = useState(false);
-  // Each opening starts with every row folded to two lines
+  // Each opening starts with every row folded to two lines. Counted, not remounted: a row keeps its
+  // element, so its open transition has the closed style to start from
   const [opened, setOpened] = useState(0);
   const setOpen = (next: boolean) => {
     if (next && !open) setOpened((count) => count + 1);
@@ -627,7 +642,7 @@ export function FilterBar({
             {/* Room at the right and the foot for the focus rings, which the fold would cut off */}
             <div className="border-b border-line pr-1 pb-1">
               {shown.map((filter, index) => (
-                <Group key={`${filter.label}-${opened}`} filter={filter} index={index} />
+                <Group key={filter.label} filter={filter} index={index} opened={opened} />
               ))}
               <div
                 className="filter-panel-row flex min-h-11 items-center justify-between"
