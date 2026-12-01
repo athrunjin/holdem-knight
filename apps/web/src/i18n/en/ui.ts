@@ -7,10 +7,11 @@ export const ui: Messages["ui"] = {
   filterBar: {
     options: "Options",
     button: (on) => (on > 0 ? `Filter · ${on}` : "Filter"),
-    only: (label) => `${label} only`,
     games: (count) => (count === 1 ? "1 game" : `${count} games`),
     clear: "Clear",
     clearFilters: "Clear filters",
+    collapse: "Collapse",
+    more: (hidden) => `More (${hidden})`,
   },
   infoButton: {
     about: (a) => `About ${a}`,

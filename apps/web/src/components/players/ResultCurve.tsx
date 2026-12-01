@@ -12,7 +12,7 @@ import { Modal } from "@/components/insurance/Modal";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
-import { blindsKey, filterChoices, type IncomeFilter, ratioKey } from "@/lib/income-filter";
+import { filterRows, type IncomeFilter, inForce, matchesFilter } from "@/lib/income-filter";
 import { useCountUp, useEntered } from "@/lib/motion";
 import type { ResultGame } from "./ResultBars";
 import { ResultHead } from "./ResultHead";
@@ -158,16 +158,12 @@ function CurveCard({
     view.currency && (currencies.includes(view.currency) || filter !== undefined)
       ? view.currency
       : (currencies.find((c) => c === "CNY") ?? currencies[0] ?? "CNY");
-  // A ratio or blinds kept from before that the player's games do not have counts as no choice
-  const offered = filterChoices(summaries, currency);
-  const ratio = offered.ratios.find(({ value }) => value === view.ratio)?.value;
-  const blinds = offered.blinds.find(({ value }) => value === view.blinds)?.value;
-  const narrowed = summaries.filter(
-    (s) =>
-      s.currency === currency &&
-      (!ratio || ratioKey(s) === ratio) &&
-      (!blinds || blindsKey(s) === blinds),
-  );
+  // A ratio or blinds kept from before that the panel does not offer counts as not lit; in a
+  // row lit values are alternatives, as in the bar
+  const offered = filterRows(summaries, currency);
+  const ratio = inForce(view.ratio, offered.ratios);
+  const blinds = inForce(view.blinds, offered.blinds);
+  const narrowed = summaries.filter((s) => matchesFilter(s, { currency, ratio, blinds }));
   const money: Money = (value, signed = false) =>
     formatGameMoney(value, currency, signed ? "exceptZero" : "auto");
 
@@ -192,7 +188,7 @@ function CurveCard({
   const won = totals.filter((total, i) => i > 0 && total > (totals[i - 1] ?? 0)).length;
 
   // Drawn afresh for other days or other games, and the figures run to their new values
-  const drawKey = [from, to, currency, ratio, blinds, redrawKey].join();
+  const drawKey = [from, to, currency, ratio.join("|"), blinds.join("|"), redrawKey].join();
   const drawn = useEntered(drawKey);
   const resultShown = cents(Math.round(useCountUp(result, { duration: 700 })));
   const afterShown = cents(Math.round(useCountUp(after, { duration: 700 })));

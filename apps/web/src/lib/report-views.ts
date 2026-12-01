@@ -11,15 +11,19 @@ import {
   type PeriodChoice,
   periodOf,
 } from "@holdem-knight/core";
-import { blindsKey, filterChoices, ratioKey } from "./income-filter";
+import {
+  type FilterChoices,
+  filterRows,
+  inForce,
+  matchesFilter,
+  readChoices,
+} from "./income-filter";
 
 /*
  * What 收益 and 转账 show, as this browser keeps it, and how each page resolves it against the
  * games there are. The pages and their previews on 我的 read it through these, so a preview
  * always equals the page it leads to.
  */
-
-const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 
 /** The currencies there are games in, in the app's own order. */
 export const currenciesOf = (summaries: readonly GameSummary[]) =>
@@ -53,13 +57,17 @@ export interface IncomeView {
   readonly period: PeriodChoice;
   /** Missing for the currency the page opens on. */
   readonly currency?: Currency | undefined;
-  /** A chip ratio or the blinds as `ratioKey` and `blindsKey` give them. Missing for any. */
-  readonly ratio?: string | undefined;
-  readonly blinds?: string | undefined;
+  /**
+   * Chip ratios and blinds as `ratioKey` and `blindsKey` give them, any of which a game may have.
+   * Missing or empty for any.
+   */
+  readonly ratio?: readonly string[] | undefined;
+  readonly blinds?: readonly string[] | undefined;
 }
 
 export const INCOME_VIEW_FALLBACK: IncomeView = { period: "thisMonth" };
 
+/** Reads a kept view. A ratio or blinds kept as one value, as before, reads as a list of one. */
 export function parseIncomeView(stored: unknown): IncomeView | undefined {
   if (typeof stored !== "object" || stored === null) return undefined;
   const { period, currency, ratio, blinds } = stored as Record<string, unknown>;
@@ -68,8 +76,8 @@ export function parseIncomeView(stored: unknown): IncomeView | undefined {
   return {
     period: kept,
     currency: CURRENCIES.find((c) => c === currency),
-    ratio: text(ratio),
-    blinds: text(blinds),
+    ratio: readChoices(ratio),
+    blinds: readChoices(blinds),
   };
 }
 
@@ -85,9 +93,14 @@ export interface IncomeShown {
   readonly currency: Currency;
   readonly period: PeriodChoice;
   readonly days: ReturnType<typeof periodOf>;
-  /** The ratio and blinds in force: a kept one the period's games do not offer counts as none */
-  readonly ratio: string | undefined;
-  readonly blinds: string | undefined;
+  /**
+   * The ratios and blinds the panel offers: those of the period's games in the currency, a kind
+   * with fewer than two left empty
+   */
+  readonly choices: FilterChoices;
+  /** The ratios and blinds in force: a kept one the panel does not offer counts as none */
+  readonly ratio: readonly string[];
+  readonly blinds: readonly string[];
   /** The games of the currency, ratio and blinds in force, of every period */
   readonly narrowed: readonly GameSummary[];
   readonly report: IncomeReport;
@@ -105,20 +118,15 @@ export function incomeShown(
   const currency = currencyShown(summaries, view.currency) as Currency;
   const { period } = view;
   const days = periodOf(period, today);
-  const offered = filterChoices(
+  const choices = filterRows(
     summaries.filter((s) => inPeriod(days, s.day)),
     currency,
   );
-  const ratio = offered.ratios.find(({ value }) => value === view.ratio)?.value;
-  const blinds = offered.blinds.find(({ value }) => value === view.blinds)?.value;
-  const narrowed = summaries.filter(
-    (s) =>
-      s.currency === currency &&
-      (!ratio || ratioKey(s) === ratio) &&
-      (!blinds || blindsKey(s) === blinds),
-  );
+  const ratio = inForce(view.ratio, choices.ratios);
+  const blinds = inForce(view.blinds, choices.blinds);
+  const narrowed = summaries.filter((s) => matchesFilter(s, { currency, ratio, blinds }));
   const report = incomeReport(narrowed, { currency, items }, days);
-  return { currencies, currency, period, days, ratio, blinds, narrowed, report };
+  return { currencies, currency, period, days, choices, ratio, blinds, narrowed, report };
 }
 
 // --- 转账 ---

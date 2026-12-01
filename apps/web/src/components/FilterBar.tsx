@@ -1,13 +1,22 @@
 import type { Currency } from "@holdem-knight/core";
-import { ChevronDown, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, X } from "lucide-react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ChipStack } from "@/components/ChipStack";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import { TextMenu } from "@/components/TextMenu";
-import { useBooks } from "@/data";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
-import type { filterChoices } from "@/lib/income-filter";
+import { type FilterChoices, toggled } from "@/lib/income-filter";
 
 /** Each currency's name, for a reader: the chips show the marks alone. */
 const CURRENCY_NAMES: Record<Currency | "all", string> = {
@@ -35,15 +44,13 @@ function Marks({ value, wide = false }: { value: Currency | "all"; wide?: boolea
   );
 }
 
-/** One value a single-choice filter offers. */
+/** One value a filter offers, which a tap lights or puts out. */
 export interface MenuValue {
   readonly value: string;
-  /** What its line in the list shows */
+  /** What its chip shows */
   readonly label: ReactNode;
-  /** Its name, for a reader where the label is not text, and on the chip where it is chosen */
+  /** Its whole name, for a reader, and as the chip's title where the chip shows it cut short */
   readonly face: string;
-  /** Listed struck out and not for picking: it has nothing behind it */
-  readonly disabled?: boolean;
 }
 
 /** One option of a filter of switches, shown in its own color while it is on. */
@@ -57,24 +64,30 @@ export interface SwitchValue {
 /** One filter of the panel, in the order the page has them. */
 export type FilterChip =
   | {
-      readonly kind: "menu";
+      /** Values of which any may be lit: none lit narrows nothing */
+      readonly kind: "choice";
       readonly label: string;
-      /** What its option for none chosen reads. 不限 unless said */
-      readonly anyLabel?: string;
-      /** Missing, or one not offered, for none chosen */
-      readonly value: string | undefined;
+      /** Those some game behind it has. The row shows only with two or more */
       readonly values: readonly MenuValue[];
-      readonly onChange: (value: string | undefined) => void;
+      /** The values lit. One not offered is not shown */
+      readonly on: readonly string[];
+      /** With the values lit, in the order offered */
+      readonly onChange: (on: readonly string[]) => void;
     }
   | {
+      /** One option, lit or not, as 未结清. The page leaves it out where it has nothing behind it */
       readonly kind: "toggle";
       readonly label: string;
+      /** What its one option reads */
+      readonly option: string;
       readonly on: boolean;
       readonly onChange: (on: boolean) => void;
     }
   | {
+      /** Switches, all on at first: one off leaves out the games that have it */
       readonly kind: "multi";
       readonly label: string;
+      /** Those some game behind it has. The row shows with one or more */
       readonly values: readonly SwitchValue[];
       readonly on: readonly string[];
       /** With the values on, in the order offered */
@@ -89,17 +102,15 @@ interface FilterBarProps {
     /** Called only for another currency than the one in force */
     readonly onChange: (value: Currency | "all") => void;
   };
-  /** What the panel under 筛选 holds, in order. None leaves the currency alone on the line */
+  /**
+   * What the panel under 筛选 holds, in order. A filter with nothing to choose is not shown, and
+   * with none shown the currency stands alone on the line
+   */
   filters: readonly FilterChip[];
-  /** Puts every filter back to how it starts. Shown at the end of the panel while any of them is on */
+  /** Puts every filter back to how it starts. Shown at the foot of the panel while any is on */
   onClear?: () => void;
   /** Which edge of the currency chip its list hangs from: the right one at the right end of a line */
   align?: "left" | "right";
-  /**
-   * Where whether the panel was left open is kept while the app is open, the page's own view key,
-   * so a page come back to from a game has it as it was left. Missing, it starts closed each time
-   */
-  memoryKey?: string;
   /**
    * Said to a reader, politely, as it changes: how many games the filters leave, on a page where
    * the bar narrows a list of games
@@ -108,45 +119,91 @@ interface FilterBarProps {
   className?: string;
 }
 
-/**
- * Whether each page's panel was left open, kept while the app is open, by the page's view key, for
- * the books in use: signing out or opening other books forgets them all.
- */
-const leftOpen = new Map<string, boolean>();
-let leftFor: string | undefined;
-
-/** Forgets the panels left open where the books in use are no longer those they were left in. */
-function keptFor(books: string) {
-  if (books !== leftFor) {
-    leftOpen.clear();
-    leftFor = books;
-  }
-  return leftOpen;
-}
-
 const chip =
   "h-9 gap-1 rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out";
 const quiet = "border-line font-normal text-muted";
 const lit = "border-highlight font-medium text-text tabular-nums";
 
+/** Whether a filter shows: two values or more to choose among, one switch or more, or its option. */
+const isShown = (filter: FilterChip) =>
+  filter.kind === "choice"
+    ? filter.values.length >= 2
+    : filter.kind === "multi"
+      ? filter.values.length > 0
+      : true;
+
 const isOn = (filter: FilterChip) =>
-  filter.kind === "menu"
-    ? filter.values.some(({ value, disabled }) => value === filter.value && !disabled)
+  filter.kind === "choice"
+    ? filter.values.some(({ value }) => filter.on.includes(value))
     : filter.kind === "toggle"
       ? filter.on
-      : filter.on.length < filter.values.length;
+      : filter.values.some(({ value }) => !filter.on.includes(value));
+
+/** The longest name a chip shows whole, in characters. */
+const NAME_SHOWN = 7;
+
+/**
+ * A name as a chip shows it: whole up to seven characters, else its first three and last three
+ * with an ellipsis between, counted in characters (code points) and not in bytes.
+ */
+export function shortName(name: string): string {
+  const characters = [...name];
+  if (characters.length <= NAME_SHOWN) return name;
+  return `${characters.slice(0, 3).join("")}\u2026${characters.slice(-3).join("")}`;
+}
+
+/** The lines a row of chips this wide takes, laid out as flex-wrap lays them out. */
+function linesOf(widths: readonly number[], room: number, gap: number): number {
+  let lines = 0;
+  let used = 0;
+  for (const width of widths) {
+    if (lines === 0 || used + gap + width > room + 0.5) {
+      lines += 1;
+      used = width;
+    } else {
+      used += gap + width;
+    }
+  }
+  return lines;
+}
+
+/**
+ * Which options of a row to fold behind 更多 so the row keeps to two lines, 更多 last: none where
+ * all fit, else unlit ones taken from the end until the rest and 更多 fit. A lit one is never folded.
+ */
+export function foldedOf(
+  widths: readonly number[],
+  litAt: readonly boolean[],
+  room: number,
+  gap: number,
+  moreWidth: number,
+): number[] {
+  if (linesOf(widths, room, gap) <= 2) return [];
+  const folded: number[] = [];
+  for (let i = widths.length - 1; i >= 0; i--) {
+    if (litAt[i]) continue;
+    folded.push(i);
+    const kept = widths.filter((_, j) => !folded.includes(j));
+    if (linesOf([...kept, moreWidth], room, gap) <= 2) break;
+  }
+  return folded;
+}
 
 function CurrencyChip({
   currency,
   align = "left",
+  onOpen,
 }: {
   currency: NonNullable<FilterBarProps["currency"]>;
   align?: "left" | "right" | undefined;
+  /** A tap on the chip, which opens its list */
+  onOpen: () => void;
 }) {
   // Where all is offered, the chip keeps the width of both marks whichever is chosen
   const wide = currency.options.includes("all");
   return (
-    <div className="shrink-0">
+    // Its list opening closes the panel: the chip's own button takes the tap, this only hears it
+    <div className="shrink-0" onClickCapture={onOpen}>
       <TextMenu<Currency | "all">
         align={align}
         label={t.me.income.currency}
@@ -176,151 +233,220 @@ function CurrencyChip({
   );
 }
 
-/**
- * One option of the panel, 44px tall: a real radio or checkbox, unseen, in a chip that shows it.
- * Chosen, the chip has a gold border and white text; one with nothing behind it is struck out.
- */
+/** An option's chip: 44px tall and at least as wide, on `surface`, with a border only while lit. */
+const optionClass =
+  "flex h-11 max-w-full min-w-11 cursor-pointer items-center justify-center rounded-lg border bg-surface px-3 text-sm whitespace-nowrap tabular-nums transition-colors duration-200 ease-out has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-highlight";
+const optionQuiet = "border-transparent font-normal text-muted";
+const optionLit = "border-highlight font-medium text-text";
+
+/** One option of the panel: a real checkbox, unseen, in a chip that shows it. */
 function Option({
-  type,
-  name,
   checked,
-  disabled = false,
   label,
   readerName,
   className,
+  hidden = false,
   onChange,
 }: {
-  type: "radio" | "checkbox";
-  name: string;
   checked: boolean;
-  disabled?: boolean | undefined;
   label: ReactNode;
   readerName?: string | undefined;
   /** In place of the gold border, for a switch shown in its own color */
   className?: string;
+  /** Folded behind 更多 */
+  hidden?: boolean;
   onChange: () => void;
 }) {
+  // A name cut short in the chip keeps its whole self as the title
+  const title = typeof label === "string" && readerName !== undefined && label !== readerName;
   return (
     <label
-      className={cn(
-        "flex min-h-11 max-w-full min-w-11 cursor-pointer items-center justify-center rounded-lg border bg-surface px-3 text-sm whitespace-nowrap transition-colors duration-200 ease-out",
-        "has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-highlight",
-        className ?? (checked ? lit : quiet),
-        disabled &&
-          "cursor-default text-muted line-through decoration-muted decoration-[length:1.5px] opacity-60",
-      )}
+      data-option
+      hidden={hidden}
+      {...(title && { title: readerName })}
+      className={cn(optionClass, className ?? (checked ? optionLit : optionQuiet))}
     >
       <input
-        type={type}
-        name={name}
+        type="checkbox"
         checked={checked}
-        disabled={disabled}
         aria-label={readerName}
         onChange={onChange}
         className="sr-only"
       />
-      {/* A name a host chose is cut short inside the panel; its reader's name stays whole */}
       <span className="flex min-w-0 items-center truncate">{label}</span>
     </label>
   );
 }
 
-/** One filter of the panel: its muted label, then its options as chips that wrap. */
-function Group({ filter }: { filter: FilterChip }) {
-  const name = useId();
-  const labelId = `${name}-label`;
+/** 更多's chip: no fill, a dashed `line` border, muted. */
+const moreClass =
+  "flex h-11 min-w-11 items-center justify-center rounded-lg border border-dashed border-line px-3 text-sm whitespace-nowrap text-muted tabular-nums";
+
+/** The gap between options, both ways, in pixels (`gap-1.5`). */
+const OPTION_GAP = 6;
+
+/**
+ * The options of a filter of values: as many as two lines hold, the rest behind a last chip
+ * 更多 n, which unfolds the row in place until the panel closes.
+ */
+function Choices({ filter }: { filter: Extract<FilterChip, { kind: "choice" }> }) {
+  const box = useRef<HTMLDivElement>(null);
+  const measure = useRef<HTMLSpanElement>(null);
+  const [folded, setFolded] = useState<readonly number[]>([]);
+  const [unfolded, setUnfolded] = useState(false);
+  const [focusAt, setFocusAt] = useState<number>();
+  const litAt = filter.values.map(({ value }) => filter.on.includes(value));
+  const litKey = litAt.join();
+  const valuesKey = filter.values.map(({ value }) => value).join();
+
+  // Laid out with every option shown, then folded to two lines before it is painted
+  useLayoutEffect(() => {
+    const row = box.current;
+    // Nothing to fold while unfolded, or with no values
+    if (!row || unfolded || valuesKey === "") {
+      setFolded([]);
+      return;
+    }
+    const fold = () => {
+      const chips = [...row.querySelectorAll<HTMLElement>("[data-option]")];
+      const wasHidden = chips.map((chip) => chip.hidden);
+      for (const chip of chips) chip.hidden = false;
+      const widths = chips.map((chip) => chip.getBoundingClientRect().width);
+      chips.forEach((chip, i) => {
+        chip.hidden = wasHidden[i] ?? false;
+      });
+      const next = foldedOf(
+        widths,
+        litKey.split(",").map((on) => on === "true"),
+        row.clientWidth,
+        OPTION_GAP,
+        measure.current?.getBoundingClientRect().width ?? 0,
+      );
+      setFolded((now) => (now.join() === next.join() ? now : next));
+    };
+    fold();
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(fold);
+    watch.observe(row);
+    return () => watch.disconnect();
+  }, [unfolded, litKey, valuesKey]);
+
+  // Unfolded, focus goes to the first option that was folded, where 更多 was
+  useEffect(() => {
+    if (focusAt === undefined) return;
+    box.current?.querySelectorAll<HTMLInputElement>("[data-option] input")[focusAt]?.focus();
+    setFocusAt(undefined);
+  }, [focusAt]);
+
+  const hidden = unfolded ? [] : folded;
+  return (
+    <div ref={box} className="relative flex min-w-0 flex-wrap gap-1.5">
+      {filter.values.map(({ value, label, face }, i) => (
+        <Option
+          key={value}
+          checked={litAt[i] ?? false}
+          label={label}
+          readerName={face}
+          hidden={hidden.includes(i)}
+          onChange={() =>
+            filter.onChange(
+              toggled(
+                filter.on,
+                value,
+                filter.values.map((option) => option.value),
+              ),
+            )
+          }
+        />
+      ))}
+      {hidden.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setFocusAt(Math.min(...hidden));
+            setUnfolded(true);
+          }}
+          className={moreClass}
+        >
+          {t.ui.filterBar.more(hidden.length)}
+        </button>
+      )}
+      {/* Unseen, to know how wide 更多 is before it is shown */}
+      <span
+        ref={measure}
+        aria-hidden
+        className={cn(moreClass, "pointer-events-none invisible absolute top-0 left-0")}
+      >
+        {t.ui.filterBar.more(10 ** String(filter.values.length).length - 1)}
+      </span>
+    </div>
+  );
+}
+
+/** One filter of the panel, one row: its muted label at the left, its options at the right. */
+function Group({ filter, index }: { filter: FilterChip; index: number }) {
+  const labelId = `${useId()}-label`;
   const options =
-    filter.kind === "menu" ? (
-      <>
-        <Option
-          type="radio"
-          name={name}
-          checked={!isOn(filter)}
-          label={filter.anyLabel ?? t.me.income.any}
-          onChange={() => filter.onChange(undefined)}
-        />
-        {filter.values.map(({ value, label, face, disabled }) => (
-          <Option
-            key={value}
-            type="radio"
-            name={name}
-            checked={filter.value === value && !disabled}
-            disabled={disabled}
-            label={label}
-            readerName={face}
-            onChange={() => filter.onChange(value)}
-          />
-        ))}
-      </>
-    ) : filter.kind === "toggle" ? (
-      <>
-        <Option
-          type="radio"
-          name={name}
-          checked={!filter.on}
-          label={t.me.income.any}
-          onChange={() => filter.onChange(false)}
-        />
-        <Option
-          type="radio"
-          name={name}
-          checked={filter.on}
-          label={t.ui.filterBar.only(filter.label)}
-          onChange={() => filter.onChange(true)}
-        />
-      </>
+    filter.kind === "choice" ? (
+      <Choices filter={filter} />
     ) : (
-      filter.values.map(({ value, label, className }) => {
-        const on = filter.on.includes(value);
-        return (
+      <div className="flex min-w-0 flex-wrap gap-1.5">
+        {filter.kind === "toggle" ? (
           <Option
-            key={value}
-            type="checkbox"
-            name={name}
-            checked={on}
-            label={
-              // On in its own color, off gray and struck through, as the guide's text switches
-              <span
-                className={
-                  on
-                    ? cn("font-medium", className)
-                    : "text-muted line-through decoration-muted decoration-[length:1.5px]"
-                }
-              >
-                {label}
-              </span>
-            }
-            readerName={label}
-            className="border-line"
-            onChange={() =>
-              // Kept in the order offered, whatever order they were switched in
-              filter.onChange(
-                filter.values
-                  .map((option) => option.value)
-                  .filter((option) =>
-                    option === value ? !filter.on.includes(option) : filter.on.includes(option),
-                  ),
-              )
-            }
+            checked={filter.on}
+            label={filter.option}
+            onChange={() => filter.onChange(!filter.on)}
           />
-        );
-      })
+        ) : (
+          filter.values.map(({ value, label, className }) => {
+            const on = filter.on.includes(value);
+            return (
+              <Option
+                key={value}
+                checked={on}
+                label={
+                  // On in its own color, off muted and struck through, as the guide's text switches
+                  <span
+                    className={
+                      on
+                        ? cn("font-medium", className)
+                        : "text-muted line-through decoration-muted decoration-[length:1.5px]"
+                    }
+                  >
+                    {label}
+                  </span>
+                }
+                readerName={label}
+                className="border-transparent"
+                onChange={() =>
+                  // Kept in the order offered, whatever order they were switched in
+                  filter.onChange(
+                    toggled(
+                      filter.on,
+                      value,
+                      filter.values.map((option) => option.value),
+                    ),
+                  )
+                }
+              />
+            );
+          })
+        )}
+      </div>
     );
   return (
-    <div className="py-1.5">
-      <p id={labelId} className="pb-1.5 text-xs text-muted">
-        {filter.label}
+    // biome-ignore lint/a11y/useSemanticElements: a fieldset does not lay its label and chips out in two columns
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="filter-panel-row grid grid-cols-[3.25rem_minmax(0,1fr)] py-1"
+      style={{ "--row": index } as CSSProperties}
+    >
+      {/* A word too long for its column breaks rather than running under the options */}
+      <p id={labelId} className="flex min-h-11 items-center pr-1 text-xs leading-tight text-muted">
+        <span className="min-w-0 wrap-break-word hyphens-auto">{filter.label}</span>
       </p>
-      {filter.kind === "multi" ? (
-        // biome-ignore lint/a11y/useSemanticElements: a fieldset does not wrap its chips in a row
-        <div role="group" aria-labelledby={labelId} className="flex flex-wrap gap-2">
-          {options}
-        </div>
-      ) : (
-        <div role="radiogroup" aria-labelledby={labelId} className="flex flex-wrap gap-2">
-          {options}
-        </div>
-      )}
+      {options}
     </div>
   );
 }
@@ -332,42 +458,110 @@ const inOrder = (options: readonly (Currency | "all")[]) =>
   [...options].sort((a, b) => CURRENCY_ORDER.indexOf(a) - CURRENCY_ORDER.indexOf(b));
 
 /**
+ * While the panel is open, everything outside the bar and the panel is dimmed, the page's title
+ * and the navigation included: each sibling of the bar and of each of its ancestors. A tap there
+ * only closes the panel, and nothing behind it acts; the page still scrolls. What comes into the
+ * page meanwhile, as the list narrowing, is dimmed as it comes.
+ */
+function useDim(root: RefObject<HTMLElement | null>, open: boolean, close: () => void) {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const marked = new Set<Element>();
+    const mark = () => {
+      for (let node = root.current; node?.parentElement; node = node.parentElement) {
+        if (node === document.body) break;
+        for (const sibling of node.parentElement.children) {
+          if (sibling === node || sibling.tagName === "SCRIPT") continue;
+          if (sibling.getAttribute(DIM) !== "on") sibling.setAttribute(DIM, "on");
+          marked.add(sibling);
+        }
+      }
+    };
+    mark();
+    const watch = new MutationObserver(mark);
+    watch.observe(document.body, { childList: true, subtree: true });
+
+    const inside = (target: EventTarget | null) =>
+      target instanceof Node && (root.current?.contains(target) ?? false);
+    const onClick = (event: MouseEvent) => {
+      if (inside(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeRef.current();
+    };
+    // Nothing behind the dim hears a press either, though the page still scrolls under it
+    const onPress = (event: Event) => {
+      if (!inside(event.target)) event.stopPropagation();
+    };
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("pointerdown", onPress, true);
+    window.addEventListener("mousedown", onPress, true);
+
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("pointerdown", onPress, true);
+      window.removeEventListener("mousedown", onPress, true);
+      // Fades back in, then gives the elements their own transitions back
+      for (const element of marked) element.setAttribute(DIM, "off");
+      window.setTimeout(() => {
+        for (const element of marked) {
+          if (element.getAttribute(DIM) === "off") element.removeAttribute(DIM);
+        }
+      }, UNDIM_MS);
+    };
+  }, [open, root]);
+}
+
+/** The attribute that dims an element while a filter panel is open (`styles.css`). */
+const DIM = "data-filter-dim";
+/** How long the dim takes to go (`styles.css`). */
+const UNDIM_MS = 200;
+
+/**
  * What narrows the cards or the list under it: one line that always fits, the currency as its
  * mark, a divider, then one 筛选 button, gold-edged with how many filters are on while any is. The
- * button unfolds a panel in the page under the line, which pushes what is under it down: each
- * filter as a group of chips under its muted label, a choice counting at once, and 清除 at its end
- * while any is on. It stays open while choices are made, and closes on the button or Escape.
- * Without filters the currency stands alone.
+ * button unfolds a panel in the page under the line, which pushes what is under it down: one row
+ * for each filter with something to choose, its label at the left and its options at the right, a
+ * tap counting at once, then a foot row with 清除 while any is on and 收起. The rest of the page is
+ * dimmed meanwhile. It stays open while choices are made, and closes on the button, 收起, Escape or
+ * a tap on the dim. Without a filter to show the currency stands alone.
  */
 export function FilterBar({
   currency,
   filters,
   onClear,
   align,
-  memoryKey,
   announce,
   className,
 }: FilterBarProps) {
-  const books = useBooks();
-  const booksKey = books.status === "open" ? books.key : books.status;
-  const [open, setOpenState] = useState(
-    () => (memoryKey !== undefined && keptFor(booksKey).get(memoryKey)) || false,
-  );
+  const [open, setOpenState] = useState(false);
+  // Each opening starts with every row folded to two lines
+  const [opened, setOpened] = useState(0);
   const setOpen = (next: boolean) => {
+    if (next && !open) setOpened((count) => count + 1);
     setOpenState(next);
-    if (memoryKey !== undefined) keptFor(booksKey).set(memoryKey, next);
   };
+  const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useId();
-  const on = filters.filter(isOn).length;
-  const close = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || !open) return;
+  const shown = filters.filter(isShown);
+  const on = shown.filter(isOn).length;
+  const closeTo = () => {
     setOpen(false);
     button.current?.focus();
   };
+  const close = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || !open) return;
+    closeTo();
+  };
+  useDim(root, open && shown.length > 0, () => setOpen(false));
 
   return (
-    <div className={cn("min-w-0", className)}>
+    <div ref={root} className={cn("min-w-0", className)}>
       {announce !== undefined && (
         <p className="sr-only" aria-live="polite">
           {announce}
@@ -383,9 +577,10 @@ export function FilterBar({
           <CurrencyChip
             currency={{ ...currency, options: inOrder(currency.options) }}
             align={align}
+            onOpen={() => open && setOpen(false)}
           />
         )}
-        {filters.length > 0 && (
+        {shown.length > 0 && (
           <>
             {currency && <span className="h-5 w-px shrink-0 bg-line" aria-hidden />}
             <button
@@ -417,28 +612,28 @@ export function FilterBar({
           </>
         )}
       </div>
-      {filters.length > 0 && (
-        // Of no fixed height, so it opens by its grid row, and what is under it moves with it
+      {shown.length > 0 && (
+        // Of no fixed height, so it opens by its grid row, and what is under it moves with it.
+        // Its motion is in `styles.css`
         // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the panel from any option in it
         <div
           id={panel}
           inert={!open}
+          data-open={open || undefined}
           onKeyDown={close}
-          className={cn(
-            "grid transition-[grid-template-rows,opacity] motion-reduce:transition-none",
-            open
-              ? "grid-rows-[1fr] opacity-100 duration-350 ease-out"
-              : "grid-rows-[0fr] opacity-0 duration-250 ease-in",
-          )}
+          className="filter-panel"
         >
           <div className="min-h-0 overflow-hidden">
-            {/* Room round its options for their focus rings, which the fold would cut off */}
-            <div className="mt-1 mb-2 rounded-2xl border border-line bg-surface px-3 pt-1 pb-2">
-              {filters.map((filter) => (
-                <Group key={filter.label} filter={filter} />
+            {/* Room at the right and the foot for the focus rings, which the fold would cut off */}
+            <div className="border-b border-line pr-1 pb-1">
+              {shown.map((filter, index) => (
+                <Group key={`${filter.label}-${opened}`} filter={filter} index={index} />
               ))}
-              {onClear && on > 0 && (
-                <div className="flex justify-end">
+              <div
+                className="filter-panel-row flex min-h-11 items-center justify-between"
+                style={{ "--row": shown.length - 1 } as CSSProperties}
+              >
+                {onClear && on > 0 ? (
                   <button
                     type="button"
                     aria-label={t.ui.filterBar.clearFilters}
@@ -447,13 +642,23 @@ export function FilterBar({
                       // Its own place goes, so focus goes back to the button
                       button.current?.focus();
                     }}
-                    className="flex min-h-11 items-center gap-1 px-1 text-sm whitespace-nowrap text-muted"
+                    className="flex min-h-11 items-center gap-1 pr-1 text-sm whitespace-nowrap text-muted"
                   >
                     <X className="size-4" aria-hidden />
                     {t.ui.filterBar.clear}
                   </button>
-                </div>
-              )}
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  onClick={closeTo}
+                  className="flex min-h-11 items-center gap-1 pl-1 text-sm whitespace-nowrap text-muted"
+                >
+                  {t.ui.filterBar.collapse}
+                  <ChevronUp className="size-4" aria-hidden />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -474,19 +679,17 @@ function Ratio({ chips, currency }: { chips: number; currency: Currency }) {
   );
 }
 
-type Choices = ReturnType<typeof filterChoices>;
-
-/** The ratio chip: the ratios on offer in the currency, each as chips to one point. */
+/** The ratio row: the ratios on offer in the currency, each as chips to one point. */
 export function ratioChip(
-  choices: Choices,
-  value: string | undefined,
+  choices: FilterChoices,
+  on: readonly string[],
   currency: Currency | "all",
-  onChange: (value: string | undefined) => void,
+  onChange: (on: readonly string[]) => void,
 ): FilterChip {
   return {
-    kind: "menu",
+    kind: "choice",
     label: t.me.income.ratio,
-    value,
+    on,
     values: choices.ratios.map(({ value: ratio, chips }) => ({
       value: ratio,
       face: `${chips} : 1`,
@@ -496,20 +699,20 @@ export function ratioChip(
   };
 }
 
-/** The blinds chip: the blinds on offer in the currency. */
+/** The blinds row: the blinds on offer in the currency. */
 export function blindsChip(
-  choices: Choices,
-  value: string | undefined,
-  onChange: (value: string | undefined) => void,
+  choices: FilterChoices,
+  on: readonly string[],
+  onChange: (on: readonly string[]) => void,
 ): FilterChip {
   return {
-    kind: "menu",
+    kind: "choice",
     label: t.me.income.blinds,
-    value,
+    on,
     values: choices.blinds.map(({ value: blinds, name }) => ({
       value: blinds,
       face: name,
-      label: <span className="tabular-nums">{name}</span>,
+      label: name,
     })),
     onChange,
   };

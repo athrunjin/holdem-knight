@@ -236,6 +236,75 @@
   --color-loss: var(--loss);
 }
 
+/*
+ * The filter panel under 筛选 (`FilterBar`). Open: its grid row grows over 220ms ease-out, and each
+ * row fades in and settles 6px down over 120ms, the first 160ms after the start and each next 20ms
+ * later (`--row` is its place), the foot row with the last. Closed: the rows fade out over 80ms,
+ * and the grid row closes over 200ms, 40ms after them. With motion turned down, all at once
+ */
+@layer components {
+  .filter-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 200ms ease-in 40ms;
+  }
+
+  .filter-panel[data-open] {
+    grid-template-rows: 1fr;
+    transition: grid-template-rows 220ms ease-out;
+  }
+
+  .filter-panel-row {
+    opacity: 0;
+    transition: opacity 80ms ease-in;
+  }
+
+  .filter-panel[data-open] .filter-panel-row {
+    opacity: 1;
+    transition: none;
+    animation: filter-row-in 120ms ease-out both;
+    animation-delay: calc(160ms + var(--row, 0) * 20ms);
+  }
+
+  @keyframes filter-row-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .filter-panel,
+    .filter-panel[data-open],
+    .filter-panel-row,
+    .filter-panel[data-open] .filter-panel-row {
+      transition: none;
+      animation: none;
+    }
+  }
+}
+
+/*
+ * What a filter panel dims while it is open: the rest of the page, to 35%, fading in over 300ms
+ * ease-out and out over 200ms ease-in. Outside any layer, so it wins over an element's own opacity
+ * and transition utilities while it lasts
+ */
+[data-filter-dim] {
+  transition: opacity 200ms ease-in;
+}
+
+[data-filter-dim="on"] {
+  opacity: 0.35;
+  transition: opacity 300ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-filter-dim],
+  [data-filter-dim="on"] {
+    transition: none;
+  }
+}
+
 /* Outside any layer, so it wins over the max-height utilities on each dialog */
 dialog {
   bottom: var(--keyboard-inset, 0px);

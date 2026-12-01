@@ -10,7 +10,7 @@ import {
   periodOf,
 } from "@holdem-knight/core";
 import { gameDay } from "./game-day";
-import { blindsKey, filterChoices, ratioKey } from "./income-filter";
+import { blindsKey, filterRows, inForce, matchesAny, ratioKey, readChoices } from "./income-filter";
 
 /** What a game can charge or offer, in the order shown. */
 export const GAME_OPTIONS = ["insurance", "wage", "tableFee", "rake"] as const;
@@ -20,9 +20,9 @@ export interface HistoryView {
   /** The days the games started on, as the income page cuts them */
   readonly period: PeriodChoice;
   readonly currency: Currency | "all";
-  /** A chip ratio and the blinds as `ratioKey` and `blindsKey` give them. Missing for any. */
-  readonly ratio?: string | undefined;
-  readonly blinds?: string | undefined;
+  /** Chip ratios and blinds as `ratioKey` and `blindsKey` give them, any of which a game may have. Empty for any. */
+  readonly ratio: readonly string[];
+  readonly blinds: readonly string[];
   /** Lists only the games still owed transfers. Off lists them all. */
   readonly onlyUnsettled: boolean;
   /** The options a listed game may have on. A game with one that is missing here is left out. */
@@ -33,6 +33,8 @@ export interface HistoryView {
 export const DEFAULT_HISTORY_VIEW: HistoryView = {
   period: "thisMonth",
   currency: "all",
+  ratio: [],
+  blinds: [],
   onlyUnsettled: false,
   options: GAME_OPTIONS,
   newestFirst: true,
@@ -51,12 +53,12 @@ export const DEFAULT_HISTORY_STATE: HistoryState = {
 };
 
 const PERIODS: readonly unknown[] = PERIOD_CHOICES;
-const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 const CURRENCY_CHOICES: readonly unknown[] = ["all", ...CURRENCIES];
 
 /**
  * Reads back a state that was kept between visits. Anything that is not one gives nothing. Whether
- * the filters were on show, which an older state kept, is no longer read.
+ * the filters were on show, which an older state kept, is no longer read. A ratio or blinds kept as
+ * one value, as before several could be chosen, reads as a list of one.
  */
 export function parseHistoryState(stored: unknown): HistoryState | undefined {
   if (typeof stored !== "object" || stored === null) return undefined;
@@ -75,8 +77,8 @@ export function parseHistoryState(stored: unknown): HistoryState | undefined {
     view: {
       period: period as PeriodChoice,
       currency: currency as Currency | "all",
-      ratio: text(ratio),
-      blinds: text(blinds),
+      ratio: readChoices(ratio),
+      blinds: readChoices(blinds),
       onlyUnsettled,
       options: GAME_OPTIONS.filter((option) => options.includes(option)),
       newestFirst,
@@ -89,8 +91,8 @@ export function clearedView(view: HistoryView): HistoryView {
   return {
     ...view,
     currency: "all",
-    ratio: undefined,
-    blinds: undefined,
+    ratio: [],
+    blinds: [],
     onlyUnsettled: false,
     options: GAME_OPTIONS,
   };
@@ -123,16 +125,52 @@ const settledIn = (games: readonly Game[], view: HistoryView, today: string) => 
 };
 
 /**
- * The ratios and blinds the view can narrow to: those a new game offers that some settled game of
- * its period and currency has, as on the income page.
+ * What the panel offers for a view, from the games behind it (settled, of its period and currency):
+ * the ratios and blinds where there are two or more, 未结清 where one of them is unsettled, and each
+ * option one of them has. What is not offered narrows nothing.
  */
-export function historyChoices(games: readonly Game[], view: HistoryView, today: string) {
-  return filterChoices(settledIn(games, view, today), view.currency);
+export function historyChoices(
+  games: readonly Game[],
+  view: HistoryView,
+  today: string,
+  summaries: readonly GameSummary[] = [],
+) {
+  const behind = settledIn(games, view, today).filter(
+    (game) => view.currency === "all" || game.currency === view.currency,
+  );
+  const summaryOf = new Map(summaries.map((summary) => [summary.id, summary]));
+  return {
+    ...filterRows(behind, view.currency),
+    unsettled: behind.some((game) => owesTransfers(game, summaryOf.get(game.id))),
+    options: GAME_OPTIONS.filter((option) => behind.some((game) => hasOption(game, option))),
+  };
 }
 
 /**
- * Settled games that match the view, ordered by when each started. A ratio or blinds the view's
- * period no longer offers counts as none chosen.
+ * The view as it narrows: the ratios, blinds and options kept that are offered, and 未结清 only
+ * where it is. The rest of what was kept counts as nothing chosen.
+ */
+export function historyInForce(
+  games: readonly Game[],
+  view: HistoryView,
+  today: string,
+  summaries: readonly GameSummary[] = [],
+) {
+  const choices = historyChoices(games, view, today, summaries);
+  return {
+    choices,
+    ratio: inForce(view.ratio, choices.ratios),
+    blinds: inForce(view.blinds, choices.blinds),
+    onlyUnsettled: choices.unsettled && view.onlyUnsettled,
+    /** The options offered that are switched off */
+    off: choices.options.filter((option) => !view.options.includes(option)),
+  };
+}
+
+/**
+ * Settled games that match the view, ordered by when each started. In a row lit values are
+ * alternatives: a game passes with any of them. A value the view's period no longer offers counts
+ * as none chosen.
  */
 export function historyGames(
   games: readonly Game[],
@@ -141,18 +179,15 @@ export function historyGames(
   summaries: readonly GameSummary[] = [],
 ): Game[] {
   const summaryOf = new Map(summaries.map((summary) => [summary.id, summary]));
-  const inDays = settledIn(games, view, today);
-  const offered = filterChoices(inDays, view.currency);
-  const ratio = offered.ratios.find(({ value }) => value === view.ratio)?.value;
-  const blinds = offered.blinds.find(({ value }) => value === view.blinds)?.value;
-  return inDays
+  const { ratio, blinds, onlyUnsettled, off } = historyInForce(games, view, today, summaries);
+  return settledIn(games, view, today)
     .filter(
       (game) =>
-        (!view.onlyUnsettled || owesTransfers(game, summaryOf.get(game.id))) &&
+        (!onlyUnsettled || owesTransfers(game, summaryOf.get(game.id))) &&
         (view.currency === "all" || game.currency === view.currency) &&
-        (!ratio || ratioKey(game) === ratio) &&
-        (!blinds || blindsKey(game) === blinds) &&
-        GAME_OPTIONS.every((option) => view.options.includes(option) || !hasOption(game, option)),
+        matchesAny(ratio, ratioKey(game)) &&
+        matchesAny(blinds, blindsKey(game)) &&
+        off.every((option) => !hasOption(game, option)),
     )
     .sort((a, b) => (view.newestFirst ? b.createdAt - a.createdAt : a.createdAt - b.createdAt));
 }

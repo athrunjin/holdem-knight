@@ -43,7 +43,6 @@ export const me: Messages["me"] = {
    * and the rows on the Player face, and the page of another host's game, read only
    */
   played: {
-    allHosts: "All",
     me: "Me",
     bracketed: (host: string, record: string) => `${host} (${record})`,
     offline: "Other hosts' games need a connection",
@@ -187,7 +186,8 @@ export const me: Messages["me"] = {
     filter: "Filter",
     ratio: "Ratio",
     blinds: "Blinds",
-    any: "Any",
+    blindsCount: (count) => `${count} blinds`,
+    ratioCount: (count) => `${count} ratios`,
     due: "Total due",
     gameCount: "games",
     ring: "Share of each item",

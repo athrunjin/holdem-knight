@@ -20,11 +20,11 @@ import {
   GAME_OPTIONS,
   type HistoryState,
   type HistoryView,
-  historyChoices,
   historyGames,
+  historyInForce,
   parseHistoryState,
 } from "@/lib/game-history";
-import { blindsKey, type IncomeFilter, ratioKey } from "@/lib/income-filter";
+import { type IncomeFilter, matchesFilter } from "@/lib/income-filter";
 import { periodName } from "@/lib/period-names";
 import { useStoredState } from "@/lib/stored-state";
 
@@ -110,16 +110,9 @@ export function HistorySection({
   const { open } = state;
   // Narrowed from above, the section's own currency, ratio and blinds are not read
   const view: HistoryView = narrowedTo
-    ? { ...state.view, currency: "all", ratio: undefined, blinds: undefined }
+    ? { ...state.view, currency: "all", ratio: [], blinds: [] }
     : state.view;
-  const listed = narrowedTo
-    ? games.filter(
-        (game) =>
-          game.currency === narrowedTo.currency &&
-          (!narrowedTo.ratio || ratioKey(game) === narrowedTo.ratio) &&
-          (!narrowedTo.blinds || blindsKey(game) === narrowedTo.blinds),
-      )
-    : games;
+  const listed = narrowedTo ? games.filter((game) => matchesFilter(game, narrowedTo)) : games;
   const setOpen = (next: boolean) => setState({ ...state, open: next });
   const change = (part: Partial<HistoryView>) =>
     setState({ ...state, view: { ...state.view, ...part } });
@@ -171,24 +164,37 @@ export function HistorySection({
         : historyGames(listed, { ...view, period: value }, today, summaries).length
     })`,
   }));
-  const choices = historyChoices(listed, view, today);
+  // What the panel offers is what the games behind it have: none of a kind, no row
+  const inForce = historyInForce(listed, view, today, summaries);
+  const { choices } = inForce;
 
-  const unsettled: FilterChip = {
-    kind: "toggle",
-    label: t.gamePages.list.unsettled,
-    on: view.onlyUnsettled,
-    onChange: (onlyUnsettled) => change({ onlyUnsettled }),
-  };
+  const unsettled: FilterChip[] = choices.unsettled
+    ? [
+        {
+          kind: "toggle",
+          label: t.gamePages.list.unsettled,
+          option: t.gamePages.list.unsettled,
+          on: inForce.onlyUnsettled,
+          onChange: (onlyUnsettled) => change({ onlyUnsettled }),
+        },
+      ]
+    : [];
   const options: FilterChip = {
-    // Every option starts on. Switching one off leaves out the games that have it
+    // Every option starts on. Switching one off leaves out the games that have it. A switch only
+    // for what some game behind it has, and one switched off before for no game is on again
     kind: "multi",
     label: t.ui.filterBar.options,
-    values: OPTION_SWITCHES,
+    values: OPTION_SWITCHES.filter(({ value }) => choices.options.includes(value)),
     on: view.options,
-    onChange: (on) => change({ options: GAME_OPTIONS.filter((option) => on.includes(option)) }),
+    onChange: (on) =>
+      change({
+        options: GAME_OPTIONS.filter(
+          (option) => on.includes(option) || !choices.options.includes(option),
+        ),
+      }),
   };
-  const ratio = ratioChip(choices, view.ratio, view.currency, (ratio) => change({ ratio }));
-  const blinds = blindsChip(choices, view.blinds, (blinds) => change({ blinds }));
+  const ratio = ratioChip(choices, inForce.ratio, view.currency, (ratio) => change({ ratio }));
+  const blinds = blindsChip(choices, inForce.blinds, (blinds) => change({ blinds }));
   const cleared = clearedView(state.view);
 
   return (
@@ -250,7 +256,6 @@ export function HistorySection({
         </div>
       </div>
       <FilterBar
-        memoryKey={storageKey}
         announce={t.ui.filterBar.games(shown.length)}
         {...(!narrowedTo && {
           currency: {
@@ -258,11 +263,11 @@ export function HistorySection({
             // On 牌局 the games of every currency can be listed together
             options: CURRENCY_ORDER,
             // Another currency has its own ratios and blinds
-            onChange: (currency) => change({ currency, ratio: undefined, blinds: undefined }),
+            onChange: (currency) => change({ currency, ratio: [], blinds: [] }),
           },
         })}
-        // In the panel under 筛选, in this order. Narrowed from above, only the section's own two
-        filters={narrowedTo ? [unsettled, options] : [unsettled, blinds, ratio, options]}
+        // In the panel under 筛选, in this order, 比例 last. Narrowed from above, only the section's own two
+        filters={narrowedTo ? [...unsettled, options] : [...unsettled, blinds, options, ratio]}
         // Narrowed from above, only the section's own two filters go back
         onClear={() =>
           change(

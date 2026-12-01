@@ -13,6 +13,7 @@ import {
   hasBadDebt,
   historyChoices,
   historyGames,
+  historyInForce,
   owesTransfers,
   parseHistoryState,
 } from "./game-history";
@@ -118,11 +119,47 @@ describe("historyGames", () => {
         { value: "1/2", name: "1 / 2" },
         { value: "5/10", name: "5 / 10" },
       ],
+      // Every game here still owes its transfers, by its own mark, and none has an option
+      unsettled: true,
+      options: [],
     });
-    expect(ids(historyGames(games, { ...view, blinds: "5/10" }, TODAY))).toEqual(["mid"]);
-    expect(ids(historyGames(games, { ...view, ratio: "5:100" }, TODAY))).toEqual(["five"]);
+    // None lit, one, then two: two are alternatives
+    expect(ids(historyGames(games, view, TODAY))).toEqual(["small", "mid", "five", "odd"]);
+    expect(ids(historyGames(games, { ...view, blinds: ["5/10"] }, TODAY))).toEqual(["mid"]);
+    expect(ids(historyGames(games, { ...view, ratio: ["5:100"] }, TODAY))).toEqual(["five"]);
+    expect(ids(historyGames(games, { ...view, blinds: ["1/2", "5/10"] }, TODAY))).toEqual([
+      "small",
+      "mid",
+      "five",
+    ]);
+    expect(ids(historyGames(games, { ...view, ratio: ["1:100", "5:100"] }, TODAY))).toHaveLength(4);
+    // Rows combine: a game passes every row
+    expect(
+      ids(historyGames(games, { ...view, ratio: ["5:100"], blinds: ["5/10"] }, TODAY)),
+    ).toEqual([]);
     // One the games on offer do not have narrows nothing
-    expect(ids(historyGames(games, { ...view, blinds: "3/7" }, TODAY))).toHaveLength(4);
+    expect(ids(historyGames(games, { ...view, blinds: ["3/7"] }, TODAY))).toHaveLength(4);
+  });
+
+  it("offers no row of a kind with one value only, and a value kept for it narrows nothing", () => {
+    const games = [
+      game("small", 1),
+      game("odd", 2, { smallBlindChips: 3, bigBlindChips: 7 }),
+      game("five", 3, { chipRatio: { chips: 5, amount: cents(100) } }),
+    ];
+    const { choices, blinds } = historyInForce(games, { ...ALL_TIME, blinds: ["1/2"] }, TODAY);
+    expect(choices.blinds).toEqual([]);
+    expect(blinds).toEqual([]);
+    expect(ids(historyGames(games, { ...ALL_TIME, blinds: ["1/2"] }, TODAY))).toHaveLength(3);
+    expect(choices.ratios).toHaveLength(2);
+  });
+
+  it("offers 未结清 only where a game behind it is unsettled, and else it narrows nothing", () => {
+    const settledUp = [game("a", 1, { allReceived: true }), game("b", 2, { allReceived: true })];
+    const view = { ...ALL_TIME, onlyUnsettled: true };
+    expect(historyChoices(settledUp, view, TODAY).unsettled).toBe(false);
+    expect(historyInForce(settledUp, view, TODAY).onlyUnsettled).toBe(false);
+    expect(ids(historyGames(settledUp, view, TODAY))).toEqual(["a", "b"]);
   });
 
   it("filters by currency, together with the other filters", () => {
@@ -155,6 +192,11 @@ describe("historyGames", () => {
     expect(only(["wage", "tableFee", "rake"])).toEqual(["plain", "waged"]);
     expect(only(["insurance"])).toEqual(["plain", "insured"]);
     expect(only([])).toEqual(["plain"]);
+    // Only the options some game has are offered, and only those count as off
+    expect(historyChoices(games, ALL_TIME, TODAY).options).toEqual(["insurance", "wage"]);
+    expect(historyInForce(games, { ...ALL_TIME, options: ["insurance"] }, TODAY).off).toEqual([
+      "wage",
+    ]);
   });
 });
 
@@ -185,8 +227,8 @@ describe("clearedView", () => {
     const view = {
       period: "lastMonth" as const,
       currency: "AUD" as const,
-      ratio: "1:100",
-      blinds: "1/2",
+      ratio: ["1:100"],
+      blinds: ["1/2", "5/10"],
       onlyUnsettled: true,
       options: ["insurance" as const],
       newestFirst: false,
@@ -206,8 +248,8 @@ describe("parseHistoryState", () => {
       view: {
         period: "lastMonth",
         currency: "AUD",
-        ratio: "5:100",
-        blinds: "1/2",
+        ratio: ["5:100", "10:100"],
+        blinds: ["1/2"],
         onlyUnsettled: true,
         options: ["insurance", "rake"],
         newestFirst: false,
@@ -217,6 +259,13 @@ describe("parseHistoryState", () => {
     expect(parseHistoryState(JSON.parse(JSON.stringify(DEFAULT_HISTORY_STATE)))).toEqual(
       DEFAULT_HISTORY_STATE,
     );
+  });
+
+  it("reads a ratio and blinds kept as one value, as before, as a list of one", () => {
+    const kept = { open: true, view: { ...DEFAULT_HISTORY_VIEW, ratio: "5:100", blinds: "1/2" } };
+    expect(parseHistoryState(kept)?.view).toMatchObject({ ratio: ["5:100"], blinds: ["1/2"] });
+    const odd = { open: true, view: { ...DEFAULT_HISTORY_VIEW, ratio: 5, blinds: ["1/2", 3] } };
+    expect(parseHistoryState(odd)?.view).toMatchObject({ ratio: [], blinds: ["1/2"] });
   });
 
   it("reads a state kept with whether its filters were on show, and drops that", () => {
