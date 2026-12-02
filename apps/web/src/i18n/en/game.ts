@@ -19,6 +19,10 @@ export const game: Messages["game"] = {
     timesBefore: "",
     timesAfter: "×",
     boughtIn: "In",
+    paused: "Paused",
+    resumed: "Resumed",
+    pauseUndone: "Pause undone",
+    resumeUndone: "Resume undone",
   },
   chargeSettings: {
     enterAValidNumber: "Enter a valid number",
@@ -237,6 +241,10 @@ export const game: Messages["game"] = {
   ledgerPlayers: {
     cashOutLeave: "Cash out & leave",
     confirm: "Confirm",
+    pauseTime: "Pause time",
+    resumeTime: "Resume time",
+    pauseShort: "Pause",
+    resumeShort: "Resume",
     enterSBuyInsNow: (a, b) => `Enter ${a}’s buy-ins. Now ${b}`,
     sChips: (a) => `${a}’s chips`,
     insure: "Insure",
@@ -310,6 +318,8 @@ export const game: Messages["game"] = {
     gameSummary: "Game summary",
     details: "Details",
     host: "Host",
+    paused: "Paused",
+    nameWithTag: (a, b) => `${a}, ${b}`,
   },
   saveGameConfigDialog: {
     saveGameSettings: "Save settings",
@@ -366,6 +376,7 @@ export const game: Messages["game"] = {
   chargeLines: {
     atTheTable: (a, b) => `At the table ${a}${b}`,
     charged: (a) => ` · charged ${a}`,
+    paused: " · paused",
     dealerWageHr: (a, b) => `Wage ${a}/hr × ${b}`,
     timeChargePlayer: (a) => `Fee ${a}/player`,
     timeChargePlayerMinShort: (a, b) => `Fee ${a}/player · ${b} min short`,

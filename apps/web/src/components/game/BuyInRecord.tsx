@@ -21,6 +21,11 @@ export const RECORD_ACTIONS = {
   away: [t.game.buyInRecord.left, "muted"],
   return: [t.common.rejoined, "muted"],
   out: [t.game.buyInRecord.cashOut, "highlight"],
+  // A player's time paused and resumed, in the gold of the 暂停 tag; undone ones stay quiet
+  pause: [t.game.buyInRecord.paused, "highlight"],
+  resume: [t.game.buyInRecord.resumed, "muted"],
+  pauseUndo: [t.game.buyInRecord.pauseUndone, "muted"],
+  resumeUndo: [t.game.buyInRecord.resumeUndone, "muted"],
 } as const satisfies Record<string, readonly [string, Tone]>;
 
 export interface RecordRow {
@@ -129,6 +134,14 @@ type BuyInRecordProps = {
     }
 );
 
+/** The record's lines about a player's time, which move no Buy-in. */
+const PAUSE_KINDS: ReadonlySet<PlayerRecordEntry["kind"]> = new Set([
+  "pause",
+  "resume",
+  "pause_undo",
+  "resume_undo",
+]);
+
 /** Buy-ins where the game counts them, chips where it does not. */
 function countOf(handChips: number | undefined) {
   return (value: number) =>
@@ -137,7 +150,8 @@ function countOf(handChips: number | undefined) {
 
 /**
  * A player's Buy-in record as plain rows, for the card and for the image of it: each time they sat
- * down, topped up, handed back or stepped away, what they hold after it, and what they took out.
+ * down, topped up, handed back or stepped away, paused or resumed, what they hold after it, and
+ * what they took out.
  */
 export function buyInRecordOf(
   game: Pick<Game, "handChips">,
@@ -177,11 +191,22 @@ export function buyInRecordFrom(
         return [{ id, at, action: "back", moved, total: count(held) }];
       case "cash_out":
         // A leave still in effect is what the player took out, which closes the record
-        if (entries[index + 1]?.kind === "return") return [{ id, at, action: "away" }];
+        // (a pause's line, written after it by a reversal, does not count as the next)
+        if (entries.slice(index + 1).find((next) => !PAUSE_KINDS.has(next.kind))?.kind === "return")
+          return [{ id, at, action: "away" }];
         left ??= { chips, at };
         return [];
       case "return":
         return [{ id, at, action: "return" }];
+      // Pauses move no Buy-in, so they hold no count
+      case "pause":
+        return [{ id, at, action: "pause" }];
+      case "resume":
+        return [{ id, at, action: "resume" }];
+      case "pause_undo":
+        return [{ id, at, action: "pauseUndo" }];
+      case "resume_undo":
+        return [{ id, at, action: "resumeUndo" }];
       default:
         // Stack changes and insurance are in the game record, not the Buy-in record
         return [];

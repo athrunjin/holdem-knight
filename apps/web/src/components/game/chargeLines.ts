@@ -20,20 +20,22 @@ interface Waiving {
   readonly onWaive: (key: ChargeWaiver, waived: boolean) => void;
   /** The player is still at the table, so a table fee not yet due says how long is left. */
   readonly live?: boolean;
+  /** The player's time is paused: the time sat has stopped, and the line says so. */
+  readonly paused?: boolean;
 }
 
 /**
  * The lines for what one player is charged, on their settlement card: the time sat, to the second,
  * and the time charged, then wages at each rate and the table fee, each with a box to let the
  * player off it. A table fee they sat too short for, or have not sat long enough for yet, shows
- * with a dash.
+ * with a dash. A paused player's time line says it is paused.
  */
 export function chargeLines(
   game: Pick<Game, "currency" | "tableFee" | "wage">,
   statuses: readonly PlayerChargeStatus[],
   charges: readonly Charge[],
   playerId: string,
-  { disabled, locked = false, onWaive, live = false }: Waiving,
+  { disabled, locked = false, onWaive, live = false, paused = false }: Waiving,
 ): ResultLine[] {
   const { currency, tableFee, wage } = game;
   const money = (value: number) => formatGameMoney(cents(value), currency);
@@ -43,9 +45,11 @@ export function chargeLines(
   const billedMs = status.wageParts.reduce((all, part) => all + part.minutes, 0) * 60_000;
   const time: ResultLine = {
     key: "time",
+    // The time sat stops while paused, as `core` counts it; the line says why
     label: t.game.chargeLines.atTheTable(
       formatClock(status.seatedMs),
-      wage ? t.game.chargeLines.charged(formatSeatTime(billedMs)) : "",
+      (paused ? t.game.chargeLines.paused : "") +
+        (wage ? t.game.chargeLines.charged(formatSeatTime(billedMs)) : ""),
     ),
     tone: "charge",
     note: true,

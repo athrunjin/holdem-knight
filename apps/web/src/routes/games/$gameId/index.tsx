@@ -13,6 +13,7 @@ import {
   nextBuyType,
   ORGANIZER_PLAYER_ID,
   type Player,
+  pausedSince,
   pauseTimer,
   RAKE_PLAYER_ID,
   rakeChips,
@@ -57,6 +58,7 @@ import {
   useLeaveTable,
   useLedger,
   useReturnAll,
+  useSeatPause,
 } from "@/data/ledger";
 import { usePlayers } from "@/data/players";
 import { t } from "@/i18n";
@@ -118,6 +120,7 @@ function GameLedger({ game, locked }: { game: Game; locked: boolean }) {
   const leaveTable = useLeaveTable(gameId);
   const leaveAll = useLeaveAll(gameId);
   const returnAll = useReturnAll(gameId);
+  const seatPause = useSeatPause(gameId);
   const saveGame = useSaveGame();
   const navigate = Route.useNavigate();
   const [settling, setSettling] = useState(false);
@@ -372,6 +375,9 @@ function GameLedger({ game, locked }: { game: Game; locked: boolean }) {
         onRebuy={(playerId) => setPending({ kind: "buy", playerId, name: nameOf(playerId) })}
         onReturn={handleReturn}
         onLeave={handleLeave}
+        isPaused={(playerId) => pausedSince(events, playerId) !== undefined}
+        onPause={(playerId, pause) => seatPause.mutate({ playerId, pause })}
+        pausingId={seatPause.isPending ? seatPause.variables?.playerId : undefined}
         onRake={() => setRaking(true)}
         detailMode={detailMode}
         onDetailModeChange={setDetailMode}
@@ -403,6 +409,7 @@ function GameLedger({ game, locked }: { game: Game; locked: boolean }) {
         adjustHands.isError ||
         leaveTable.isError ||
         returnAll.isError ||
+        seatPause.isError ||
         (saveGame.isError && !settling)) &&
         !pending &&
         !raking && (

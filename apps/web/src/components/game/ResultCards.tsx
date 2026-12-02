@@ -1,5 +1,13 @@
 import { type Cents, type Currency, cents } from "@holdem-knight/core";
-import { ArrowDown, ArrowUp, ArrowUpDown, Calculator, ChevronRight, HandCoins } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Calculator,
+  ChevronRight,
+  HandCoins,
+  Pause,
+} from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { MiniSwitch } from "@/components/MiniSwitch";
 import { RollingNumber } from "@/components/RollingNumber";
@@ -73,6 +81,11 @@ export interface ResultCard {
   readonly chips: string;
   /** The name in gray, for an organizer who has left the table */
   readonly dimmed?: boolean;
+  /**
+   * A small gold word after the name, read with it: 暂停 for a player whose time is paused. Missing
+   * for none.
+   */
+  readonly tag?: string;
   /** Missing for an organizer who is not playing, which shows a dash. */
   readonly netChips?: number;
   /** The result from the chips, before the lines. Missing shows a dash. */
@@ -449,25 +462,67 @@ function CardName({
   name,
   suffix,
   dimmed,
+  tag,
 }: {
   name: string;
   suffix: string | undefined;
   dimmed: boolean;
+  tag: string | undefined;
 }) {
-  if (suffix === undefined || suffix === "" || !name.endsWith(suffix)) {
+  const hasSuffix = suffix !== undefined && suffix !== "" && name.endsWith(suffix);
+  if (!hasSuffix && tag === undefined) {
     return <span className={cn(nameClass, dimmed && "text-muted")}>{name}</span>;
   }
-  // Read aloud as one word, `小王_1`, not as the two parts drawn
+  // Read aloud as one word, `小王_1`, not as the two parts drawn, and the tag after it: 阿杰，暂停
+  const spoken = tag === undefined ? name : t.game.resultCards.nameWithTag(name, tag);
+  const parts = hasSuffix ? (
+    <>
+      <span className={cn(nameClass, "min-w-0")}>{name.slice(0, -suffix.length)}</span>
+      <span className="shrink-0 whitespace-nowrap">{suffix}</span>
+    </>
+  ) : (
+    <span className={cn(nameClass, "min-w-0")}>{name}</span>
+  );
+  if (tag === undefined) {
+    return (
+      <>
+        <span className="sr-only">{spoken}</span>
+        <span
+          aria-hidden
+          className={cn("flex min-w-0 items-end leading-tight", dimmed && "text-muted")}
+        >
+          {parts}
+        </span>
+      </>
+    );
+  }
+  // The name's cell is a container: the name is cut first, and the tag keeps its size after it
   return (
     <>
-      <span className="sr-only">{name}</span>
-      <span
-        aria-hidden
-        className={cn("flex min-w-0 items-end leading-tight", dimmed && "text-muted")}
-      >
-        <span className={cn(nameClass, "min-w-0")}>{name.slice(0, -suffix.length)}</span>
-        <span className="shrink-0 whitespace-nowrap">{suffix}</span>
+      <span className="sr-only">{spoken}</span>
+      <span aria-hidden className="@container flex min-w-0 flex-1">
+        <span className={cn("flex min-w-0 items-center gap-1", dimmed && "text-muted")}>
+          <span className="flex min-w-0 items-end leading-tight">{parts}</span>
+          <CardTag word={tag} />
+        </span>
       </span>
+    </>
+  );
+}
+
+/**
+ * The tag after a name. Where the name's cell cannot hold the word and two characters of the name
+ * beside it (on phones about 360px wide), it is a 12px gold mark in place of the word.
+ * The cell's width is read by a container query, the same for every language: 4.5rem holds the
+ * longest word (Paused, 10px) with its padding and gap and two characters of a Chinese name.
+ */
+function CardTag({ word }: { word: string }) {
+  return (
+    <>
+      <span className="hidden shrink-0 rounded-lg bg-highlight/15 px-1 text-[10px] leading-4 font-medium whitespace-nowrap text-highlight @[4.5rem]:inline-block">
+        {word}
+      </span>
+      <Pause className="size-3 shrink-0 text-highlight @[4.5rem]:hidden" />
     </>
   );
 }
@@ -508,7 +563,7 @@ export function PersonCard({
           aria-hidden
         />
       )}
-      <CardName name={name} suffix={card.nameSuffix} dimmed={card.dimmed === true} />
+      <CardName name={name} suffix={card.nameSuffix} dimmed={card.dimmed === true} tag={card.tag} />
     </>
   );
   const net = netChips === undefined ? "—" : breakable(formatSignedChips(netChips));
@@ -541,7 +596,7 @@ export function PersonCard({
 
   return (
     <section
-      aria-label={name}
+      aria-label={card.tag === undefined ? name : t.game.resultCards.nameWithTag(name, card.tag)}
       className="overflow-hidden rounded-xl border border-line bg-surface text-sm"
     >
       {tappable ? (

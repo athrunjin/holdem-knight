@@ -12,8 +12,8 @@ import {
   RAKE_PLAYER_ID,
 } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown, UserPen } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronDown, Pause, Play, UserPen } from "lucide-react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Modal } from "@/components/insurance/Modal";
 import { MiniSwitch } from "@/components/MiniSwitch";
 import { t } from "@/i18n";
@@ -80,6 +80,12 @@ interface LedgerPlayersProps {
   onReturnAll: () => void;
   /** The player leaves with the chips on the page, at once */
   onLeave: (playerId: string) => void;
+  /** Whether a seated player's time is paused */
+  isPaused: (playerId: string) => boolean;
+  /** Pauses a player's time, or resumes it: what the card showed when it was tapped */
+  onPause: (playerId: string, pause: boolean) => void;
+  /** The player whose pause or resume is being saved */
+  pausingId: string | undefined;
   /** Opens the rake: what has been taken so far, and adding to it */
   onRake: () => void;
   /**
@@ -103,7 +109,7 @@ const pillClass = "rounded-lg border px-2 py-1 text-xs font-medium";
  */
 function SettleButton({ armed, onClick }: { armed: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-h-11 items-center">
+    <button type="button" onClick={onClick} className="flex min-h-11 shrink-0 items-center">
       <span
         className={cn(
           pillClass,
@@ -131,6 +137,121 @@ function SettleButton({ armed, onClick }: { armed: boolean; onClick: () => void 
   );
 }
 
+/**
+ * How much of the pause button's word there is room for: all of it, the short word (暂停, 继续), or
+ * the icon alone, whose accessible name is still the full word.
+ */
+type PauseFit = "full" | "short" | "icon";
+const PAUSE_FITS: readonly PauseFit[] = ["full", "short", "icon"];
+
+/**
+ * 暂停计时, or 继续计时 in gold while the player's time is paused. It acts at once, with no
+ * confirmation. While its write is being saved it keeps focus but takes no tap.
+ */
+function PauseButton({
+  paused,
+  pending,
+  fit,
+  onClick,
+}: {
+  paused: boolean;
+  pending: boolean;
+  fit: PauseFit;
+  onClick: () => void;
+}) {
+  const Icon = paused ? Play : Pause;
+  const words = t.game.ledgerPlayers;
+  const full = paused ? words.resumeTime : words.pauseTime;
+  const short = paused ? words.resumeShort : words.pauseShort;
+  return (
+    <button
+      type="button"
+      aria-disabled={pending || undefined}
+      {...(fit === "icon" && { "aria-label": full })}
+      onClick={() => {
+        if (!pending) onClick();
+      }}
+      className="flex min-h-11 min-w-11 shrink-0 items-center justify-center"
+    >
+      <span
+        className={cn(
+          pillClass,
+          "flex items-center gap-1 whitespace-nowrap",
+          // As tall as the pill with a word in it
+          fit === "icon" && "min-h-[1.625rem]",
+          paused ? "border-highlight text-highlight" : "border-line",
+          pending && "opacity-60",
+        )}
+      >
+        <Icon className="size-3 shrink-0" aria-hidden />
+        {fit === "full" ? full : fit === "short" ? short : null}
+      </span>
+    </button>
+  );
+}
+
+/**
+ * The buttons on a seated player's 合计 line: 暂停计时 left of 结算并下桌, apart by more than the lit
+ * button grows on each side, and clear of the amount by as much. Where the line cannot hold 合计,
+ * both buttons and the amount, measured as laid out in the language in use, the pause button's
+ * word shortens to 暂停 or 继续 before anything wraps, then to its icon alone where even that does
+ * not fit. It takes the longer word back once the line is wide enough for it.
+ */
+function PlayerActions({
+  paused,
+  pending,
+  onPause,
+  settle,
+}: {
+  paused: boolean;
+  pending: boolean;
+  onPause: () => void;
+  settle: ReactNode;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState(0);
+  // The width each longer word took when it did not fit
+  const needed = useRef<number[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new word is measured again
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const check = () => {
+      const style = getComputedStyle(box);
+      const room =
+        box.clientWidth -
+        (Number.parseFloat(style.paddingLeft) || 0) -
+        (Number.parseFloat(style.paddingRight) || 0);
+      const children = [...box.children] as HTMLElement[];
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const width =
+        children.reduce((total, child) => total + child.offsetWidth, 0) +
+        gap * Math.max(0, children.length - 1);
+      if (width > room && fit < PAUSE_FITS.length - 1) {
+        needed.current[fit] = width;
+        setFit(fit + 1);
+      } else if (fit > 0 && room >= (needed.current[fit - 1] ?? Number.POSITIVE_INFINITY)) {
+        setFit(fit - 1);
+      }
+    };
+    check();
+    const observer = new ResizeObserver(check);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [fit, paused]);
+  return (
+    <span ref={ref} className="flex min-w-0 flex-1 items-center justify-end gap-2 pr-1.5">
+      <PauseButton
+        paused={paused}
+        pending={pending}
+        fit={PAUSE_FITS[fit] ?? "full"}
+        onClick={onPause}
+      />
+      {settle}
+    </span>
+  );
+}
+
 export function LedgerPlayers({
   game,
   events,
@@ -150,6 +271,9 @@ export function LedgerPlayers({
   onReturn,
   onReturnAll,
   onLeave,
+  isPaused,
+  onPause,
+  pausingId,
   onRake,
   addPlayer,
   detailMode,
@@ -333,10 +457,12 @@ export function LedgerPlayers({
     const cash = chipsToCents(netChips, ratio);
     const name = nameOf(playerId);
     const nameSuffix = nameSuffixOf(playerId);
+    const paused = isPaused(playerId);
     return {
       id: playerId,
       name,
       ...(nameSuffix !== undefined && { nameSuffix }),
+      ...(paused && { tag: t.game.resultCards.paused }),
       initials: initialsOf(playerId, name),
       hands: "—",
       chips: "—",
@@ -357,11 +483,17 @@ export function LedgerPlayers({
         disabled: waiving || !editable,
         onWaive,
         live: true,
+        paused,
       }),
       total: cents(cash - owed((c) => c.playerId === playerId)),
       collapsible: true,
       action: editable && (
-        <SettleButton armed={playerId === armedId} onClick={() => settle(playerId)} />
+        <PlayerActions
+          paused={paused}
+          pending={pausingId === playerId}
+          onPause={() => onPause(playerId, !paused)}
+          settle={<SettleButton armed={playerId === armedId} onClick={() => settle(playerId)} />}
+        />
       ),
     };
   }
