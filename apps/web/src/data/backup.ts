@@ -14,7 +14,7 @@ import {
 import { z } from "zod";
 
 const FORMAT = "holdem-backup";
-const VERSION = 15;
+const VERSION = 16;
 
 const id = z.string().min(1);
 const money = z
@@ -118,8 +118,8 @@ const gameFields = {
   imbalanceHandling: z.enum(IMBALANCE_HANDLINGS as ["split", "organizer", "ignore"]).optional(),
   insurance: insuranceRuleSchema.optional(),
   insuranceOwner: id.optional(),
-  /** `settling` was added in version 12. */
-  status: z.enum(["open", "settling", "settled"]),
+  /** `settling` was added in version 12, `deleted` in version 16. */
+  status: z.enum(["open", "settling", "settled", "deleted"]),
   createdAt: timestamp,
   settledAt: timestamp.optional(),
   /** Added in version 6. */
@@ -166,6 +166,8 @@ const gameFields = {
   /** Added in version 13. */
   insuranceInSplit: z.literal(true).optional(),
   sources: sourcesSchema,
+  /** Added in version 16. */
+  deleted: z.object({ at: timestamp, from: z.enum(["open", "settling", "settled"]) }).optional(),
 };
 
 const gameSchema = z.object({

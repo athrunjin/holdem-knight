@@ -33,6 +33,7 @@ import {
   seatShareLine,
   splitLine,
 } from "@/components/game/chargeLines";
+import { DeleteGameFoot } from "@/components/game/DeleteGameStep";
 import { GameBlindsCash, GameOptionLine, GameTitle } from "@/components/game/GameOptions";
 import { GameRulesPanel, hasGameRules } from "@/components/game/GameRules";
 import {
@@ -103,6 +104,7 @@ function NudgeRing({ at }: { at: number }) {
 
 function SettlementPage() {
   const { gameId } = Route.useParams();
+  const navigate = Route.useNavigate();
   const { data: game } = useGame(gameId);
   const { data: events } = useLedger(gameId);
   const { data: players } = usePlayers();
@@ -172,6 +174,11 @@ function SettlementPage() {
             </p>
           )}
         </>
+      )}
+      {/* The way to delete a game without a swipe, for one settling or settled; deleted, the page
+          is left for 牌局 */}
+      {game.status !== "open" && (
+        <DeleteGameFoot game={game} onDeleted={() => navigate({ to: "/", replace: true })} />
       )}
     </Page>
   );

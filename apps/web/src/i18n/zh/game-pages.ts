@@ -95,4 +95,16 @@ export const gamePages = {
     gamesYouPlayInAsA: "以玩家身份参加的牌局会显示在这里。",
     game: "牌局",
   },
+  // Deleting a game: from its row on 牌局 by a swipe, or from the foot of its settings or settlement
+  deleteGame: {
+    deleteGame: "删除牌局",
+    confirm: "删除",
+    // What deleting means, for a game still under way and for a settled one
+    liveNote: "这一局和它的记录将不再显示。",
+    settledNote:
+      "这一局将不再显示，收益、转账和玩家的战绩里不再计入；分配了档案的玩家也看不到这一局。",
+    failed: "没能删除，请重试。",
+    // Said to a reader once the game is deleted
+    deleted: "已删除牌局",
+  },
 };

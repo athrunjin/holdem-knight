@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { t } from "@/i18n";
 import { toInitials } from "@/lib/pinyin";
 import { currentOrganizerId, currentOwnerName, repository } from ".";
+import { isShown } from "./games";
 
 const PLAYERS_KEY = ["players"] as const;
 
@@ -79,7 +80,8 @@ export function useRecentPlayers(limit: number) {
   return useQuery({
     queryKey: ["ledger", "recent-players", limit],
     queryFn: async () => {
-      const games = (await repository.games.list()).slice(0, RECENT_GAMES);
+      // A deleted game is no one's latest
+      const games = (await repository.games.list()).filter(isShown).slice(0, RECENT_GAMES);
       const [players, events] = await Promise.all([
         repository.players.list(),
         Promise.all(games.map(({ id }) => repository.ledger.listByGame(id))),

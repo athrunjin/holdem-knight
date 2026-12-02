@@ -7,6 +7,7 @@ import {
   updateGameSettings,
 } from "@holdem-knight/core";
 import { createFileRoute } from "@tanstack/react-router";
+import { DeleteGameFoot } from "@/components/game/DeleteGameStep";
 import { GameSettingsForm } from "@/components/game/GameSettingsForm";
 import { Page } from "@/components/Page";
 import { useGame, useHasLedgerEvents, useSaveGameSettings } from "@/data/games";
@@ -72,6 +73,8 @@ function GameSettingsPage() {
         saveFailed={saveGame.isError}
         onSubmit={handleSubmit}
       />
+      {/* The way to delete a game without a swipe; deleted, the page is left for 牌局 */}
+      <DeleteGameFoot game={game} onDeleted={() => navigate({ to: "/", replace: true })} />
     </Page>
   );
 }

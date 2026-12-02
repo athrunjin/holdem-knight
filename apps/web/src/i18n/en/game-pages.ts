@@ -99,4 +99,13 @@ export const gamePages: Messages["gamePages"] = {
     gamesYouPlayInAsA: "Games you play in as a player will show here.",
     game: "Games",
   },
+  deleteGame: {
+    deleteGame: "Delete game",
+    confirm: "Delete",
+    liveNote: "This game and its record will no longer show.",
+    settledNote:
+      "This game will no longer show or count in income, transfers or players’ results. Players with an assigned record won’t see it either.",
+    failed: "Couldn’t delete. Try again.",
+    deleted: "Game deleted",
+  },
 };

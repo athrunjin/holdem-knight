@@ -101,6 +101,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
     options,
     useParams: () => ({ gameId: "g" }),
     useSearch: () => ({}),
+    useNavigate: () => () => undefined,
   }),
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
 }));
@@ -108,6 +109,7 @@ vi.mock("@/data", () => ({ organizerNameOf: () => "老王" }));
 vi.mock("@/data/games", () => ({
   useGame: () => ({ data: game }),
   useSaveGame: () => ({ isPending: false, isError: false, mutate: () => undefined }),
+  useDeleteGame: () => ({ mutateAsync: async () => undefined }),
 }));
 vi.mock("@/data/ledger", () => ({ useLedger: () => ({ data: events }) }));
 vi.mock("@/data/players", () => ({ usePlayers: () => ({ data: players }) }));

@@ -64,6 +64,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0057](0057-a-players-copy-carries-their-card.md) | A player's copy of a game carries their card from the settlement page | Accepted |
 | [0058](0058-a-players-games-from-other-hosts-are-read-online.md) | A player's games from other hosts are read online, outside the books | Accepted |
 | [0059](0059-versions-by-release-date-and-notes-in-the-catalogs.md) | Versions by release date, and release notes in the catalogs shown once per version | Accepted |
+| [0060](0060-a-deleted-game-is-a-status-kept-and-not-shown.md) | A deleted game is a status of its document, kept and not shown | Accepted |
 
 ## Template
 
