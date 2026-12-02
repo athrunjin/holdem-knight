@@ -1,4 +1,11 @@
-import { deleteGame, type Game, hasPlayerEvents, type LedgerEvent } from "@holdem-knight/core";
+import {
+  deleteGame,
+  type Game,
+  hasPlayerEvents,
+  type LedgerEvent,
+  type Repository,
+  type Timestamp,
+} from "@holdem-knight/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { repository } from ".";
@@ -51,29 +58,51 @@ export function useSaveGame() {
 }
 
 /**
- * Deletes a game (ADR 0060): saved as any change of a game is, so it holds for a guest, in an
- * account and offline. Its summary and its players' copies go with it; one that cannot go now is
- * removed by the reports the next time they are read (`currentSummaries`). Its ledger stays as it
- * is (ADR 0005).
+ * Deletes a game in a set of books (ADR 0060), from the game as it is stored now, not as a page
+ * last read it: a page whose list has not caught up would otherwise write its older copy over what
+ * was kept since, its marks, its settlement and the status it is deleted from. Saved as any change
+ * of a game is, so it holds for a guest, in an account and offline. A game not there, or already
+ * deleted, is not written again. Its summary and its players' copies go with it, each on its own;
+ * one that cannot go now is removed by the reports the next time they are read
+ * (`currentSummaries`). Its ledger stays as it is (ADR 0005).
  */
-export function useDeleteGame() {
+export async function deleteStoredGame(
+  id: string,
+  now: Timestamp,
+  books: Pick<Repository, "games" | "gameSummaries" | "playerViews"> = repository,
+) {
+  const stored = await books.games.get(id);
+  if (stored && isShown(stored)) await books.games.save(deleteGame(stored, now));
+  // The game itself is deleted. What cannot go now, the reports take away later
+  await books.gameSummaries.remove(id).catch(() => undefined);
+  await books.playerViews.remove(id).catch(() => undefined);
+}
+
+/**
+ * Deletes a game (`deleteStoredGame`), then reads the books again. `beforeRefresh` runs once the
+ * deletion is written and before they are read again, so a page about the game can be left before
+ * the game goes from under it.
+ */
+export function useDeleteGame({
+  beforeRefresh,
+}: {
+  beforeRefresh?: (() => unknown) | undefined;
+} = {}) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (game: Game) => {
-      await repository.games.save(deleteGame(game, Date.now()));
+    mutationFn: (game: Pick<Game, "id">) => deleteStoredGame(game.id, Date.now()),
+    onSuccess: async () => {
       try {
-        await repository.gameSummaries.remove(game.id);
-        await repository.playerViews.remove(game.id);
+        await beforeRefresh?.();
       } catch {
-        // The game itself is deleted. The reports take its summary and copies away later
+        // The deletion is written all the same: the books are read again below
       }
-    },
-    onSuccess: () =>
-      Promise.all([
+      await Promise.all([
         queryClient.invalidateQueries({ queryKey: GAMES_KEY }),
         queryClient.invalidateQueries({ queryKey: ["game-summaries"] }),
         queryClient.invalidateQueries({ queryKey: ["ledger"] }),
-      ]),
+      ]);
+    },
   });
 }
 

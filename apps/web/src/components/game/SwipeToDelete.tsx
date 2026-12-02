@@ -118,6 +118,9 @@ function SwipeRow({
     swallowClick.current = false;
   };
   useEffect(() => () => clearTimeout(swallowTimer.current), []);
+  // While a drag lasts, its pointer let go anywhere ends it, on the row or off it
+  const stopFollowing = useRef<() => void>(undefined);
+  useEffect(() => () => stopFollowing.current?.(), []);
   const offset = dragged ?? (swiped ? -PANEL_WIDTH : 0);
   const { open, close } = deletion;
 
@@ -154,21 +157,64 @@ function SwipeRow({
     }
   }, [swiped, dragged, revealed]);
 
+  /** Ends the drag of a pointer, wherever it is let go: the row snaps to where its state puts it. */
+  const endDrag = (pointerId: number) => {
+    stopFollowing.current?.();
+    const now = drag.current;
+    if (now?.pointerId !== pointerId) return undefined;
+    drag.current = undefined;
+    return now;
+  };
+
+  /**
+   * Follows a drag's pointer on the whole page until it is let go. Let go off the row before the
+   * drag went across, the row hears nothing (only a drag across takes the pointer), and a drag left
+   * behind would move the row under a hovering mouse or turn the next swipe away.
+   */
+  const followDrag = (pointerId: number) => {
+    stopFollowing.current?.();
+    const end = (event: globalThis.PointerEvent) => {
+      if (event.pointerId !== pointerId) return;
+      // The row's own handlers come first, so a drag still here was let go off the row
+      if (endDrag(pointerId)?.axis === "across") {
+        setDragged(undefined);
+        if (!swiped) setRevealed(false);
+      }
+    };
+    document.addEventListener("pointerup", end);
+    document.addEventListener("pointercancel", end);
+    stopFollowing.current = () => {
+      document.removeEventListener("pointerup", end);
+      document.removeEventListener("pointercancel", end);
+      stopFollowing.current = undefined;
+    };
+  };
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     stopSwallowing();
-    // One pointer at a time, by its main button
-    if (drag.current || event.button !== 0 || leaving) return;
+    // One pointer at a time, by its main button. The same pointer down again means its last drag
+    // ended where nothing heard it, so that one goes
+    const now = drag.current;
+    if (now && now.pointerId !== event.pointerId) return;
+    if (event.button !== 0 || leaving) return;
     drag.current = {
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
       from: swiped ? -PANEL_WIDTH : 0,
     };
+    followDrag(event.pointerId);
   };
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const now = drag.current;
     if (!now || now.pointerId !== event.pointerId) return;
+    // A mouse moving with no button down is not dragging: its drag ended where nothing heard it
+    if (event.pointerType === "mouse" && event.buttons === 0) {
+      endDrag(event.pointerId);
+      setDragged(undefined);
+      return;
+    }
     const dx = event.clientX - now.x;
     const dy = event.clientY - now.y;
     if (now.axis === undefined) {
@@ -190,8 +236,9 @@ function SwipeRow({
   };
 
   const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    const now = drag.current;
-    drag.current = undefined;
+    // Only the pointer that started the drag ends it: a second finger lets go of nothing
+    if (drag.current?.pointerId !== event.pointerId) return;
+    const now = endDrag(event.pointerId);
     if (now?.axis !== "across") return;
     swallowClick.current = true;
     clearTimeout(swallowTimer.current);
@@ -208,9 +255,9 @@ function SwipeRow({
     }
   };
 
-  const onPointerCancel = () => {
-    const now = drag.current;
-    drag.current = undefined;
+  const onPointerCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    const now = endDrag(event.pointerId);
     // The page took the pointer over to scroll: the row goes back to where it stood
     if (now?.axis === "across") {
       setDragged(undefined);

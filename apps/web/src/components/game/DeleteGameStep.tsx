@@ -26,9 +26,13 @@ export const deleteStepFrame =
  * Deleting a game, confirmed in place: whether the step is open, the write, and its one failure
  * line. Opened, the step is brought into view in its frame (`frame`, styled `deleteStepFrame`)
  * once it has its height, and focus goes to 返回 then; a failed write keeps the game and says so.
+ * `beforeRefresh` runs once the deletion is written, before the books are read again.
  */
-export function useDeleteStep(stepId: string) {
-  const remove = useDeleteGame();
+export function useDeleteStep(
+  stepId: string,
+  { beforeRefresh }: { beforeRefresh?: (() => unknown) | undefined } = {},
+) {
+  const remove = useDeleteGame({ beforeRefresh });
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const [working, setWorking] = useState(false);
@@ -83,11 +87,12 @@ export function useDeleteStep(stepId: string) {
 
 /**
  * The foot of a game's settings or settlement page: one row, 删除牌局 in red, which opens the
- * confirmation under it. Deleted, `onDeleted` takes the organizer away from the game.
+ * confirmation under it. Deleted, `onDeleted` takes the organizer away from the game, before the
+ * books are read again: the page is left while it still shows the game, never blank.
  */
-export function DeleteGameFoot({ game, onDeleted }: { game: Game; onDeleted: () => void }) {
+export function DeleteGameFoot({ game, onDeleted }: { game: Game; onDeleted: () => unknown }) {
   const stepId = `delete-${game.id}`;
-  const step = useDeleteStep(stepId);
+  const step = useDeleteStep(stepId, { beforeRefresh: onDeleted });
   const rowRef = useRef<HTMLButtonElement>(null);
 
   return (
@@ -116,9 +121,8 @@ export function DeleteGameFoot({ game, onDeleted }: { game: Game; onDeleted: () 
             step.back();
             rowRef.current?.focus();
           }}
-          onConfirm={async () => {
-            if (await step.write(game)) onDeleted();
-          }}
+          // Written, the page is left by `onDeleted` before the books drop the game
+          onConfirm={() => void step.write(game)}
         />
       </div>
     </div>

@@ -9,12 +9,20 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@/i18n";
 
-const data = vi.hoisted(() => ({ mutateAsync: vi.fn<(game: unknown) => Promise<void>>() }));
+const data = vi.hoisted(() => ({
+  mutateAsync: vi.fn<(game: unknown) => Promise<void>>(),
+  /** What the last step asked to run once the deletion is written */
+  beforeRefresh: undefined as (() => unknown) | undefined,
+}));
 vi.mock("@/data/games", () => ({
-  useDeleteGame: () => ({ mutateAsync: data.mutateAsync }),
+  useDeleteGame: (options?: { beforeRefresh?: () => unknown }) => {
+    data.beforeRefresh = options?.beforeRefresh;
+    return { mutateAsync: data.mutateAsync };
+  },
 }));
 
 const { SwipeToDelete } = await import("./SwipeToDelete");
+const { DeleteGameFoot } = await import("./DeleteGameStep");
 const { GameDeletionProvider, useGameDeletionState, withHeld } = await import("./game-deletion");
 
 const text = t.gamePages.deleteGame;
@@ -152,6 +160,66 @@ describe("swiping a game's row", () => {
     expect(opened).toHaveBeenCalledTimes(1);
   });
 
+  it("lets only the pointer that started a drag end it", () => {
+    render(<List />);
+    const layer = layerOf("a");
+    fireEvent.pointerDown(layer, { pointerId: 1, clientX: 200, clientY: 100, button: 0 });
+    fireEvent.pointerMove(layer, { pointerId: 1, clientX: 160, clientY: 100 });
+    expect(layer.style.transform).toBe("translateX(-40px)");
+    // A second finger comes down, lifts and is cancelled: the first one's drag goes on
+    fireEvent.pointerDown(layer, { pointerId: 2, clientX: 100, clientY: 100, button: 0 });
+    fireEvent.pointerUp(layer, { pointerId: 2, clientX: 100, clientY: 100 });
+    fireEvent.pointerCancel(layer, { pointerId: 2 });
+    expect(layer.style.transform).toBe("translateX(-40px)");
+    // Still being dragged: the panel shows, not yet to be used
+    expect(deleteButton()?.closest("[inert]")).not.toBeNull();
+    fireEvent.pointerMove(layer, { pointerId: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(layer, { pointerId: 1, clientX: 100, clientY: 100 });
+    expect(layer.style.transform).toBe("translateX(-64px)");
+    expect(deleteButton()).not.toBeNull();
+  });
+
+  it("ends a drag let go off the row before it went across", () => {
+    render(<List />);
+    const layer = layerOf("a");
+    const link = screen.getByRole("link", { name: "row a" });
+    const opened = vi.fn();
+    link.addEventListener("click", opened);
+    // Pressed on the row, moved off it a little and let go elsewhere
+    fireEvent.pointerDown(layer, { pointerId: 1, clientX: 200, clientY: 100, button: 0 });
+    fireEvent.pointerMove(layer, { pointerId: 1, clientX: 197, clientY: 103 });
+    fireEvent.pointerUp(document.body, { pointerId: 1, clientX: 197, clientY: 300 });
+    // A mouse passing over the row with no button down moves nothing
+    fireEvent.pointerMove(layer, {
+      pointerId: 1,
+      pointerType: "mouse",
+      buttons: 0,
+      clientX: 100,
+      clientY: 100,
+    });
+    expect(layer.style.transform).toBe("");
+    expect(deleteButton()).toBeNull();
+    // The next swipe opens it, and its click is swallowed
+    drag("a", -100);
+    expect(deleteButton()).not.toBeNull();
+    expect(fireEvent.click(link)).toBe(false);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("drops a mouse drag whose release nothing heard, at its next move with no button down", () => {
+    render(<List />);
+    const layer = layerOf("a");
+    const mouse = { pointerId: 1, pointerType: "mouse" };
+    fireEvent.pointerDown(layer, { ...mouse, clientX: 200, clientY: 100, button: 0, buttons: 1 });
+    // Let go outside the window: no pointerup reaches the page
+    fireEvent.pointerMove(layer, { ...mouse, buttons: 0, clientX: 100, clientY: 100 });
+    expect(layer.style.transform).toBe("");
+    fireEvent.pointerDown(layer, { ...mouse, clientX: 200, clientY: 100, button: 0, buttons: 1 });
+    fireEvent.pointerMove(layer, { ...mouse, buttons: 1, clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(layer, { ...mouse, buttons: 0, clientX: 100, clientY: 100 });
+    expect(deleteButton()).not.toBeNull();
+  });
+
   it("swallows no later click once a touch drag has ended with none", async () => {
     render(<List />);
     const link = screen.getByRole("link", { name: "row a" });
@@ -229,5 +297,40 @@ describe("confirming a deletion", () => {
     expect(row?.hasAttribute("data-leaving")).toBe(true);
     expect(screen.getByRole("status").textContent).toBe(text.deleted);
     expect(document.activeElement).toBe(screen.getByRole("link", { name: "row b" }));
+  });
+});
+
+describe("deleting from the foot of a game's page", () => {
+  it("leaves the page once the deletion is written, before the books are read again", async () => {
+    const order: string[] = [];
+    data.mutateAsync.mockImplementation(async () => {
+      order.push("written");
+      await data.beforeRefresh?.();
+      order.push("read again");
+    });
+    const onDeleted = vi.fn(() => {
+      order.push("left");
+    });
+    render(<DeleteGameFoot game={game("b", "settled")} onDeleted={onDeleted} />);
+    fireEvent.click(screen.getByRole("button", { name: text.deleteGame }));
+    await act(async () => {
+      fireEvent.click(confirmIn("b"));
+    });
+
+    expect(onDeleted).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(["written", "left", "read again"]);
+  });
+
+  it("stays on the page with the one gold line where the write fails", async () => {
+    data.mutateAsync.mockRejectedValue(new Error("refused"));
+    const onDeleted = vi.fn();
+    render(<DeleteGameFoot game={game("b", "settled")} onDeleted={onDeleted} />);
+    fireEvent.click(screen.getByRole("button", { name: text.deleteGame }));
+    await act(async () => {
+      fireEvent.click(confirmIn("b"));
+    });
+
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe(text.failed);
   });
 });

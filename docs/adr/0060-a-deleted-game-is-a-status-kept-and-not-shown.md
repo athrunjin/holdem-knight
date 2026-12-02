@@ -37,10 +37,11 @@ phone or holding unsent changes in its outbox (ADR 0054), reads the same books f
 - `deleteGame(game, now)` in `core` sets both, stops a running clock as settlement does, and keeps every
   other field, the settlement time, the marks on transfers and the options among them. A game already
   deleted is left as it is. The ledger is not touched: nothing is appended, reversed or removed.
-- The app saves the deleted game as any change of a game is saved, so it holds for a guest, in an account
-  and offline through the outbox. Its summary and its players' copies are removed at once; one that
-  cannot be removed then is removed by the reconciler (`currentSummaries`), which keeps them for settled
-  games alone.
+- The app deletes the game as it is stored at that moment, not the copy a page last read, so a page
+  that has not caught up writes nothing older over it. It saves the deleted game as any change of a
+  game is saved, so it holds for a guest, in an account and offline through the outbox. Its summary
+  and its players' copies are removed at once, each on its own; one that cannot be removed then is
+  removed by the reconciler (`currentSummaries`), which keeps them for settled games alone.
 - The app's reads of games (`useGames`, `useGame`) leave a deleted game out, so a game page shows what it
   shows for a game that is not there. The repositories still list and return it, and backups carry it.
 - The backup format goes to version 16, which accepts the status and the record. An older app answers a
@@ -54,6 +55,10 @@ phone or holding unsent changes in its outbox (ADR 0054), reads the same books f
 
 - A deleted game can be restored later by setting its status back to `deleted.from`, with its ledger
   whole. No page offers it yet.
+- Restoring a backup made before the deletion does not bring the game back: a restore only adds
+  records (ADR 0009), and the game's ID is still in the books, so it is skipped.
+- 上次 on 新牌局 now reads from the latest game that is not deleted, since it reads the games through
+  `useGames`.
 - What an older app does with a deleted game, read on `main` before this change:
   - Its lists, reports, player pages and 我的 leave the game out, and its reconciler removes the game's
     summary and copies. Its suggestions of recent players and of the last game's settings can still draw
