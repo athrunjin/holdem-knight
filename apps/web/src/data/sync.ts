@@ -441,6 +441,10 @@ export function createSync({
         if (!sameRecord(stored, next)) count += 1;
         if (next.length > 0) await db.meta.put({ key: "setAside", records: next });
         else await db.meta.delete("setAside");
+        // Which games have copies it cannot read is not known either: none is written until a
+        // pull reads them
+        if (playerViews) await db.meta.delete("copiesUnread");
+        else await db.meta.put({ key: "copiesUnread" });
         await db.meta.put({ key: "pulled", at: now() });
         return count;
       },

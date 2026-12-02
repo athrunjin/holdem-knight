@@ -335,12 +335,12 @@ export function createSupabaseRepository(
   }
 
   /**
-   * Every players' copy of the space; one that does not fit is set aside under its game's ID, as
-   * a game's copies are one record on the device.
+   * Every players' copy of the space; one that does not fit is set aside under its game's ID, once
+   * for the game, as a game's copies are one record on the device.
    */
   async function readViews(): Promise<Read<PlayerGameView>> {
     const records: PlayerGameView[] = [];
-    const setAside: SetAsideRecord[] = [];
+    const aside = new Map<string, SetAsideRecord>();
     for (let from = 0; ; from += PAGE) {
       const { data, error, status } = await views()
         .select("game_id, data")
@@ -353,11 +353,13 @@ export function createSupabaseRepository(
         const result = playerGameViewSchema.safeParse(row.data);
         if (result.success) records.push(result.data as PlayerGameView);
         else {
-          const gameId = text(row.game_id);
-          setAside.push({ collection: "playerViews", id: gameId ?? "", ...(gameId && { gameId }) });
+          // The game's ID as the other readers take it: the column, else the document's
+          const { gameId } = setAsideOf("playerViews", { game_id: row.game_id, data: row.data });
+          const id = gameId ?? "";
+          aside.set(id, { collection: "playerViews", id, ...(gameId !== undefined && { gameId }) });
         }
       }
-      if (data.length < PAGE) return { records, setAside };
+      if (data.length < PAGE) return { records, setAside: [...aside.values()] };
     }
   }
 

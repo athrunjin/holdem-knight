@@ -82,7 +82,12 @@ export type MetaEntry =
       /** When the copy was last made to match the account */
       readonly at: number;
     }
-  | { readonly key: "setAside"; readonly records: readonly SetAsideRecord[] };
+  | { readonly key: "setAside"; readonly records: readonly SetAsideRecord[] }
+  /**
+   * The last pull could not read the players' copies at all, so which games have copies this
+   * version cannot read is not known: no copy is written until a pull reads them (ADR 0061)
+   */
+  | { readonly key: "copiesUnread" };
 
 export type AccountDatabase = GuestDatabase & {
   outbox: Table<OutboxEntry, number>;

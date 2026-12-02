@@ -72,6 +72,11 @@ export interface SetAsideState {
   readonly blocked: ReadonlySet<string>;
   /** Anything at all is set aside */
   readonly any: boolean;
+  /**
+   * The last pull could not read the players' copies, so no copy is written for any game until
+   * one does. It locks no game and shows no notice by itself
+   */
+  readonly copiesUnread: boolean;
 }
 
 export const NOTHING_SET_ASIDE: SetAsideState = {
@@ -80,19 +85,24 @@ export const NOTHING_SET_ASIDE: SetAsideState = {
   locked: new Set(),
   blocked: new Set(),
   any: false,
+  copiesUnread: false,
 };
 
 export function setAsideState(
   records: readonly SetAsideRecord[],
   heldGameIds: ReadonlySet<string>,
+  copiesUnread = false,
 ): SetAsideState {
-  if (records.length === 0) return NOTHING_SET_ASIDE;
+  if (records.length === 0) {
+    return copiesUnread ? { ...NOTHING_SET_ASIDE, copiesUnread } : NOTHING_SET_ASIDE;
+  }
   return {
     records,
     unreadable: unreadableGames(records),
     locked: lockedGames(records, heldGameIds),
     blocked: blockedGames(records),
     any: true,
+    copiesUnread,
   };
 }
 
@@ -119,6 +129,18 @@ export class SetAsideRecordError extends Error {
     super(
       `${collection} ${id} was written by a newer version and cannot be changed on this device`,
     );
+  }
+}
+
+/**
+ * A write of players' copies while the last pull could not read them: this device does not know
+ * which games have newer copies it would replace.
+ */
+export class CopiesUnreadError extends Error {
+  override readonly name = "CopiesUnreadError";
+
+  constructor() {
+    super("The players' copies could not be read at the last pull; none is written until they are");
   }
 }
 
@@ -159,6 +181,16 @@ export async function setAsideIds(db: AccountDatabase, collection: BookList): Pr
   return new Set(records.flatMap((r) => (r.collection === collection ? [r.id] : [])));
 }
 
+/** Whether the last pull could not read the players' copies. */
+export async function copiesUnread(db: AccountDatabase): Promise<boolean> {
+  return (await db.meta.get("copiesUnread")) !== undefined;
+}
+
+/** Refuses a write of players' copies while they were not read. Call inside the write's transaction. */
+export async function refuseCopiesUnread(db: AccountDatabase) {
+  if (await copiesUnread(db)) throw new CopiesUnreadError();
+}
+
 /** Refuses a restore while anything is set aside. */
 export async function refuseRestore(db: AccountDatabase) {
   if ((await storedSetAside(db)).length > 0) throw new SetAsideRestoreError();
@@ -172,12 +204,13 @@ export interface SetAsideReader {
 
 export function setAsideReader(db: AccountDatabase): SetAsideReader {
   const read = async () => {
-    const records = await storedSetAside(db);
-    if (records.length === 0) return NOTHING_SET_ASIDE;
+    const [records, unread] = await Promise.all([storedSetAside(db), copiesUnread(db)]);
+    if (records.length === 0) return setAsideState(records, new Set(), unread);
     const held = await db.games.bulkGet(
       records.flatMap((r) => (r.collection === "games" ? [r.id] : [])),
     );
-    return setAsideState(records, new Set(held.flatMap((game) => (game ? [game.id] : []))));
+    const heldIds = new Set(held.flatMap((game) => (game ? [game.id] : [])));
+    return setAsideState(records, heldIds, unread);
   };
   return {
     read,

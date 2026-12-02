@@ -91,7 +91,11 @@ do the same to every device not yet updated.
   change the outbox sends that reads a record back; `playerViews.replace` reads back only the `player_id`
   column, which no schema checks.
 - **Copies that cannot be read** on a pull leave what the last pull set aside of them in the stored list as
-  it was, so a game a copy locks stays locked until a pull reads the copies again.
+  it was, so a game a copy locks stays locked until a pull reads the copies again. The pull also notes that the copies
+  were not read (`copiesUnread` in `meta`): until a pull reads them, no copy is written or removed for any
+  game, as the device cannot know which games have newer copies it has never seen. The guard refuses in the
+  write's transaction (`CopiesUnreadError`), and the reconciler skips the copies quietly. It locks no game and
+  shows no notice by itself.
 - **Guests are untouched**: their books are on one device, with no pull, so nothing is ever set aside.
 - **The rule for every later change.** A new record type, status or enum value is safe for devices from
   this version on: they set it aside and lock what it belongs to. A pull request that adds one says in its
@@ -113,9 +117,10 @@ do the same to every device not yet updated.
   (`20261120000000_accounts_and_books.sql`), so every row names an existing game.
 - **Known limit:** the insurance flows write several times in a row (events, then the hand); a pull that
   locks the game between two of those writes stops the flow half-way, the later write refused.
-- **Known limit:** a change queued on the device before it learned of the newer record (offline, say) is
-  still sent, and a save replaces the record as it does between two up-to-date devices. Only writes made
-  after the pull are refused.
+- **Known limit:** after the app updates, a lock stays until the first pull that reads everything, so a device
+  that updates while offline stays locked until it is online again. A change queued before the pull that brought
+  the newer record is still sent, since the queue is sent before the pull, and a whole-document save then
+  replaces the newer record, as it does between two current devices, until records carry last-changed times.
 - A locked game shows its figures as the device last had them, without the records it cannot read; they
   are not money the device can settle on, which is why it cannot.
 - A record set aside today is read in full once the device updates and its next pull finds nothing to set

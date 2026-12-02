@@ -21,6 +21,7 @@ import { gameSummarySchema, playerGameViewSchema, recordSchemas } from "./backup
 import { createDexieRepository, gameViews } from "./dexie-repository";
 import {
   refuseBlocked,
+  refuseCopiesUnread,
   refuseRestore,
   refuseSetAsideRecord,
   type SetAsideReader,
@@ -117,6 +118,8 @@ export function createAccountRepository(
       await refuseBlocked(db, gameIds);
       // The device's copy of a record set aside would replace the newer one
       if (change.kind === "save") await refuseSetAsideRecord(db, change.list, change.record.id);
+      // Copies the last pull could not read may be newer than these
+      if (change.kind === "save" && change.list === "playerViews") await refuseCopiesUnread(db);
       await apply();
       await db.outbox.add({ keys: keysOf(change), change });
     });
@@ -135,6 +138,7 @@ export function createAccountRepository(
       const there = await table.get(id);
       await refuseBlocked(db, await gameOfRemoved(list, id, there));
       await refuseSetAsideRecord(db, list, id);
+      if (list === "playerViews") await refuseCopiesUnread(db);
       const waiting = (await db.outbox.where("keys").equals(recordKey(list, id)).count()) > 0;
       if (there ? there.organizerId !== organizerId : !waiting) return;
       if (there) await table.delete(id);

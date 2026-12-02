@@ -128,6 +128,23 @@ describe("reading an account's space", () => {
     await expect(repository.playerViews.list()).resolves.toEqual([]);
   });
 
+  it("sets aside a game's copies once, taking its ID from the column or else the document", async () => {
+    const repository = createSupabaseRepository(
+      stubClient({
+        player_game_views: [
+          { game_id: "g3", player_id: "p", data: { gameId: "g3" } },
+          { game_id: "g3", player_id: "q", data: { gameId: "g3" } },
+          { game_id: null, player_id: "r", data: { gameId: "g4" } },
+        ],
+      }),
+      SPACE,
+    );
+    expect((await repository.readable.views()).setAside).toEqual([
+      { collection: "playerViews", id: "g3", gameId: "g3" },
+      { collection: "playerViews", id: "g4", gameId: "g4" },
+    ]);
+  });
+
   it("takes an own record kept in a form it cannot read as kept, not as a failure to send again", async () => {
     const onSetAside = vi.fn();
     const own = {

@@ -21,6 +21,7 @@ import { createFakeServer } from "./fake-remote";
 import { bringGuestBooks, failureOf } from "./guest-import";
 import {
   blockedGames,
+  CopiesUnreadError,
   LockedGameError,
   lockedGames,
   NOTHING_SET_ASIDE,
@@ -558,5 +559,45 @@ describe("rework 1", () => {
     server.viewsUnreadable = false;
     await sync.pull();
     expect(await repository.setAside.read()).toBe(NOTHING_SET_ASIDE);
+  });
+});
+
+describe("rework 2: copies that could not be read at all", () => {
+  it("writes no copy for any game until a pull reads them, and locks nothing", async () => {
+    const { server, sync, repository, db } = device();
+    server.put("games", game("g9", { status: "settled" }));
+    server.put("players", player("p", "阿杰"));
+    server.put("gameSummaries", summary("g9"));
+    server.viewsUnreadable = true;
+    await sync.pull();
+
+    const state = await repository.setAside.read();
+    expect(state.copiesUnread).toBe(true);
+    expect(state.any).toBe(false);
+    expect(state.locked).toEqual(new Set());
+    await expect(repository.playerViews.replace("g9", [view("g9", "p")])).rejects.toBeInstanceOf(
+      CopiesUnreadError,
+    );
+    await expect(repository.playerViews.remove("g9")).rejects.toBeInstanceOf(CopiesUnreadError);
+    // The game itself still records and settles
+    await repository.ledger.append(buyIn("x9", "g9"));
+
+    // The reconciler writes no copy, quietly
+    const replace = vi.spyOn(repository.playerViews, "replace");
+    await currentSummaries(repository);
+    await viewsFollowed(repository);
+    expect(replace).not.toHaveBeenCalled();
+    // Nothing of the copies waits to be sent, whatever of the buy-in has gone already
+    const waiting = await db.outbox.toArray();
+    expect(
+      waiting.flatMap(({ keys }) => keys).filter((key) => key.startsWith("playerViews:")),
+    ).toEqual([]);
+
+    // Read again, the copies are written as before
+    server.viewsUnreadable = false;
+    await sync.flush();
+    await sync.pull();
+    expect((await repository.setAside.read()).copiesUnread).toBe(false);
+    await repository.playerViews.replace("g9", [view("g9", "p")]);
   });
 });

@@ -209,8 +209,11 @@ export async function currentSummaries(books: Repository = repository): Promise<
       .filter(({ id }) => !settledIds.has(id) && !blocked.has(id))
       .map(({ id }) => books.gameSummaries.remove(id).catch(() => undefined)),
   );
-  // The reports do not wait for the players' copies, which follow on their own
-  if (views) followViewsLater(books, { settled, summaries, views, clocks, blocked });
+  // The reports do not wait for the players' copies, which follow on their own. Where the last
+  // pull could not read the copies, none is written until one does (ADR 0061)
+  if (views && !setAside.copiesUnread) {
+    followViewsLater(books, { settled, summaries, views, clocks, blocked });
+  }
   return lockedKept.length === 0 ? summaries : [...summaries, ...lockedKept];
 }
 
@@ -222,6 +225,8 @@ interface Following {
   readonly clocks: ReadonlyMap<string, ChargeClock>;
   /** Games holding records this version cannot read, whose copies are left as they are */
   readonly blocked: ReadonlySet<string>;
+  /** The last pull could not read the copies: none is written */
+  readonly copiesUnread?: boolean;
 }
 
 /** The copies being brought up to date in a set of books, and whether to look again after. */
@@ -271,7 +276,7 @@ async function booksNow(
   books: Repository,
   clocks: ReadonlyMap<string, ChargeClock>,
 ): Promise<Following> {
-  const [games, kept, views, { blocked }] = await Promise.all([
+  const [games, kept, views, { blocked, copiesUnread }] = await Promise.all([
     books.games.list(),
     books.gameSummaries.list(),
     books.playerViews.list(),
@@ -283,7 +288,7 @@ async function booksNow(
     const summary = byGame.get(game.id);
     return summary && isSummaryCurrent(game, summary) ? summary : undefined;
   });
-  return { settled, summaries, views, clocks, blocked };
+  return { settled, summaries, views, clocks, blocked, copiesUnread };
 }
 
 /** Waits until the players' copies of a set of books have been brought up to date. */
@@ -298,8 +303,9 @@ export async function viewsFollowed(books: Repository = repository) {
  */
 async function followViews(
   books: Repository,
-  { settled, summaries, views, clocks, blocked }: Following,
+  { settled, summaries, views, clocks, blocked, copiesUnread }: Following,
 ) {
+  if (copiesUnread) return;
   const players = await books.players.list().catch(() => undefined);
   if (!players) return;
   const records = new Set(players.map(({ id }) => id));
