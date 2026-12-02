@@ -22,7 +22,9 @@ import { createDexieRepository, gameViews } from "./dexie-repository";
 import {
   refuseBlocked,
   refuseRestore,
+  refuseSetAsideRecord,
   type SetAsideReader,
+  setAsideIds,
   setAsideReader,
   storedSetAside,
   unreadableGames,
@@ -113,6 +115,8 @@ export function createAccountRepository(
   ) {
     await db.transaction("rw", [...tables, db.outbox, db.meta], async () => {
       await refuseBlocked(db, gameIds);
+      // The device's copy of a record set aside would replace the newer one
+      if (change.kind === "save") await refuseSetAsideRecord(db, change.list, change.record.id);
       await apply();
       await db.outbox.add({ keys: keysOf(change), change });
     });
@@ -130,6 +134,7 @@ export function createAccountRepository(
     await db.transaction("rw", [table, db.outbox, db.meta], async () => {
       const there = await table.get(id);
       await refuseBlocked(db, await gameOfRemoved(list, id, there));
+      await refuseSetAsideRecord(db, list, id);
       const waiting = (await db.outbox.where("keys").equals(recordKey(list, id)).count()) > 0;
       if (there ? there.organizerId !== organizerId : !waiting) return;
       if (there) await table.delete(id);
@@ -162,7 +167,14 @@ export function createAccountRepository(
   const saved = <C extends "insuranceRules" | "gameConfigs" | "oddsTables" | "chargeRules">(
     collection: C,
   ) => ({
-    list: local[collection].list as () => Promise<RecordOf<C>[]>,
+    // An older copy of one set aside is left out: the account holds a newer one (ADR 0061)
+    list: async () => {
+      const [records, hidden] = await Promise.all([
+        local[collection].list() as Promise<RecordOf<C>[]>,
+        setAsideIds(db, collection),
+      ]);
+      return hidden.size === 0 ? records : records.filter(({ id }) => !hidden.has(id));
+    },
     save: async (record: RecordOf<C>) => {
       const kept = checked(collection, record);
       const table = db[collection] as unknown as Table<RecordOf<C>, string>;

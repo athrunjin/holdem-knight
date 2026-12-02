@@ -105,6 +105,23 @@ export class LockedGameError extends Error {
   }
 }
 
+/**
+ * A save or removal of a record the account holds in a form this version cannot read: the device's
+ * older copy would replace or delete the newer one. It locks nothing else.
+ */
+export class SetAsideRecordError extends Error {
+  override readonly name = "SetAsideRecordError";
+
+  constructor(
+    readonly collection: BookList,
+    readonly id: string,
+  ) {
+    super(
+      `${collection} ${id} was written by a newer version and cannot be changed on this device`,
+    );
+  }
+}
+
 /** A restore while records are set aside: it could add records to a locked game. */
 export class SetAsideRestoreError extends Error {
   override readonly name = "SetAsideRestoreError";
@@ -126,6 +143,20 @@ export async function refuseBlocked(db: AccountDatabase, gameIds: Iterable<strin
   if (records.length === 0) return;
   const blocked = blockedGames(records);
   for (const id of gameIds) if (blocked.has(id)) throw new LockedGameError(id);
+}
+
+/** Refuses a save or removal of a record whose own ID is set aside. Call inside the write's transaction. */
+export async function refuseSetAsideRecord(db: AccountDatabase, collection: BookList, id: string) {
+  const records = await storedSetAside(db);
+  if (records.some((r) => r.collection === collection && r.id === id)) {
+    throw new SetAsideRecordError(collection, id);
+  }
+}
+
+/** IDs of a list's records set aside, whose older copies on the device a list leaves out. */
+export async function setAsideIds(db: AccountDatabase, collection: BookList): Promise<Set<string>> {
+  const records = await storedSetAside(db);
+  return new Set(records.flatMap((r) => (r.collection === collection ? [r.id] : [])));
 }
 
 /** Refuses a restore while anything is set aside. */

@@ -66,7 +66,11 @@ do the same to every device not yet updated.
     no recording, settings, settlement or insurance, and its summary and copies are not made again from
     it. A summary set aside locks its game because the reconciler would otherwise write the older one
     back.
-  - Saved settings set aside (players and what is saved under a name) are not shown and lock nothing.
+  - Saved settings set aside (players and what is saved under a name) lock nothing. A save or removal of
+    any record whose own ID is set aside is refused in the write's transaction (`SetAsideRecordError`),
+    since the device's older copy would replace or delete the newer one. Older copies of set-aside
+    rules, configs, odds tables and charge rules are left off their lists; an older copy of a player
+    stays shown, so the games it played in still read its name, and cannot be saved.
 - **Guards live in the data layer.** The account's repository refuses every write to a locked or
   unreadable game with `LockedGameError`, reading the stored list in the same transaction as the write:
   ledger appends, game saves, insurance hands saved or removed, summaries saved or removed, players'

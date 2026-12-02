@@ -8,6 +8,8 @@ import {
   type LedgerEvent,
   type Player,
   type PlayerGameView,
+  RULE_30,
+  type SavedInsuranceRule,
 } from "@holdem-knight/core";
 import Dexie from "dexie";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -22,6 +24,7 @@ import {
   lockedGames,
   NOTHING_SET_ASIDE,
   type SetAsideRecord,
+  SetAsideRecordError,
   SetAsideRestoreError,
   setAsideOf,
   setAsideSettings,
@@ -358,6 +361,75 @@ describe("the guards of an account's books", () => {
     const data = await repository.backup.exportAll();
     await expect(books.backup.restore(data)).rejects.toBeInstanceOf(SetAsideRestoreError);
     expect(restore).not.toHaveBeenCalled();
+  });
+});
+
+describe("saved settings and players set aside", () => {
+  const rule = (id: string, name: string): SavedInsuranceRule => ({
+    id,
+    organizerId: SPACE,
+    name,
+    createdAt: 1,
+    rule: RULE_30,
+  });
+
+  /** A device holding older copies of a player and a rule the account now holds in a newer form */
+  async function held() {
+    const books = device();
+    const { server, sync } = books;
+    server.put("players", player("p", "阿杰"));
+    server.put("players", player("q", "小白"));
+    server.put("insuranceRules", rule("r1", "常用"));
+    server.put("insuranceRules", rule("r2", "另一个"));
+    await sync.pull();
+    const before = server.snapshot();
+    server.setAside = [
+      { collection: "players", id: "p" },
+      { collection: "insuranceRules", id: "r1" },
+    ];
+    server.pull = async () => ({
+      books: {
+        ...before.books,
+        players: before.books.players.filter(({ id }) => id !== "p"),
+        insuranceRules: before.books.insuranceRules.filter(({ id }) => id !== "r1"),
+      },
+      summaries: [],
+      playerViews: [],
+      setAside: server.setAside ?? [],
+    });
+    await sync.pull();
+    return books;
+  }
+
+  it("keeps showing an older copy of a player set aside, and refuses to save it", async () => {
+    const { repository, db } = await held();
+    expect((await repository.players.list()).map(({ id }) => id).sort()).toEqual(["p", "q"]);
+    const error = await repository.players.save(player("p", "阿杰改")).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(SetAsideRecordError);
+    expect((error as SetAsideRecordError).collection).toBe("players");
+    expect((await db.players.get("p"))?.name).toBe("阿杰");
+    expect(await db.outbox.count()).toBe(0);
+    // Another player saves as before, and no game is locked by it
+    await repository.players.save(player("q", "小白改"));
+    expect((await repository.setAside.read()).blocked).toEqual(new Set());
+  });
+
+  it("leaves an older copy of a rule set aside off its list, and refuses to save or remove it", async () => {
+    const { repository, db } = await held();
+    expect((await repository.insuranceRules.list()).map(({ id }) => id)).toEqual(["r2"]);
+    await expect(repository.insuranceRules.save(rule("r1", "改名"))).rejects.toBeInstanceOf(
+      SetAsideRecordError,
+    );
+    await expect(repository.insuranceRules.remove("r1")).rejects.toBeInstanceOf(
+      SetAsideRecordError,
+    );
+    expect(await db.insuranceRules.get("r1")).toEqual(rule("r1", "常用"));
+    expect(await db.outbox.count()).toBe(0);
+    await repository.insuranceRules.save(rule("r2", "改名"));
+    expect(await db.outbox.count()).toBe(1);
   });
 });
 
