@@ -1,6 +1,7 @@
 /**
  * Table fees and wages: cash each player pays the organizer at settlement, outside the chips (ADR 0022).
- * Both come from time at the table while the game clock runs, so they need no events of their own.
+ * Both come from time at the table while the game clock runs, so they need no events of their own;
+ * a player's own pauses (ADR 0062) are taken out of their time.
  */
 import type {
   ChargeKind,
@@ -20,7 +21,14 @@ import { type Cents, cents, multiply, sum, ZERO } from "../money";
 import type { PlayerNet } from "../settlement";
 import { ORGANIZER_COLLECTOR } from "../settlement";
 import { hoursBetween } from "./rules";
-import { type SeatSession, seatedMs, seatSessions, withinRuns } from "./seat-time";
+import {
+  pausedSpans,
+  type SeatSession,
+  seatedMs,
+  seatSessions,
+  withinRuns,
+  withoutPaused,
+} from "./seat-time";
 
 const MINUTE = 60_000;
 const QUARTER = 15 * MINUTE;
@@ -452,20 +460,33 @@ export interface PlayerSeatTime {
 }
 
 /**
- * Each player's counted sessions: their time at the table while the game clock ran. Before the clock
- * starts, and while it is paused, nobody's time counts. A clock from before runs were kept has an
- * unknown history, so its game counts all time at the table.
+ * Each player's counted sessions: their time at the table while the game clock ran, with their own
+ * paused spans taken out (ADR 0062). Before the clock starts, and while it is paused, nobody's time
+ * counts. A clock from before runs were kept has an unknown history, so its game counts all time at
+ * the table but a player's pauses.
+ *
+ * `seated` is the same without the players' pauses: what the game's own timeline is read from, the
+ * same for the whole table.
  */
 function countedSessions(
   game: Pick<Game, "timer">,
   events: readonly LedgerEvent[],
   now: Timestamp,
-): { sessions: Map<string, SeatSession[]>; runs: TimerRun[] | undefined } {
+): {
+  sessions: Map<string, SeatSession[]>;
+  seated: Map<string, SeatSession[]>;
+  runs: TimerRun[] | undefined;
+} {
   const all = seatSessions(events);
+  const paused = pausedSpans(events);
+  const own = new Map(
+    [...all].map(([id, list]) => [id, withoutPaused(list, paused.get(id) ?? [], now)]),
+  );
   const runs = timerRuns(game.timer, now);
-  if (!runs) return { sessions: all, runs };
-  const sessions = new Map([...all].map(([id, own]) => [id, withinRuns(own, runs, now)]));
-  return { sessions, runs };
+  if (!runs) return { sessions: own, seated: all, runs };
+  const within = (from: Map<string, SeatSession[]>) =>
+    new Map([...from].map(([id, list]) => [id, withinRuns(list, runs, now)]));
+  return { sessions: within(own), seated: within(all), runs };
 }
 
 /**
@@ -512,11 +533,12 @@ export function chargeStatuses(
   clock: ChargeClock,
 ): PlayerChargeStatus[] {
   const { tableFee, wage } = game;
-  const { sessions, runs } = countedSessions(game, events, clock.now);
+  const { sessions, seated: unpaused, runs } = countedSessions(game, events, clock.now);
   const players = summarizeByPlayer(events).filter((p) => isCharged(p.playerId));
 
-  // The game started when its clock first ran, or for an older clock, when the first player sat
-  const starts = players.flatMap(({ playerId }) => sessions.get(playerId)?.[0]?.from ?? []);
+  // The game started when its clock first ran, or for an older clock, when the first player sat.
+  // Read from the table's timeline: a player's pause never moves it
+  const starts = players.flatMap(({ playerId }) => unpaused.get(playerId)?.[0]?.from ?? []);
   const firstSeat = starts.length > 0 ? Math.min(...starts) : undefined;
   const gameStart = runs ? runs[0]?.from : firstSeat;
   // Three generations of rules, each charged as it was when its game started

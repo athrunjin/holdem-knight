@@ -21,7 +21,7 @@ describe("pnpm seed:local", () => {
     const expected = {
       accounts: 10,
       spaces: 10,
-      games: 24,
+      games: 25,
       players: 33,
       game_summaries: 22,
       record_assignments: 9,

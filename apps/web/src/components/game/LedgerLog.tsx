@@ -19,6 +19,10 @@ const RECORD_LABEL: Record<RecordKind, string> = {
   insurance_undo: t.game.ledgerLog.insuranceUndone,
   rake: t.common.rake,
   rake_undo: t.game.ledgerLog.rakeUndone,
+  pause: t.game.ledgerLog.paused,
+  resume: t.game.ledgerLog.resumed,
+  pause_undo: t.game.ledgerLog.pauseUndone,
+  resume_undo: t.game.ledgerLog.resumeUndone,
 };
 
 /** Long lists get a second collapse button at the bottom, so nobody has to scroll back up. */

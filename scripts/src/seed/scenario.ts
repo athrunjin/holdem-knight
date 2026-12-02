@@ -10,6 +10,7 @@ import {
   type ChipEvent,
   type Currency,
   cents,
+  chargeStatuses,
   DEFAULT_RAKE_RULE,
   type Game,
   type GameSummary,
@@ -23,7 +24,9 @@ import {
   ORGANIZER_PLAYER_ID,
   type OrganizerId,
   type Player,
+  type PlayerChargeStatus,
   type PlayerGameView,
+  pausedSpans,
   playerGameViews,
   RAKE_PLAYER_ID,
   RULE_30,
@@ -65,6 +68,18 @@ export interface SeededGame {
   readonly events: readonly LedgerEvent[];
   readonly summary?: GameSummary;
   readonly views: readonly PlayerGameView[];
+  /** A game with players' pauses: what `core` gives at seed time, with and without them */
+  readonly live?: LiveFigures;
+}
+
+/** The pauses of a game in progress and each player's time and charges, as `core` gives them. */
+export interface LiveFigures {
+  /** When they were worked out: the seed's `now` */
+  readonly at: number;
+  readonly pauses: Record<string, readonly { readonly from: number; readonly to?: number }[]>;
+  readonly statuses: readonly PlayerChargeStatus[];
+  /** The same ledger without the pause events */
+  readonly withoutPauses: readonly PlayerChargeStatus[];
 }
 
 export interface SeededBooks {
@@ -124,6 +139,13 @@ function table(setup: Setup) {
     rebuy: (seat: Seat, minute: number, hands = 1) =>
       chips("rebuy")(seat, minute, hands * handChips),
     cashOut: chips("cash_out"),
+    /** A seated player's time paused or started again (ADR 0062) */
+    pause: (seat: Seat, minute: number) => {
+      events.push({ ...meta(minute), type: "seat_pause", playerId: seat });
+    },
+    resume: (seat: Seat, minute: number) => {
+      events.push({ ...meta(minute), type: "seat_resume", playerId: seat });
+    },
     rake: (minute: number, count: number) => {
       events.push({ ...meta(minute), type: "rake", playerId: RAKE_PLAYER_ID, chips: count });
     },
@@ -315,7 +337,47 @@ function recordsOf(space: OrganizerId, names: Record<string, string>, own: strin
 const FEE: TableFeeRule = { amount: cents(5000), minMinutes: 30 };
 const WAGE: WageRule = { hourly: cents(3000) };
 
-/** Host A's books: twelve games, one record (阿杰) to assign to C. */
+/** By the minute, rounded to the nearest: every minute at the table shows in what is owed. */
+const MINUTE_WAGE: WageRule = { hourly: cents(3000), unitMinutes: 1, rounding: "nearest" };
+
+/**
+ * A game in progress whose clock keeps its runs, so it counts time as a current game does, with
+ * players paused: 小白 for a while, and 大刘 still.
+ */
+function pausedGame(setup: Setup, players: readonly Player[], now: number): SeededGame {
+  const t = table(setup);
+  t.buyIn(C_RECORD_ID, 0, 1);
+  t.buyIn("p-xiaobai", 1, 1);
+  t.buyIn("p-daliu", 2, 1);
+  t.pause("p-xiaobai", 30);
+  t.resume("p-xiaobai", 50);
+  t.pause("p-daliu", 100);
+  const game: Game = {
+    ...gameOf(setup, "open"),
+    timer: { elapsedMs: 0, runningSince: setup.start, runs: [] },
+  };
+  const named = new Set(players.map(({ id }) => id));
+  const unknown = t.events.find((e) => e.type !== "reversal" && !named.has(e.playerId));
+  if (unknown) throw new Error(`${setup.id}: ${unknown.id} is of no record`);
+  const clock = { ...chargeClock(game), now };
+  const chipsOnly = t.events.filter((e) => e.type !== "seat_pause" && e.type !== "seat_resume");
+  return {
+    id: setup.id,
+    name: setup.name,
+    state: "open",
+    game,
+    events: t.events,
+    views: [],
+    live: {
+      at: now,
+      pauses: Object.fromEntries(pausedSpans(t.events)),
+      statuses: chargeStatuses(game, t.events, clock),
+      withoutPauses: chargeStatuses(game, chipsOnly, clock),
+    },
+  };
+}
+
+/** Host A's books: thirteen games, one record (阿杰) to assign to C. */
 export function hostBooks(space: OrganizerId, now: number): SeededBooks {
   const players = recordsOf(space, A_PLAYERS, "老王", eveningOf(now, 30));
   const base = {
@@ -564,6 +626,21 @@ export function hostBooks(space: OrganizerId, now: number): SeededBooks {
           ["p-pangzi", 2, 10],
         ]),
       players,
+    ),
+  );
+
+  games.push(
+    pausedGame(
+      {
+        ...base,
+        id: "g13",
+        name: "暂停中",
+        start: now - 120 * MINUTE,
+        wage: MINUTE_WAGE,
+        tableFee: FEE,
+      },
+      players,
+      now,
     ),
   );
 

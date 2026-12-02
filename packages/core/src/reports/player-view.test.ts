@@ -1058,7 +1058,10 @@ describe("the record in a player's copy", () => {
     | "leave"
     | "return"
     | "stack"
-    | "again";
+    | "again"
+    | "pause"
+    | "resume"
+    | "undoPause";
   /** Each as often as it is worth: a leave ends what a player can do until they return. */
   const weights: [Op, number][] = [
     ["buy", 4],
@@ -1070,6 +1073,9 @@ describe("the record in a player's copy", () => {
     ["return", 3],
     ["stack", 1],
     ["again", 1],
+    ["pause", 2],
+    ["resume", 2],
+    ["undoPause", 1],
   ];
   const op = fc.oneof(
     ...weights.map(([value, weight]) => ({ arbitrary: fc.constant(value), weight })),
@@ -1080,7 +1086,9 @@ describe("the record in a player's copy", () => {
    * premium and the hand taken back (`undoInsuranceHand`), a player removed as a mistake, a leave
    * and a return, a stack typed in. `together` writes it in the same change as the one before, as
    * the app does for several players' buy-ins, or the premiums of one insurance hand. And `again`
-   * reverses a buy already reversed, as a second device offline can (ADR 0054).
+   * reverses a buy already reversed, as a second device offline can (ADR 0054). A pause and a
+   * resume are written whatever the player's state, as two devices offline can, and a pause can be
+   * undone (ADR 0062).
    */
   const steps = fc.array(
     fc.record({
@@ -1199,6 +1207,19 @@ describe("the record in a player's copy", () => {
           if (undone?.type === "reversal") events.push(reversal(undone.reversedEventId, at));
           break;
         }
+        case "pause":
+        case "resume":
+          events.push({
+            ...meta(at),
+            type: step.op === "pause" ? "seat_pause" : "seat_resume",
+            playerId,
+          });
+          break;
+        case "undoPause": {
+          const paused = events.findLast((e) => e.type === "seat_pause" && e.playerId === playerId);
+          if (paused) events.push(reversal(paused.id, at));
+          break;
+        }
       }
     }
     return events;
@@ -1293,6 +1314,45 @@ describe("the record in a player's copy", () => {
           }
           expect(view.result).toEqual({ ...target, [tamper.field]: target[tamper.field] + 1 });
         }
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it("leaves pauses out, so a copy's record is the one written without them", () => {
+    const PAUSE_KINDS = new Set(["pause", "resume", "pause_undo", "resume_undo"]);
+    fc.assert(
+      fc.property(books, ({ list }) => {
+        const events = ledgerOf(list);
+        const byId = new Map(events.map((e) => [e.id, e]));
+        const isPause = (e: LedgerEvent | undefined) =>
+          e?.type === "seat_pause" || e?.type === "seat_resume";
+        const chipsOnly = events.filter(
+          (e) => !isPause(e) && !(e.type === "reversal" && isPause(byId.get(e.reversedEventId))),
+        );
+        const settled = game({
+          wage: { hourly: cents(2550), unitMinutes: 15, rounding: "up" },
+          tableFee: { amount: cents(3000), minMinutes: 20 },
+        });
+        const views = playerGameViews(
+          settled,
+          gameSummary(settled, events, context),
+          { events, clock },
+          names,
+        );
+        const plain = playerGameViews(
+          settled,
+          gameSummary(settled, chipsOnly, context),
+          { events: chipsOnly, clock },
+          names,
+        );
+        expect(views.map((v) => v.playerId)).toEqual(plain.map((v) => v.playerId));
+        views.forEach((view, i) => {
+          expect(view).not.toHaveProperty("linesLeftOut");
+          expect(view.record?.some((entry) => PAUSE_KINDS.has(entry.kind))).toBe(false);
+          expect(view.record).toEqual(plain[i]?.record);
+          expect(view.result.boughtChips).toBe(plain[i]?.result.boughtChips);
+        });
       }),
       { numRuns: 300 },
     );

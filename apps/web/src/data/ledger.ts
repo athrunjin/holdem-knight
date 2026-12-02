@@ -1,8 +1,13 @@
 import {
   adjustHands,
   type HandChange,
+  INSURANCE_PLAYER_ID,
   type LedgerEvent,
   latestCashOut,
+  ORGANIZER_PLAYER_ID,
+  pausedSince,
+  RAKE_PLAYER_ID,
+  type Repository,
   summarizeByPlayer,
 } from "@holdem-knight/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -128,6 +133,54 @@ export function useReturnAll(gameId: string) {
         }),
       );
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ledger", gameId] }),
+  });
+}
+
+/** Whether to pause a player's time or start it again: the state the page showed was asked for. */
+export interface SeatPauseInput {
+  readonly playerId: string;
+  readonly pause: boolean;
+}
+
+/**
+ * Pauses or resumes a seated player's time (ADR 0062), from the game and ledger as stored. Writes
+ * nothing where the game is missing or not at the table (open or settling), the player is not
+ * seated or is a seat or the organizer, or their time already is as asked. Otherwise one event,
+ * appended as any other, so a locked game refuses it (ADR 0061).
+ */
+export async function writeSeatPause(
+  books: Pick<Repository, "games" | "ledger">,
+  gameId: string,
+  { playerId, pause }: SeatPauseInput,
+  occurredAt = Date.now(),
+): Promise<void> {
+  const game = await books.games.get(gameId);
+  if (game?.status !== "open" && game?.status !== "settling") return;
+  if (
+    playerId === INSURANCE_PLAYER_ID ||
+    playerId === RAKE_PLAYER_ID ||
+    playerId === ORGANIZER_PLAYER_ID
+  ) {
+    return;
+  }
+  const events = await books.ledger.listByGame(gameId);
+  const seated = summarizeByPlayer(events).some((p) => p.playerId === playerId && p.seated);
+  if (!seated) return;
+  if ((pausedSince(events, playerId) !== undefined) === pause) return;
+  await books.ledger.append({
+    ...newEventMeta(gameId, occurredAt),
+    type: pause ? "seat_pause" : "seat_resume",
+    playerId,
+  });
+}
+
+/** Pauses or resumes one seated player's time; takes the intent, never a toggle. */
+export function useSeatPause(gameId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: ledgerScope(gameId),
+    mutationFn: (input: SeatPauseInput) => writeSeatPause(repository, gameId, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ledger", gameId] }),
   });
 }

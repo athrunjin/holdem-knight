@@ -434,6 +434,28 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect(events.map((e) => e.id)).toEqual(["e1"]);
     });
 
+    it("keeps a player's pause and resume, and the reversal of a pause, as they were written", async () => {
+      await repository.games.save(game("g1", me, 1));
+      await repository.ledger.append(buyIn("e1", me, "g1", 1));
+      const at = { organizerId: me, gameId: "g1" };
+      const written: LedgerEvent[] = [
+        { ...at, id: "e2", occurredAt: 2, type: "seat_pause", playerId: "p1" },
+        { ...at, id: "e3", occurredAt: 3, type: "seat_resume", playerId: "p1" },
+      ];
+      await repository.ledger.appendAll(written);
+      const undo: LedgerEvent = {
+        ...at,
+        id: "e4",
+        occurredAt: 4,
+        type: "reversal",
+        reversedEventId: "e2",
+      };
+      await repository.ledger.append(undo);
+
+      const events = await repository.ledger.listByGame("g1");
+      expect(events).toEqual([buyIn("e1", me, "g1", 1), ...written, undo]);
+    });
+
     it("lists every event of a long game", async () => {
       await repository.games.save(game("g1", me, 1));
       const many = Array.from({ length: 1100 }, (_, i) =>

@@ -819,6 +819,16 @@ export interface RakeEvent extends LedgerEventBase {
   readonly typedOver?: true;
 }
 
+/**
+ * A seated player's time paused or started again, while they stay at the table (ADR 0062). It is
+ * the game clock paused for that one player: their time at the table does not count while paused.
+ * Moves no chips. A pause is undone by a reversal of it; a resume is an event of its own.
+ */
+export interface SeatPauseEvent extends LedgerEventBase {
+  readonly type: "seat_pause" | "seat_resume";
+  readonly playerId: string;
+}
+
 /** Ledger event. Append-only, never changed (ADR 0005). */
 export type LedgerEvent =
   | ChipEvent
@@ -826,4 +836,5 @@ export type LedgerEvent =
   | ReversalEvent
   | InsuranceBuyEvent
   | InsuranceSettleEvent
-  | RakeEvent;
+  | RakeEvent
+  | SeatPauseEvent;
