@@ -126,6 +126,42 @@ describe("swiping a game's row", () => {
     expect(opened).not.toHaveBeenCalled();
     expect(layerOf("a").style.transform).toBe("");
   });
+
+  it("swallows the click a drag ends in", () => {
+    render(<List />);
+    const link = screen.getByRole("link", { name: "row a" });
+    const opened = vi.fn();
+    link.addEventListener("click", opened);
+    drag("a", -100);
+    expect(fireEvent.click(link)).toBe(false);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it("opens the game at the first click after the red button and Back", () => {
+    render(<List />);
+    const link = screen.getByRole("link", { name: "row a" });
+    const opened = vi.fn();
+    link.addEventListener("click", opened);
+    // A touch drag: no click follows it
+    drag("a", -100);
+    fireEvent.click(deleteButton() as HTMLElement);
+    const step = document.getElementById("delete-a") as HTMLElement;
+    fireEvent.click(within(step).getByRole("button", { name: t.common.back }));
+    // Enter on a link is a click with no pointer
+    expect(fireEvent.click(link)).toBe(true);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
+
+  it("swallows no later click once a touch drag has ended with none", async () => {
+    render(<List />);
+    const link = screen.getByRole("link", { name: "row a" });
+    const opened = vi.fn();
+    link.addEventListener("click", opened);
+    drag("a", -20);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(fireEvent.click(link)).toBe(true);
+    expect(opened).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("confirming a deletion", () => {

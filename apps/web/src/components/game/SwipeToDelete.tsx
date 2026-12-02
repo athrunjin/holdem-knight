@@ -109,8 +109,15 @@ function SwipeRow({
   const itemRef = useRef<HTMLLIElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | undefined>(undefined);
-  // A drag ends in no click on what it started on
+  // A drag ends in no click on what it started on. Only the click that follows its pointerup:
+  // a touch drag fires none, so the flag is cleared once that click has had its chance
   const swallowClick = useRef(false);
+  const swallowTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const stopSwallowing = () => {
+    clearTimeout(swallowTimer.current);
+    swallowClick.current = false;
+  };
+  useEffect(() => () => clearTimeout(swallowTimer.current), []);
   const offset = dragged ?? (swiped ? -PANEL_WIDTH : 0);
   const { open, close } = deletion;
 
@@ -148,7 +155,7 @@ function SwipeRow({
   }, [swiped, dragged, revealed]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    swallowClick.current = false;
+    stopSwallowing();
     // One pointer at a time, by its main button
     if (drag.current || event.button !== 0 || leaving) return;
     drag.current = {
@@ -187,6 +194,9 @@ function SwipeRow({
     drag.current = undefined;
     if (now?.axis !== "across") return;
     swallowClick.current = true;
+    clearTimeout(swallowTimer.current);
+    // The click a mouse drag ends in comes in this task, before the timer runs
+    swallowTimer.current = setTimeout(stopSwallowing, 0);
     const at = clampOffset(now.from + (event.clientX - now.x));
     setDragged(undefined);
     if (at <= -OPEN_PAST) {
@@ -210,7 +220,7 @@ function SwipeRow({
 
   const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
     if (swallowClick.current) {
-      swallowClick.current = false;
+      stopSwallowing();
       event.preventDefault();
       event.stopPropagation();
     } else if (swiped) {
@@ -237,10 +247,13 @@ function SwipeRow({
                 aria-label={text.deleteGame}
                 aria-controls={stepId}
                 onClick={() => {
+                  stopSwallowing();
                   close(game.id);
                   step.ask();
                 }}
-                className="flex min-h-11 w-full min-w-11 items-center justify-center text-bg"
+                // Its ring inside it, in bg: outside, the clipping wrapper and the row would hide it,
+                // and gold on bg-loss falls short of 3:1
+                className="flex min-h-11 w-full min-w-11 items-center justify-center text-bg focus-visible:outline-bg focus-visible:-outline-offset-4"
               >
                 <Trash2 className="size-5" aria-hidden />
               </button>
@@ -261,7 +274,7 @@ function SwipeRow({
               if (event.target === event.currentTarget && !swiped) setRevealed(false);
             }}
             className={cn(
-              "relative touch-pan-y select-none",
+              "relative touch-pan-y touch-pinch-zoom select-none",
               dragged === undefined &&
                 (swiped
                   ? "transition-transform duration-250 ease-out"
@@ -283,6 +296,7 @@ function SwipeRow({
             working={step.working}
             failure={step.failure}
             onBack={() => {
+              stopSwallowing();
               step.back();
               layerRef.current?.querySelector<HTMLElement>("a[href]")?.focus();
             }}
