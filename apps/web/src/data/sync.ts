@@ -21,6 +21,7 @@ import {
   recordKey,
 } from "./account-database";
 import type { GameViews } from "./dexie-repository";
+import { type SetAsideRecord, storedSetAside } from "./set-aside";
 import { StorageError } from "./supabase-repository";
 
 /** All of a space, as the account holds it. */
@@ -32,6 +33,11 @@ export interface Snapshot {
    * not be read: the device's copies are then left as they are.
    */
   readonly playerViews?: readonly GameViews[];
+  /**
+   * The records the account holds that this version could not read (ADR 0061). They are not gone
+   * from the account: the device keeps its own copy of each as it is. Missing where there are none.
+   */
+  readonly setAside?: readonly SetAsideRecord[];
 }
 
 /** The account's side, as the device talks to it. Each call fails with the account's answer. */
@@ -377,8 +383,10 @@ export function createSync({
   async function pullHeld(): Promise<number | "discarded"> {
     const before = stops;
     if (!ours()) return "discarded";
-    const { books, summaries, playerViews } = await remote.pull();
+    const { books, summaries, playerViews, setAside = [] } = await remote.pull();
     if (stops !== before || !ours()) return "discarded";
+    // Set aside is not gone: the device's copy of each such record stays as it is
+    const aside = new Set(setAside.map(({ collection, id }) => recordKey(collection, id)));
     const tables: [BookList, AnyTable, readonly Identified[]][] = [
       ...LISTS.map((list): [BookList, AnyTable, readonly Identified[]] => [
         list,
@@ -404,22 +412,27 @@ export function createSync({
         // Checked again where it is written, as a stop can come while the transaction waits
         if (stops !== before) return "discarded" as const;
         const pending = await pendingKeys();
+        const kept = (list: BookList, id: string) =>
+          pending.has(recordKey(list, id)) || aside.has(recordKey(list, id));
         let count = 0;
         for (const [list, table, theirs] of tables) {
           const there = new Map(theirs.map((record) => [record.id, record]));
           const mine = await table.toArray();
-          const kept = new Map(mine.map((record) => [record.id, record]));
+          const held = new Map(mine.map((record) => [record.id, record]));
           const gone = mine
-            .filter(({ id }) => !there.has(id) && !pending.has(recordKey(list, id)))
+            .filter(({ id }) => !there.has(id) && !kept(list, id))
             .map(({ id }) => id);
           const fresh = theirs.filter(
-            (record) =>
-              !pending.has(recordKey(list, record.id)) && !sameRecord(kept.get(record.id), record),
+            (record) => !kept(list, record.id) && !sameRecord(held.get(record.id), record),
           );
           await table.bulkDelete(gone);
           await table.bulkPut([...fresh]);
           count += gone.length + fresh.length;
         }
+        // Replaced at each pull, and gone once a pull finds none
+        if (!sameRecord(await storedSetAside(db), setAside)) count += 1;
+        if (setAside.length > 0) await db.meta.put({ key: "setAside", records: [...setAside] });
+        else await db.meta.delete("setAside");
         await db.meta.put({ key: "pulled", at: now() });
         return count;
       },
@@ -528,11 +541,12 @@ export function createSync({
       const subscription = liveQuery(async (): Promise<Stored> => {
         const first = await db.outbox.orderBy("seq").first();
         const pulled = await db.meta.get("pulled");
+        const pulledAt = pulled?.key === "pulled" ? pulled.at : undefined;
         const refused = first?.refused !== undefined;
         return {
           pending: await db.outbox.count(),
           refused,
-          ...(pulled !== undefined && { pulledAt: pulled.at }),
+          ...(pulledAt !== undefined && { pulledAt }),
           ...(first && refused && { stoppedAt: await stoppedAtOf(db, first) }),
         };
       }).subscribe({

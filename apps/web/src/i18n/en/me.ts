@@ -171,6 +171,8 @@ export const me: Messages["me"] = {
     foreignGuest: "This backup belongs to another account and can’t be restored.",
     failedAccount: "Restore failed. Nothing in the account was changed.",
     failedGuest: "Restore failed. Nothing on this device was changed.",
+    leavesOut: "This backup leaves out the records this device cannot read.",
+    updateFirst: "Update before restoring a backup.",
     offline: "Needs a connection.",
     unsent: (count) =>
       `${count} ${count === 1 ? "record isn’t" : "records aren’t"} sent yet. Try again once they are.`,

@@ -692,3 +692,83 @@ export function playerBooks(space: OrganizerId, now: number): SeededBooks {
   );
   return { players, games: [game] };
 }
+
+/** A row as a newer version writes it: what this version's schemas refuse (ADR 0061). */
+export interface FutureRow {
+  readonly table: "games" | "ledger_events" | "insurance_hands";
+  readonly id: string;
+  readonly data: Record<string, unknown>;
+}
+
+/** What `pnpm seed:local --future` adds to host A's books, after the standard scenario. */
+export interface FutureBooks {
+  /** An open game with insurance on and a few buy-ins, written by this version */
+  readonly f1: SeededGame;
+  /** f1's newer event and insurance hand, and a game f2 with a newer status */
+  readonly rows: readonly FutureRow[];
+}
+
+/**
+ * Records from a newer version in host A's books: `f1` is read-only on this version (a ledger
+ * event of a type it does not know, and an insurance hand at a step it does not know), and `f2`,
+ * a game with a status it does not know, cannot be read at all.
+ */
+export function futureBooks(space: OrganizerId, now: number): FutureBooks {
+  const players = recordsOf(space, A_PLAYERS, "老王", eveningOf(now, 30));
+  const base = {
+    space,
+    smallBlindChips: 50,
+    bigBlindChips: 100,
+    buyInBigBlinds: 100,
+    ratio: { chips: 10, amount: 100 },
+  };
+  const start = now - 60 * MINUTE;
+  const f1 = plain(
+    { ...base, id: "f1", name: "新版记录", start, insurance: RULE_30 },
+    "open",
+    (t) => {
+      t.buyIn(INSURANCE_PLAYER_ID, 0, 1);
+      t.buyIn(C_RECORD_ID, 0, 1);
+      t.buyIn("p-xiaobai", 1, 1);
+      t.buyIn("p-daliu", 2, 1);
+      return undefined;
+    },
+    players,
+  );
+  const f2 = gameOf({ ...base, id: "f2", name: "新版牌局", start: now - 120 * MINUTE }, "open");
+  return {
+    f1,
+    rows: [
+      {
+        table: "ledger_events",
+        id: "f1-future-event",
+        data: {
+          id: "f1-future-event",
+          organizerId: space,
+          gameId: "f1",
+          occurredAt: start + 30 * MINUTE,
+          type: "future_event",
+          playerId: "p-xiaobai",
+        },
+      },
+      {
+        table: "insurance_hands",
+        id: "f1-future-hand",
+        data: {
+          id: "f1-future-hand",
+          organizerId: space,
+          gameId: "f1",
+          status: "open",
+          step: "future_step",
+          players: [],
+          pools: [0],
+          board: [],
+          purchases: [],
+          declined: [],
+          createdAt: start + 40 * MINUTE,
+        },
+      },
+      { table: "games", id: "f2", data: { ...f2, status: "future" } },
+    ],
+  };
+}

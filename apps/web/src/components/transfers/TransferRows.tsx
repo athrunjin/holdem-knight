@@ -15,6 +15,7 @@ import { ChevronDown, ReceiptText } from "lucide-react";
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { DoneButton } from "@/components/game/Transfers";
 import { PlayerAvatar } from "@/components/players/PlayerAvatar";
+import { useSetAside } from "@/data";
 import { useMarkTransfers } from "@/data/summaries";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -64,6 +65,11 @@ export interface Draft {
   /** Confirmed and on their way out */
   readonly leaving: ReadonlySet<string>;
   readonly onToggle: (line: TransferLine) => void;
+  /**
+   * Games holding records from a newer version, read-only on this device (ADR 0061): their lines
+   * are dimmed and cannot be ticked
+   */
+  readonly locked: ReadonlySet<string>;
   /** Moves the ticked ones among these lines to another state */
   readonly onConfirm: (lines: readonly TransferLine[], to: TransferState) => void;
 }
@@ -83,6 +89,7 @@ const leaveStyle = { transitionDuration: `${LEAVE_MS}ms` };
  */
 export function useTransferDraft(games: readonly Game[], summaries: readonly GameSummary[]) {
   const markTransfers = useMarkTransfers();
+  const { blocked: locked } = useSetAside();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
   const without = (keys: readonly string[]) => (all: ReadonlySet<string>) =>
@@ -104,8 +111,10 @@ export function useTransferDraft(games: readonly Game[], summaries: readonly Gam
   const draft: Draft = {
     ticked,
     leaving,
+    locked,
     onToggle: (line) =>
       setTicked((all) => {
+        if (locked.has(line.gameId)) return all;
         const next = new Set(all);
         if (!next.delete(keyOf(line))) next.add(keyOf(line));
         return next;
@@ -407,14 +416,19 @@ export function PartyRow({
         <div className="min-h-0 overflow-hidden">
           <div className="mb-2 rounded-xl border border-line bg-surface">
             {only ? (
-              <div className="flex min-h-14 items-center gap-3 px-4">
+              <div
+                className={cn(
+                  "flex min-h-14 items-center gap-3 px-4",
+                  draft.locked.has(only.gameId) && "opacity-50",
+                )}
+              >
                 {avatar}
                 <span className="min-w-0 flex-1">{who}</span>
                 {balance}
                 <DoneButton
                   label={t.me.transfers.markLine(label, money(only.amount))}
                   done={only.done !== draft.ticked.has(keyOf(only))}
-                  disabled={disabled}
+                  disabled={disabled || draft.locked.has(only.gameId)}
                   onClick={() => draft.onToggle(only)}
                 />
               </div>
@@ -508,7 +522,12 @@ export function Line({
   return (
     <li className={leaveClass(draft.leaving.has(keyOf(line)))} style={leaveStyle}>
       <div className="min-h-0 overflow-hidden">
-        <div className="flex min-h-11 items-center gap-2 text-sm">
+        <div
+          className={cn(
+            "flex min-h-11 items-center gap-2 text-sm",
+            draft.locked.has(line.gameId) && "opacity-50",
+          )}
+        >
           <span className="flex min-w-0 flex-1 flex-col justify-center">
             {/* Not clipped: the icon's tap target reaches past the line */}
             <span className="flex items-center whitespace-nowrap tabular-nums">
@@ -540,7 +559,7 @@ export function Line({
           <DoneButton
             label={t.me.transfers.markLine(who, money(line.amount))}
             done={line.done !== draft.ticked.has(keyOf(line))}
-            disabled={disabled}
+            disabled={disabled || draft.locked.has(line.gameId)}
             onClick={() => draft.onToggle(line)}
           />
         </div>

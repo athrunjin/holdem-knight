@@ -172,6 +172,9 @@ export const me = {
     foreignGuest: "这个备份属于其他账户，不能恢复。",
     failedAccount: "恢复失败，账户里的数据没有改动。",
     failedGuest: "恢复失败，本机的数据没有改动。",
+    // Records a newer version wrote, which this device set aside (ADR 0061)
+    leavesOut: "这份备份不含这台设备读不了的记录。",
+    updateFirst: "更新后才能恢复备份。",
     // Not sent at all: no network, or records on the device still to send (ADR 0054)
     offline: "需要联网。",
     unsent: (count: number) => `还有 ${count} 条记录没有发送，发完后再试。`,

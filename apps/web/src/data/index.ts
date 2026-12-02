@@ -4,7 +4,7 @@ import Dexie from "dexie";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { accountDatabaseName, createAccountDatabase } from "./account-database";
-import { createAccountRepository } from "./account-repository";
+import { createAccountRepository, isAccountRepository } from "./account-repository";
 import { type AuthIssue, signOut } from "./auth";
 import { type BooksState, createBooks, type Store, UnreachableError } from "./books";
 import { createDexieRepository, createGuestDatabase } from "./dexie-repository";
@@ -17,6 +17,12 @@ import {
   keptAccount,
   onSessionChange,
 } from "./session";
+import {
+  NOTHING_SET_ASIDE,
+  refuseRestore,
+  type SetAsideReader,
+  type SetAsideState,
+} from "./set-aside";
 import { storedUser, supabase } from "./supabase";
 import { createSupabaseRemote } from "./supabase-remote";
 import { browserLock, createSync, isOnline, type Sync, type SyncStatus, watchOnline } from "./sync";
@@ -75,7 +81,13 @@ function deviceBooksOf(client: SupabaseClient, space: OrganizerId, userId: strin
   });
   const repository = createAccountRepository(db, space, {
     changed: () => void sync.flush(),
-    restore: (data) => sync.online(() => remote.restore(data)),
+    // Asked again once the account has been read: a record set aside could belong to a game the
+    // backup adds to (ADR 0061)
+    restore: (data) =>
+      sync.online(async () => {
+        await refuseRestore(db);
+        return remote.restore(data);
+      }),
   });
   const books = { repository, sync };
   spaces.set(space, books);
@@ -192,6 +204,22 @@ export function useSyncStatus(): SyncStatus | undefined {
   return status;
 }
 
+/**
+ * What the account's books in use hold that this version could not read, kept up to date: the
+ * games it cannot show and those it shows read-only (ADR 0061). Nothing for a guest.
+ */
+export function useSetAside(): SetAsideState {
+  const state = useBooks();
+  const books = state.status === "open" ? booksInUse().repository : undefined;
+  const reader = books && isAccountRepository(books) ? books.setAside : undefined;
+  const [setAside, setSetAside] = useState<SetAsideState>(NOTHING_SET_ASIDE);
+  useEffect(() => {
+    setSetAside(NOTHING_SET_ASIDE);
+    return reader?.watch(setSetAside);
+  }, [reader]);
+  return setAside;
+}
+
 /** Whether the browser says it has a connection, kept up to date. */
 export function useOnline(): boolean {
   return useSyncExternalStore(
@@ -287,7 +315,12 @@ export function organizerNameOf({ organizerId }: { readonly organizerId: Organiz
  * 0046). Each list is looked up as it is used, so what was imported before a sign-in reads and
  * writes the right books after it.
  */
-export const repository: Repository = {
+export const repository: Repository & { readonly setAside: SetAsideReader | undefined } = {
+  /** What the account's books in use could not read; missing for a guest's (ADR 0061) */
+  get setAside() {
+    const books = booksInUse().repository;
+    return isAccountRepository(books) ? books.setAside : undefined;
+  },
   get games() {
     return books.current().repository.games;
   },

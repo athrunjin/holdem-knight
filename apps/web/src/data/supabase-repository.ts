@@ -12,8 +12,10 @@ import {
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { z } from "zod";
 
+import type { BookList } from "./account-database";
 import { gameSummarySchema, playerGameViewSchema, recordSchemas } from "./backup";
 import { gameViews } from "./dexie-repository";
+import type { SetAsideRecord } from "./set-aside";
 
 /** The app's lists of records, by the names a backup has for them. */
 type Collection = keyof typeof recordSchemas;
@@ -36,6 +38,30 @@ const COLLECTIONS = Object.keys(TABLES) as Collection[];
 /** The API returns at most this many rows a request, so longer lists are read in pages. */
 const PAGE = 1000;
 
+/** Tables with a column for the game a row belongs to. */
+const WITH_GAME = new Set<string>(["ledger_events", "insurance_hands"]);
+
+/** A string, or nothing: all a row that did not fit its schema is trusted for. */
+const text = (value: unknown) => (typeof value === "string" && value !== "" ? value : undefined);
+
+/** What can be said of a row that did not fit its schema: its list, its ID and its game. */
+function setAsideOf(
+  collection: BookList,
+  row: { readonly id?: unknown; readonly game_id?: unknown; readonly data?: unknown },
+): SetAsideRecord {
+  const data =
+    typeof row.data === "object" && row.data !== null ? (row.data as Record<string, unknown>) : {};
+  const id = text(row.id) ?? text(data.id) ?? "";
+  const gameId = text(row.game_id) ?? text(data.gameId);
+  return { collection, id, ...(gameId !== undefined && { gameId }) };
+}
+
+/** Records read from the account, and those that could not be read and were set aside. */
+export interface Read<T> {
+  readonly records: T[];
+  readonly setAside: SetAsideRecord[];
+}
+
 export class StorageError extends Error {
   override readonly name = "StorageError";
 
@@ -53,6 +79,16 @@ export class StorageError extends Error {
 
 /** The account's repository, with what sending from the device needs besides (ADR 0054). */
 export interface SupabaseRepository extends Repository {
+  /**
+   * The whole space as a pull reads it (ADR 0061): every record that fits its schema, and the
+   * rows that do not, set aside rather than failing the read. A list that cannot be read at all,
+   * for want of a connection or an answer, still fails it.
+   */
+  readonly readable: {
+    books(): Promise<{ readonly books: BackupData; readonly setAside: SetAsideRecord[] }>;
+    summaries(): Promise<Read<GameSummary>>;
+    views(): Promise<Read<PlayerGameView>>;
+  };
   readonly ledger: LedgerRepository & {
     /**
      * Adds the events the ledger lacks and leaves those it has, all or none: an event sent again
@@ -71,6 +107,12 @@ export interface SupabaseRepository extends Repository {
 export function createSupabaseRepository(
   client: SupabaseClient,
   organizerId: OrganizerId,
+  {
+    onSetAside = () => {},
+  }: {
+    /** Told of the rows a plain list or get left out, as they could not be read */
+    onSetAside?: (records: readonly SetAsideRecord[]) => void;
+  } = {},
 ): SupabaseRepository {
   function assertOwned(entity: { readonly organizerId: OrganizerId }) {
     if (entity.organizerId !== organizerId) {
@@ -103,33 +145,65 @@ export function createSupabaseRepository(
 
   /** This space's rows of a list, with whatever else narrows them. */
   function rows(collection: Collection) {
-    const query = client.from(TABLES[collection]).select("data").eq("organizer_id", organizerId);
-    return TABLES[collection] === "saved_configs" ? query.eq("collection", collection) : query;
+    const table = TABLES[collection];
+    const columns = WITH_GAME.has(table) ? "id, game_id, data" : "id, data";
+    const query = client.from(table).select(columns).eq("organizer_id", organizerId);
+    return table === "saved_configs" ? query.eq("collection", collection) : query;
   }
 
   type Query = ReturnType<typeof rows>;
+  type Row = { readonly id?: unknown; readonly game_id?: unknown; readonly data?: unknown };
 
-  /** Every record a query matches, in its order, read a page at a time. */
+  /** A row's record where it fits the list's schema, or undefined where it is set aside. */
+  function parsed<C extends Collection>(collection: C, row: Row): RecordOf<C> | undefined {
+    const result = (recordSchemas[collection] as z.ZodType).safeParse(row.data);
+    return result.success ? (result.data as RecordOf<C>) : undefined;
+  }
+
+  /**
+   * Every record a query matches, in its order, read a page at a time. A row that does not fit
+   * is set aside, never thrown (ADR 0061).
+   */
+  async function readAll<C extends Collection>(
+    collection: C,
+    refine: (query: Query) => Query,
+  ): Promise<Read<RecordOf<C>>> {
+    const records: RecordOf<C>[] = [];
+    const setAside: SetAsideRecord[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error, status } = await refine(rows(collection)).range(from, from + PAGE - 1);
+      if (error) throw new StorageError(error.message, status);
+      for (const row of data as unknown as Row[]) {
+        const record = parsed(collection, row);
+        if (record) records.push(record);
+        else setAside.push(setAsideOf(collection, row));
+      }
+      if (data.length < PAGE) return { records, setAside };
+    }
+  }
+
+  /** The records alone, with any set aside told and left out. */
   async function all<C extends Collection>(
     collection: C,
     refine: (query: Query) => Query,
   ): Promise<RecordOf<C>[]> {
-    const records: RecordOf<C>[] = [];
-    for (let from = 0; ; from += PAGE) {
-      const { data, error, status } = await refine(rows(collection)).range(from, from + PAGE - 1);
-      if (error) throw new StorageError(error.message, status);
-      for (const found of data) records.push(checked(collection, found.data));
-      if (data.length < PAGE) return records;
-    }
+    const { records, setAside } = await readAll(collection, refine);
+    if (setAside.length > 0) onSetAside(setAside);
+    return records;
   }
 
+  /** One record, or nothing where it is missing or set aside, which is told. */
   async function one<C extends Collection>(
     collection: C,
     id: string,
   ): Promise<RecordOf<C> | undefined> {
     const { data, error, status } = await rows(collection).eq("id", id).maybeSingle();
     if (error) throw new StorageError(error.message, status);
-    return data ? checked(collection, data.data) : undefined;
+    if (!data) return undefined;
+    const row = data as unknown as Row;
+    const record = parsed(collection, row);
+    if (!record) onSetAside([setAsideOf(collection, row)]);
+    return record;
   }
 
   /** Adds the record, or replaces the one kept under its ID. */
@@ -184,20 +258,32 @@ export function createSupabaseRepository(
     return parsed.data as GameSummary;
   }
 
+  /** Every summary of the space; one that does not fit is set aside, under its game's ID. */
+  async function readSummaries(): Promise<Read<GameSummary>> {
+    const records: GameSummary[] = [];
+    const setAside: SetAsideRecord[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error, status } = await client
+        .from("game_summaries")
+        .select("id, data")
+        .eq("organizer_id", organizerId)
+        .order("id")
+        .range(from, from + PAGE - 1);
+      if (error) throw new StorageError(error.message, status);
+      for (const row of data as Row[]) {
+        const result = gameSummarySchema.safeParse(row.data);
+        if (result.success) records.push(result.data as GameSummary);
+        else setAside.push(setAsideOf("gameSummaries", row));
+      }
+      if (data.length < PAGE) return { records, setAside };
+    }
+  }
+
   const gameSummaries: Repository["gameSummaries"] = {
     list: async () => {
-      const summaries: GameSummary[] = [];
-      for (let from = 0; ; from += PAGE) {
-        const { data, error, status } = await client
-          .from("game_summaries")
-          .select("data")
-          .eq("organizer_id", organizerId)
-          .order("id")
-          .range(from, from + PAGE - 1);
-        if (error) throw new StorageError(error.message, status);
-        for (const found of data) summaries.push(checkedSummary(found.data));
-        if (data.length < PAGE) return summaries;
-      }
+      const { records, setAside } = await readSummaries();
+      if (setAside.length > 0) onSetAside(setAside);
+      return records;
     },
     save: async (summary) => {
       assertOwned(summary);
@@ -238,20 +324,38 @@ export function createSupabaseRepository(
     if (error) throw new StorageError(error.message, status);
   }
 
+  /**
+   * Every players' copy of the space; one that does not fit is set aside under its game's ID, as
+   * a game's copies are one record on the device.
+   */
+  async function readViews(): Promise<Read<PlayerGameView>> {
+    const records: PlayerGameView[] = [];
+    const setAside: SetAsideRecord[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error, status } = await views()
+        .select("game_id, data")
+        .eq("organizer_id", organizerId)
+        .order("game_id")
+        .order("player_id")
+        .range(from, from + PAGE - 1);
+      if (error) throw new StorageError(error.message, status);
+      for (const row of data as Row[]) {
+        const result = playerGameViewSchema.safeParse(row.data);
+        if (result.success) records.push(result.data as PlayerGameView);
+        else {
+          const gameId = text(row.game_id);
+          setAside.push({ collection: "playerViews", id: gameId ?? "", ...(gameId && { gameId }) });
+        }
+      }
+      if (data.length < PAGE) return { records, setAside };
+    }
+  }
+
   const playerViews: Repository["playerViews"] = {
     list: async () => {
-      const found: PlayerGameView[] = [];
-      for (let from = 0; ; from += PAGE) {
-        const { data, error, status } = await views()
-          .select("data")
-          .eq("organizer_id", organizerId)
-          .order("game_id")
-          .order("player_id")
-          .range(from, from + PAGE - 1);
-        if (error) throw new StorageError(error.message, status);
-        for (const row of data) found.push(checkedView(row.data));
-        if (data.length < PAGE) return found;
-      }
+      const { records, setAside } = await readViews();
+      if (setAside.length > 0) onSetAside(setAside);
+      return records;
     },
     /**
      * Writes the copies, then deletes the game's others. Each step can be made again with the same
@@ -344,6 +448,24 @@ export function createSupabaseRepository(
     chargeRules: saved("chargeRules"),
     gameSummaries,
     playerViews,
+    readable: {
+      books: async () => {
+        const lists = await Promise.all(
+          COLLECTIONS.map(
+            async (collection) =>
+              [collection, await readAll(collection, (query) => query.order("id"))] as const,
+          ),
+        );
+        return {
+          books: Object.fromEntries(
+            lists.map(([collection, read]) => [collection, read.records]),
+          ) as unknown as BackupData,
+          setAside: lists.flatMap(([, read]) => read.setAside),
+        };
+      },
+      summaries: readSummaries,
+      views: readViews,
+    },
     backup: {
       exportAll: async () => {
         const lists = await Promise.all(

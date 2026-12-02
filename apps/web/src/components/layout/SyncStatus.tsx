@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { dayAndTime, useSyncView } from "@/components/account/SyncRow";
 import { useBackupExport } from "@/components/BackupSection";
 import { InfoButton } from "@/components/InfoButton";
-import { repository, retrySending } from "@/data";
+import { repository, retrySending, useSetAside } from "@/data";
 import type { SyncStatus as Status, StoppedAt } from "@/data/sync";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -49,6 +49,7 @@ function RefusedAlert({ status }: { status: Status }) {
   const backup = useBackupExport();
   const { reread } = backup;
   const code = status.stoppedAt?.code;
+  const setAside = useSetAside().any;
 
   // What is written meanwhile goes into the next export too. The first read is the hook's own
   const counted = useRef(status.pending);
@@ -80,6 +81,8 @@ function RefusedAlert({ status }: { status: Status }) {
         ))}
       </div>
       {backup.failed && <p className="mt-1 text-highlight">{backup.failed}</p>}
+      {/* The export reads the device's copy, which lacks what it set aside (ADR 0061) */}
+      {setAside && <p className="mt-1 text-xs text-muted">{t.me.backup.leavesOut}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <button
           type="button"

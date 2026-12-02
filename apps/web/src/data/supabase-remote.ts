@@ -52,13 +52,19 @@ export function createSupabaseRemote(client: SupabaseClient, space: OrganizerId)
   return {
     send,
     async pull() {
+      // A record this version cannot read is set aside, and the rest is read (ADR 0061)
       const [books, summaries, views] = await Promise.all([
-        account.backup.exportAll(),
-        account.gameSummaries.list(),
+        account.readable.books(),
+        account.readable.summaries(),
         // The copies are derived: a space whose copies cannot be read still opens (ADR 0055)
-        account.playerViews.list().catch(() => undefined),
+        account.readable.views().catch(() => undefined),
       ]);
-      return { books, summaries, ...(views && { playerViews: groupViews(space, views) }) };
+      return {
+        books: books.books,
+        summaries: summaries.records,
+        ...(views && { playerViews: groupViews(space, views.records) }),
+        setAside: [...books.setAside, ...summaries.setAside, ...(views?.setAside ?? [])],
+      };
     },
     restore: (data) => account.backup.restore(data),
   };
