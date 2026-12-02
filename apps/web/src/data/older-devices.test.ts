@@ -14,27 +14,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type * as Backup from "./backup";
 
-/** Every ledger event type 2026.12.02.4 (`3006679`) reads. Frozen: never add to it. */
-const EVENT_TYPES_2026_12_02_4 = [
-  "buy_in",
-  "rebuy",
-  "cash_out",
-  "stack_set",
-  "reversal",
-  "insurance_buy",
-  "insurance_settle",
-  "rake",
-] as const;
-
-/** The types a player's pause writes. */
-const PAUSE_TYPES = ["seat_pause", "seat_resume"] as const;
-
-const older = vi.hoisted(() => ({ on: false }));
-
-// While `older.on`, the account's reader takes only the events 2026.12.02.4 took
-vi.mock("./backup", async (importOriginal) => {
-  const actual = await importOriginal<typeof Backup>();
-  const known = new Set<string>([
+/**
+ * Every ledger event type 2026.12.02.4 (`3006679`) reads, and whether the reader is narrowed to
+ * them. Hoisted, so the mock below and the tests read the one list. Frozen: never add to it.
+ */
+const { EVENT_TYPES_2026_12_02_4, older } = vi.hoisted(() => ({
+  EVENT_TYPES_2026_12_02_4: [
     "buy_in",
     "rebuy",
     "cash_out",
@@ -43,7 +28,17 @@ vi.mock("./backup", async (importOriginal) => {
     "insurance_buy",
     "insurance_settle",
     "rake",
-  ]);
+  ] as const,
+  older: { on: false },
+}));
+
+/** The types a player's pause writes. */
+const PAUSE_TYPES = ["seat_pause", "seat_resume"] as const;
+
+// While `older.on`, the account's reader takes only the events 2026.12.02.4 took
+vi.mock("./backup", async (importOriginal) => {
+  const actual = await importOriginal<typeof Backup>();
+  const known = new Set<string>(EVENT_TYPES_2026_12_02_4);
   return {
     ...actual,
     recordSchemas: {

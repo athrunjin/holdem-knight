@@ -88,5 +88,9 @@ never read at all.
 - Every device of an account has to be on this version or later to work in a game that has a pause.
   The release that adds it says so.
 - The paused spans are worked out from the ledger each time, like the sessions; nothing is stored.
+- **Known limit:** the game record decides whether a pause or resume did something from the ledger as
+  it stood when the event was written. Where two devices each wrote a pause and the first is later
+  undone by a reversal, the second takes effect in the counted time but stays off the record. Nothing
+  writes a pause reversal in this version.
 - A player's copy of a settled game does not show when they were paused. Showing it later means adding
   the kinds to the copies' schema, which an app before that version could then not read.
