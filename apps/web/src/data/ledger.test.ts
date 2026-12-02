@@ -14,7 +14,7 @@ import { createSync, memoryLock } from "./sync";
 const SPACE = "space";
 vi.mock(".", () => ({ repository: {}, currentOrganizerId: () => SPACE }));
 
-const { writeSeatPause } = await import("./ledger");
+const { writeEvent, writeReturns, writeSeatPause } = await import("./ledger");
 
 const opened: Dexie[] = [];
 afterEach(async () => {
@@ -151,5 +151,39 @@ describe("writeSeatPause", () => {
       expect(await db.outbox.count()).toBe(0);
       expect(await pauses(repository)).toEqual([]);
     });
+  });
+});
+
+describe("taking a record back twice", () => {
+  const reversals = async (books: Repository) =>
+    (await books.ledger.listByGame("g")).flatMap((e) =>
+      e.type === "reversal" ? [e.reversedEventId] : [],
+    );
+
+  it("returns a player once, and writes nothing for one already back at the table", async () => {
+    const books = guest();
+    await seated(books);
+    await writeReturns(books, "g", ["gone"], 10);
+    await writeReturns(books, "g", ["gone"], 11);
+    await writeReturns(books, "g", ["gone", "xiaobai"], 12);
+    expect(await reversals(books)).toEqual(["b5"]);
+  });
+
+  it("takes back one cash-out once for a player named twice", async () => {
+    const books = guest();
+    await seated(books);
+    await writeReturns(books, "g", ["gone", "gone"], 10);
+    expect(await reversals(books)).toEqual(["b5"]);
+  });
+
+  it("does not take back a record already taken back", async () => {
+    const books = guest();
+    await seated(books);
+    const reversal = (id: string): LedgerEvent =>
+      event(id, 10, { type: "reversal", reversedEventId: "b1" });
+    await writeEvent(books, reversal("r1"));
+    await writeEvent(books, reversal("r2"));
+    await writeEvent(books, event("r3", 11, { type: "reversal", reversedEventId: "b2" }));
+    expect(await reversals(books)).toEqual(["b1", "b2"]);
   });
 });

@@ -435,6 +435,301 @@ describe("live stacks", () => {
     const both = [...win, stackSet("s2", 300, 3, "b")];
     expect(ledgerTotals(summarizeByPlayer(both)).balanceChips).toBe(0);
   });
+
+  /** One step of a game: a chip record, a typed stack, rake, insurance, a pause, or taking one back. */
+  const step = fc.record({
+    kind: fc.constantFrom(
+      "buy_in",
+      "rebuy",
+      "cash_out",
+      "stack_set",
+      "rake",
+      "insurance",
+      "pause",
+      "reversal",
+    ),
+    playerId: fc.constantFrom("a", "b", "c"),
+    chips: fc.integer({ min: 0, max: 5000 }),
+    pick: fc.nat(),
+    sameTime: fc.boolean(),
+  });
+  type Step = typeof step extends fc.Arbitrary<infer S> ? S : never;
+
+  /**
+   * A game from its steps, 2 apart in time unless written together, so an event can be put between
+   * two writes as well as with one. Each reversal takes back a different record, which may come
+   * before it or after it, as a device with a slow clock writes it.
+   */
+  const ledgerOf = (steps: readonly Step[]) => {
+    const events: LedgerEvent[] = [];
+    const picks = new Map<string, number>();
+    let time = 1;
+    steps.forEach(({ kind, playerId, chips, pick, sameTime }, i) => {
+      if (!sameTime) time += 2;
+      const meta = { ...base, occurredAt: time, id: `e${i}` };
+      if (kind === "reversal") {
+        picks.set(meta.id, pick);
+        events.push({ ...meta, type: "reversal", reversedEventId: "" });
+      } else if (kind === "rake") {
+        events.push({ ...meta, type: "rake", playerId: RAKE_PLAYER_ID, chips });
+      } else if (kind === "pause") {
+        events.push({ ...meta, type: pick % 2 === 0 ? "seat_pause" : "seat_resume", playerId });
+      } else if (kind === "insurance") {
+        events.push(
+          {
+            ...meta,
+            id: `${meta.id}b`,
+            type: "insurance_buy",
+            playerId,
+            chips: Math.floor(chips / 10),
+            payoutChips: chips,
+            outs: 8,
+            oddsHundredths: 350,
+            street: "river",
+          },
+          {
+            ...meta,
+            type: "insurance_settle",
+            purchaseId: `${meta.id}b`,
+            playerId,
+            hit: pick % 2 === 0,
+            chips: pick % 2 === 0 ? chips : 0,
+          },
+        );
+      } else {
+        events.push({ ...meta, type: kind, playerId, chips });
+      }
+    });
+    const open = events.filter((e) => e.type !== "reversal");
+    return events.flatMap((event): LedgerEvent[] => {
+      if (event.type !== "reversal") return [event];
+      const [target] = open.splice((picks.get(event.id) ?? 0) % Math.max(open.length, 1), 1);
+      return target ? [{ ...event, reversedEventId: target.id }] : [];
+    });
+  };
+
+  /** A game ending in a reversal, so there is always one to move or repeat. */
+  const game = fc
+    .tuple(fc.array(step, { minLength: 1, maxLength: 25 }), step)
+    .map(([steps, last]) => ledgerOf([...steps, { ...last, kind: "reversal" as const }]));
+
+  /**
+   * A timestamp for an event put in at `index`, keeping the ledger in order: with the events
+   * before it, at its own time between them and the next ones, or with the next ones.
+   */
+  const timeAt = (events: readonly LedgerEvent[], index: number, when: number) => {
+    const last = events.at(-1)?.occurredAt ?? 0;
+    const next = events[index]?.occurredAt ?? last + 2;
+    const previous = events[index - 1]?.occurredAt ?? next - 2;
+    const between = previous === next ? next : previous + 1;
+    return [previous, between, next][when % 3] as number;
+  };
+
+  describe("with a reversal ordered before its record", () => {
+    // A device with a slow clock can write a reversal that sorts before the record it takes back.
+    // It counts as written with the record, right after it.
+    const figures = (events: readonly LedgerEvent[]) => {
+      const players = summarizeByPlayer(events);
+      return {
+        stackChips: players[0]?.stackChips,
+        netChips: players[0]?.netChips,
+        balanceChips: ledgerTotals(players).balanceChips,
+      };
+    };
+
+    it("takes a rebuy off the stack", () => {
+      const events = [
+        at(1, chip("1", "buy_in", "a", 500)),
+        at(2, reversal("r", "t")),
+        at(3, chip("t", "rebuy", "a", 500)),
+      ];
+      expect(figures(events)).toEqual({ stackChips: 500, netChips: 0, balanceChips: 0 });
+    });
+
+    it("brings back the chips left with", () => {
+      const events = [
+        at(1, chip("1", "buy_in", "a", 500)),
+        at(2, reversal("r", "t")),
+        at(3, chip("t", "cash_out", "a", 700)),
+      ];
+      expect(summarizeByPlayer(events)[0]).toMatchObject({ seated: true });
+      expect(figures(events)).toEqual({ stackChips: 700, netChips: 200, balanceChips: 200 });
+    });
+
+    it("undoes a typed stack", () => {
+      const events = [
+        at(1, chip("1", "buy_in", "a", 1000)),
+        at(2, reversal("r", "t")),
+        stackSet("t", 700, 3),
+      ];
+      expect(figures(events)).toEqual({ stackChips: 1000, netChips: 0, balanceChips: 0 });
+    });
+
+    it("counts the same as the record and its reversal at one timestamp", () => {
+      const played = [at(1, chip("1", "buy_in", "a", 500)), at(1, chip("2", "buy_in", "b", 800))];
+      const records = [
+        at(3, chip("t", "rebuy", "a", 500)),
+        stackSet("t", 300, 3),
+        at(3, chip("t", "cash_out", "b", 900)),
+      ];
+      for (const record of records) {
+        const before = [...played, at(2, reversal("r", "t")), record];
+        const together = [...played, record, at(3, reversal("r", "t"))];
+        expect(summarizeByPlayer(before)).toEqual(summarizeByPlayer(together));
+      }
+    });
+
+    it("counts a reversal anywhere before its record as written with it, right after it", () => {
+      fc.assert(
+        fc.property(game, fc.nat(), fc.nat(), fc.nat(), (events, which, place, when) => {
+          const reversals = events.filter((e): e is ReversalEvent => e.type === "reversal");
+          const moved = reversals[which % reversals.length];
+          if (!moved) return;
+          const rest = events.filter((e) => e !== moved);
+          const target = rest.findIndex((e) => e.id === moved.reversedEventId);
+          const record = rest[target];
+          if (!record) return;
+          // Not where it was: other events may lie between the record and its reversal
+          const withRecord = [
+            ...rest.slice(0, target + 1),
+            at(record.occurredAt, moved),
+            ...rest.slice(target + 1),
+          ];
+          // Anywhere before the record, the front of the ledger and the record's own write too
+          const index = place % (target + 1);
+          const early = at(timeAt(rest, index, when), moved);
+          const before = [...rest.slice(0, index), early, ...rest.slice(index)];
+          expect(summarizeByPlayer(before)).toEqual(summarizeByPlayer(withRecord));
+        }),
+        { numRuns: 500 },
+      );
+    });
+  });
+
+  describe("with a record taken back twice", () => {
+    /** The player's stack, result and the table balance, which a second reversal must not move. */
+    const figures = (events: readonly LedgerEvent[]) => {
+      const players = summarizeByPlayer(events);
+      return {
+        stackChips: players[0]?.stackChips,
+        netChips: players[0]?.netChips,
+        balanceChips: ledgerTotals(players).balanceChips,
+      };
+    };
+
+    it("takes a rebuy off the stack once", () => {
+      const events = [
+        at(1, chip("1", "buy_in", "a", 500)),
+        at(2, chip("2", "rebuy", "a", 500)),
+        at(3, reversal("r1", "2")),
+        at(4, reversal("r2", "2")),
+      ];
+      expect(figures(events)).toEqual({ stackChips: 500, netChips: 0, balanceChips: 0 });
+    });
+
+    it("brings back the chips left with once", () => {
+      const events = [
+        at(1, chip("1", "buy_in", "a", 500)),
+        stackSet("s", 700, 2),
+        at(3, chip("2", "cash_out", "a", 700)),
+        at(4, reversal("r1", "2")),
+        at(5, reversal("r2", "2")),
+      ];
+      expect(figures(events)).toEqual({ stackChips: 700, netChips: 200, balanceChips: 200 });
+    });
+
+    it("undoes a typed stack once", () => {
+      const events = [
+        at(1, chip("1", "buy_in", "a", 1000)),
+        stackSet("s", 700, 2),
+        at(3, reversal("r1", "s")),
+        at(4, reversal("r2", "s")),
+      ];
+      expect(figures(events)).toEqual({ stackChips: 1000, netChips: 0, balanceChips: 0 });
+    });
+
+    describe("when the first reversal is ordered before its record", () => {
+      // A device with a slow clock can write a reversal that sorts before the record it takes
+      // back. It counts as written with the record, right after it, and the reversal after the
+      // record is a second one that changes nothing.
+      it("takes a rebuy back once", () => {
+        const events = [
+          at(1, chip("1", "buy_in", "a", 500)),
+          at(2, reversal("r1", "t")),
+          at(3, chip("t", "rebuy", "a", 500)),
+          at(4, reversal("r2", "t")),
+        ];
+        expect(figures(events)).toEqual({ stackChips: 500, netChips: 0, balanceChips: 0 });
+      });
+
+      it("undoes a typed stack once", () => {
+        const events = [
+          at(1, chip("1", "buy_in", "a", 1000)),
+          at(2, reversal("r1", "t")),
+          stackSet("t", 700, 3),
+          at(4, reversal("r2", "t")),
+        ];
+        expect(figures(events)).toEqual({ stackChips: 1000, netChips: 0, balanceChips: 0 });
+      });
+
+      it("brings back the chips left with once", () => {
+        // The cash-out and its reversal in one change: the 500 leave and the 700 left with come
+        // back, and the reversal after it changes nothing
+        const events = [
+          at(1, chip("1", "buy_in", "a", 500)),
+          at(2, reversal("r1", "t")),
+          at(3, chip("t", "cash_out", "a", 700)),
+          at(4, reversal("r2", "t")),
+        ];
+        expect(summarizeByPlayer(events)).toEqual([
+          {
+            playerId: "a",
+            boughtChips: 500,
+            cashedOutChips: 0,
+            seated: true,
+            stackChips: 700,
+            netChips: 200,
+          },
+        ]);
+      });
+    });
+
+    it("counts the same whether the two reversals share a timestamp or not", () => {
+      const played = [
+        at(1, chip("1", "buy_in", "a", 500)),
+        at(1, chip("2", "buy_in", "b", 500)),
+        at(2, chip("3", "rebuy", "a", 500)),
+        stackSet("s", 1200, 3),
+        at(4, chip("4", "cash_out", "b", 300)),
+      ];
+      for (const target of ["3", "s", "4"]) {
+        const apart = [...played, at(5, reversal("r1", target)), at(6, reversal("r2", target))];
+        const together = [...played, at(5, reversal("r1", target)), at(5, reversal("r2", target))];
+        const once = [...played, at(5, reversal("r1", target))];
+        expect(summarizeByPlayer(together)).toEqual(summarizeByPlayer(apart));
+        expect(summarizeByPlayer(apart)).toEqual(summarizeByPlayer(once));
+      }
+    });
+
+    it("changes nothing with a second reversal of a record, before the record or after it", () => {
+      fc.assert(
+        fc.property(game, fc.nat(), fc.nat(), fc.nat(), (events, which, place, when) => {
+          const reversals = events.filter((e): e is ReversalEvent => e.type === "reversal");
+          const first = reversals[which % reversals.length];
+          if (!first) return;
+          // Taken back again anywhere: by a second device, or by a double tap in the same write
+          const index = place % (events.length + 1);
+          const again = at(timeAt(events, index, when), reversal("again", first.reversedEventId));
+          const twice = [...events.slice(0, index), again, ...events.slice(index)];
+          // Whichever of the two comes later in the ledger changes nothing
+          const second = index > events.indexOf(first) ? again : first;
+          const once = twice.filter((e) => e !== second);
+          expect(summarizeByPlayer(twice)).toEqual(summarizeByPlayer(once));
+        }),
+        { numRuns: 500 },
+      );
+    });
+  });
 });
 
 describe("latestCashOut", () => {
@@ -689,6 +984,54 @@ describe("insurance", () => {
     const undone = [...events, later(reversal("r1", "h"), 4), later(reversal("r2", "b"), 4)];
     expect(stacks(undone)).toEqual({ insurance: 1000, a: 1000 });
     expect(insuranceRecords(undone)).toEqual([]);
+  });
+
+  it("restores the seat once when a result is taken back twice", () => {
+    const events = [
+      ...start,
+      later(buy("b", "a", 100, 350), 2),
+      later(settle("h", "b", "a", 350), 3),
+      later(reversal("r1", "h"), 4),
+    ];
+    expect(stacks(events)).toEqual({ insurance: 1000, a: 1000 });
+    expect(stacks([...events, later(reversal("r2", "h"), 5)])).toEqual({
+      insurance: 1000,
+      a: 1000,
+    });
+    expect(stacks([...events, later(reversal("r2", "h"), 4)])).toEqual({
+      insurance: 1000,
+      a: 1000,
+    });
+  });
+
+  it("takes a result back once when its first reversal is ordered before it", () => {
+    // The early reversal counts as written with the result, right after it, and the reversal
+    // after the result changes nothing
+    const events = [
+      ...start,
+      later(buy("b", "a", 100, 350), 2),
+      later(reversal("r1", "h"), 3),
+      later(settle("h", "b", "a", 350), 4),
+      later(reversal("r2", "h"), 5),
+    ];
+    expect(stacks(events)).toEqual({ insurance: 1000, a: 1000 });
+  });
+
+  it("leaves every stack as without the result when its reversal is ordered before it", () => {
+    // A seat with no chips: taking a miss back first would stop at 0, and the premium the miss
+    // then adds would stay
+    const empty = [chip("s", "buy_in", seat, 0), chip("a", "buy_in", "a", 1000)];
+    const bought = [...empty, later(buy("b", "a", 100, 350), 2)];
+    const events = [...bought, later(reversal("r", "m"), 3), later(settle("m", "b", "a", 0), 4)];
+    expect(stacks(events)).toEqual(stacks(bought));
+    expect(stacks(events)).toEqual({ insurance: 0, a: 1000 });
+    const hit = [
+      ...start,
+      later(buy("b", "a", 100, 350), 2),
+      later(reversal("r", "h"), 3),
+      later(settle("h", "b", "a", 350), 4),
+    ];
+    expect(stacks(hit)).toEqual({ insurance: 1000, a: 1000 });
   });
 
   it("changes the seat by exactly its results and never a player's stack", () => {

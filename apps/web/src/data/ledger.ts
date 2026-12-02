@@ -35,11 +35,29 @@ export function useLedger(gameId: string) {
   });
 }
 
+/**
+ * Appends one event. A reversal is checked against the ledger as stored first, and an event
+ * already taken back (by a double tap, or on another device) is not taken back again.
+ */
+export async function writeEvent(
+  books: Pick<Repository, "ledger">,
+  event: LedgerEvent,
+): Promise<void> {
+  if (event.type === "reversal") {
+    const events = await books.ledger.listByGame(event.gameId);
+    const taken = events.some(
+      (e) => e.type === "reversal" && e.reversedEventId === event.reversedEventId,
+    );
+    if (taken) return;
+  }
+  await books.ledger.append(event);
+}
+
 export function useAppendEvent(gameId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     scope: ledgerScope(gameId),
-    mutationFn: (event: LedgerEvent) => repository.ledger.append(event),
+    mutationFn: (event: LedgerEvent) => writeEvent(repository, event),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ledger", gameId] }),
   });
 }
@@ -115,24 +133,32 @@ export function useLeaveAll(gameId: string) {
   });
 }
 
-/** Brings the given players back to the table in one write, by taking back each one's cash-out. */
+/**
+ * Brings the given players back to the table in one write, by taking back each one's cash-out in
+ * the ledger as stored. Writes nothing for a player already back at the table, and one reversal
+ * for a player named twice.
+ */
+export async function writeReturns(
+  books: Pick<Repository, "ledger">,
+  gameId: string,
+  playerIds: readonly string[],
+  returnedAt = Date.now(),
+): Promise<void> {
+  const events = await books.ledger.listByGame(gameId);
+  const reversals = [...new Set(playerIds)].flatMap((playerId): LedgerEvent[] => {
+    const cashOut = latestCashOut(events, playerId);
+    if (!cashOut) return [];
+    return [{ ...newEventMeta(gameId, returnedAt), type: "reversal", reversedEventId: cashOut.id }];
+  });
+  if (reversals.length > 0) await books.ledger.appendAll(reversals);
+}
+
+/** Brings players back to the table: one, or everyone who left. */
 export function useReturnAll(gameId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     scope: ledgerScope(gameId),
-    mutationFn: async (playerIds: readonly string[]) => {
-      const events = await repository.ledger.listByGame(gameId);
-      const returnedAt = Date.now();
-      await repository.ledger.appendAll(
-        playerIds.flatMap((playerId): LedgerEvent[] => {
-          const cashOut = latestCashOut(events, playerId);
-          if (!cashOut) return [];
-          return [
-            { ...newEventMeta(gameId, returnedAt), type: "reversal", reversedEventId: cashOut.id },
-          ];
-        }),
-      );
-    },
+    mutationFn: (playerIds: readonly string[]) => writeReturns(repository, gameId, playerIds),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ledger", gameId] }),
   });
 }
