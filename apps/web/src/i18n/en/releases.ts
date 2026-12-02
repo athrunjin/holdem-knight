@@ -2,6 +2,7 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.02.3": ["Swipe a game left on Games to delete it."],
   "2026.12.02.2": [
     "Settings › Updates checks for a new version.",
     "After an update, what changed shows once; What’s new shows it again.",

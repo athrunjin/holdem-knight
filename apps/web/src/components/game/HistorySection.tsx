@@ -9,6 +9,7 @@ import {
 } from "@/components/FilterBar";
 import { GameListRow } from "@/components/game/GameListRow";
 import { OPTION_MARKS } from "@/components/game/GameOptions";
+import { staying, useGameDeletion } from "@/components/game/game-deletion";
 import { TextMenu } from "@/components/TextMenu";
 import { useGameSummaries } from "@/data/summaries";
 import { t } from "@/i18n";
@@ -89,6 +90,7 @@ export function HistorySection({
   narrowedTo,
   card = false,
   back,
+  deletable = false,
 }: {
   games: readonly Game[];
   title?: string;
@@ -110,6 +112,11 @@ export function HistorySection({
   card?: boolean;
   /** Where its games lead back to, in place of the player's page */
   back?: "me" | undefined;
+  /**
+   * Its rows can be swiped aside to delete their games: only on 牌局's Host face, within its
+   * list's deletion. A game on its way out is no longer counted
+   */
+  deletable?: boolean;
 }) {
   const [state, setState] = useStoredState(storageKey, initial, parseHistoryState);
   // Whether a game is settled up is read from its summary
@@ -120,6 +127,9 @@ export function HistorySection({
     ? { ...state.view, currency: "all", ratio: [], blinds: [] }
     : state.view;
   const listed = narrowedTo ? games.filter((game) => matchesFilter(game, narrowedTo)) : games;
+  // What is counted leaves out the games on their way out of the list
+  const deletion = useGameDeletion();
+  const counted = deletable ? staying(listed, deletion) : listed;
   const setOpen = (next: boolean) => setState({ ...state, open: next });
   const change = (part: Partial<HistoryView>) =>
     setState({ ...state, view: { ...state.view, ...part } });
@@ -144,7 +154,7 @@ export function HistorySection({
                 ·
               </span>
               <span className="min-w-0 truncate font-medium">
-                {`${periodName(view.period, today)} (${historyGames(listed, view, today, summaries).length})`}
+                {`${periodName(view.period, today)} (${historyGames(counted, view, today, summaries).length})`}
               </span>
               <ChevronDown className={cn(chevronClass(false), "ml-auto shrink-0")} aria-hidden />
             </button>
@@ -152,7 +162,7 @@ export function HistorySection({
         ) : (
           <FoldHeading
             title={title}
-            count={listed.length}
+            count={counted.length}
             open={false}
             onToggle={() => setOpen(true)}
           />
@@ -162,13 +172,14 @@ export function HistorySection({
   }
 
   const shown = historyGames(listed, view, today, summaries);
+  const shownCount = deletable ? staying(shown, deletion).length : shown.length;
   // Each period is listed with the number of games it would show under the filters in force
   const periods = PERIOD_CHOICES.map((value) => ({
     value,
     label: `${periodName(value, today)} (${
       value === view.period
-        ? shown.length
-        : historyGames(listed, { ...view, period: value }, today, summaries).length
+        ? shownCount
+        : historyGames(counted, { ...view, period: value }, today, summaries).length
     })`,
   }));
   // What the panel offers is what the games behind it have: none of a kind, no row
@@ -262,7 +273,7 @@ export function HistorySection({
         </div>
       </div>
       <FilterBar
-        announce={t.ui.filterBar.games(shown.length)}
+        announce={t.ui.filterBar.games(shownCount)}
         {...(!narrowedTo && {
           currency: {
             value: view.currency,
@@ -291,6 +302,7 @@ export function HistorySection({
               game={game}
               {...(playerId !== undefined && { playerId })}
               back={back}
+              deletable={deletable}
             />
           ))}
         </ul>

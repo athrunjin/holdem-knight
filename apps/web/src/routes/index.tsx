@@ -1,6 +1,13 @@
 import type { Game } from "@holdem-knight/core";
 import { createFileRoute } from "@tanstack/react-router";
 import { GameListRow } from "@/components/game/GameListRow";
+import {
+  GameDeletionProvider,
+  staying,
+  useGameDeletion,
+  useGameDeletionState,
+  withHeld,
+} from "@/components/game/game-deletion";
 import { FoldHeading, HistorySection } from "@/components/game/HistorySection";
 import { Page } from "@/components/Page";
 import { PlayedHistory } from "@/components/players/PlayedHistory";
@@ -12,6 +19,7 @@ import { ownSpaces, usePlayerGames } from "@/data/player-games";
 import { useSession } from "@/data/session";
 import { useGameSummaries } from "@/data/summaries";
 import { t } from "@/i18n";
+import { cn } from "@/lib/cn";
 import { DEFAULT_HISTORY_VIEW, type HistoryState } from "@/lib/game-history";
 import { useListReturn } from "@/lib/list-return";
 import { type PlayedGame, playedGames, playedRow } from "@/lib/played-games";
@@ -28,21 +36,37 @@ interface GameSectionProps {
   storageKey: string;
 }
 
-/** Games still under way, unfolded until it is left folded. Left out of the page while it has none. */
+/**
+ * Games still under way, unfolded until it is left folded. Left out of the page while it has none:
+ * where its last game is deleted, it closes up with the row leaving.
+ */
 function GameSection({ title, games, storageKey }: GameSectionProps) {
   const [open, setOpen] = useStoredState(storageKey, true, parseBoolean);
+  const deletion = useGameDeletion();
   if (games.length === 0) return null;
+  const count = staying(games, deletion).length;
+  const going = count === 0;
 
   return (
-    <section>
-      <FoldHeading title={title} count={games.length} open={open} onToggle={() => setOpen(!open)} />
-      {open && (
-        <ul className="mt-1 flex flex-col gap-2">
-          {games.map((game) => (
-            <GameListRow key={game.id} game={game} />
-          ))}
-        </ul>
+    <section
+      // Focus goes to the page once its last row is deleted, as the section goes with it
+      data-leaves-empty
+      inert={going}
+      className={cn(
+        "grid transition-[grid-template-rows,opacity] duration-350 ease-in motion-reduce:transition-none",
+        going ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]",
       )}
+    >
+      <div className={cn("min-h-0", going && "overflow-hidden")}>
+        <FoldHeading title={title} count={count} open={open} onToggle={() => setOpen(!open)} />
+        {open && (
+          <ul className="mt-1 flex flex-col gap-2">
+            {games.map((game) => (
+              <GameListRow key={game.id} game={game} deletable />
+            ))}
+          </ul>
+        )}
+      </div>
     </section>
   );
 }
@@ -53,11 +77,34 @@ function HostGames() {
   return <HostGameList games={games} />;
 }
 
-/** The games once they are read, so the page can go back to where it was left. */
-function HostGameList({ games }: { games: readonly Game[] }) {
+/**
+ * The games once they are read, so the page can go back to where it was left. Each row can be
+ * swiped aside to delete its game; one deleted stays listed until it has left.
+ */
+function HostGameList({ games: read }: { games: readonly Game[] }) {
   useListReturn("/");
+  const deletion = useGameDeletionState();
+  const games = withHeld(read, deletion.held);
   const settled = games.filter((game) => game.status === "settled");
 
+  return (
+    <GameDeletionProvider value={deletion}>
+      <HostGameSections games={games} settled={settled} />
+      {/* Told politely once a game is deleted */}
+      <p role="status" className="sr-only">
+        {deletion.said}
+      </p>
+    </GameDeletionProvider>
+  );
+}
+
+function HostGameSections({
+  games,
+  settled,
+}: {
+  games: readonly Game[];
+  settled: readonly Game[];
+}) {
   return (
     <div className="flex flex-col gap-2 pb-6">
       {games.length === 0 && (
@@ -76,7 +123,7 @@ function HostGameList({ games }: { games: readonly Game[] }) {
         games={games.filter((game) => game.status === "settling")}
         storageKey="games-list.settling"
       />
-      <HistorySection games={settled} />
+      <HistorySection games={settled} deletable />
     </div>
   );
 }

@@ -19,6 +19,7 @@ import { leaveList } from "@/lib/list-return";
 import type { PlayedPart, PlayedRow } from "@/lib/played-games";
 import { GameOptionBlock, OPTION_MARKS, optionsOn } from "./GameOptions";
 import { revenueOf } from "./revenue";
+import { SwipeToDelete } from "./SwipeToDelete";
 
 /** The day a game started, as 26/7/21 */
 const STARTED_ON = new Intl.DateTimeFormat(localeTag, {
@@ -110,6 +111,8 @@ interface RowFrameProps {
    * form with the figure and is never seen changing it
    */
   readonly pending?: boolean;
+  /** The game, where the row can be swiped aside to delete it (牌局's Host face only) */
+  readonly deletable?: Game | undefined;
 }
 
 /** The figure's type: 15px where it fits, down to 12px where it must. */
@@ -173,6 +176,7 @@ function GameRowFrame({
   link,
   played = false,
   pending = false,
+  deletable,
 }: RowFrameProps) {
   const [open, setOpen] = useState(false);
   // Still in the page while the parts close up
@@ -308,8 +312,9 @@ function GameRowFrame({
       </li>
     ));
 
-  return (
-    <li className={cn("relative rounded-xl border border-line bg-surface", pending && "invisible")}>
+  const frame = "relative rounded-xl border border-line bg-surface";
+  const content = (
+    <>
       {marks.length > 0 && (
         // Small, in the corner over the line, the corner turning with the frame's: unsettled
         // first, then bad debts after it, or bad debts alone in its place
@@ -449,7 +454,16 @@ function GameRowFrame({
           </div>
         </div>
       )}
-    </li>
+    </>
+  );
+
+  // Where it can be deleted, the row is what moves aside, in an item that holds it and its step
+  return deletable ? (
+    <SwipeToDelete game={deletable} className={cn(pending && "invisible")}>
+      <div className={frame}>{content}</div>
+    </SwipeToDelete>
+  ) : (
+    <li className={cn(frame, pending && "invisible")}>{content}</li>
   );
 }
 
@@ -527,12 +541,18 @@ interface GameRowProps {
   playerId?: string;
   /** Opened from 我的, the game leads back there in place of the player's page */
   back?: "me" | undefined;
+  /** Swiped aside, it can be deleted: only on 牌局's Host face, within its list's deletion */
+  deletable?: boolean;
 }
 
-function GameRow({ game, fromIncome = false, playerId, back }: GameRowProps) {
+function GameRow({ game, fromIncome = false, playerId, back, deletable = false }: GameRowProps) {
   const { data: summaries, isPending } = useGameSummaries();
-  // Only a settled game has one
-  const summary = summaries?.find(({ id }) => id === game.id);
+  // Only a settled game has one. A deleted game's goes with it, while its row is still leaving:
+  // the row keeps the one it had, so its figure stays until it is gone
+  const found = summaries?.find(({ id }) => id === game.id);
+  const kept = useRef(found);
+  if (found) kept.current = found;
+  const summary = deletable ? (found ?? kept.current) : found;
   const owed = owesTransfers(game, summary);
   const bad = hasBadDebt(summary);
   const revenue =
@@ -558,6 +578,7 @@ function GameRow({ game, fromIncome = false, playerId, back }: GameRowProps) {
       showLabel={t.gamePages.list.showRevenue}
       hideLabel={t.gamePages.list.hideRevenue}
       pending={isPending && game.status === "settled"}
+      deletable={deletable ? game : undefined}
       link={(className, children) => (
         <Link
           // Only a game at the table opens on its table. The rest open on their results
