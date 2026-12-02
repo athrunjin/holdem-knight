@@ -8,7 +8,6 @@ import {
   INSURANCE_PLAYER_ID,
   insuranceRecords,
   lastBuyChips,
-  latestCashOut,
   ledgerTotals,
   nextBuyType,
   ORGANIZER_PLAYER_ID,
@@ -213,9 +212,9 @@ function GameLedger({ game, locked }: { game: Game; locked: boolean }) {
     appendEvent.mutate({ ...newEventMeta(gameId), type: "reversal", reversedEventId });
   }
 
+  /** Read again in the write queue, so a second tap on a player already back writes nothing. */
   function handleReturn(playerId: string) {
-    const cashOut = latestCashOut(events, playerId);
-    if (cashOut) appendReversal(cashOut.id);
+    returnAll.mutate([playerId]);
   }
 
   function handleRemove(playerId: string) {

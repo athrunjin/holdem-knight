@@ -72,6 +72,10 @@ export function soleBuyIn(events: readonly LedgerEvent[], playerId: string): Chi
  * Events with the same timestamp were written together and count as one change, because a
  * reversal plus its replacement buy must not stop at 0 halfway. The stack never goes below 0.
  *
+ * An event is taken back once: the first reversal of it in the ledger counts, and any later one
+ * of the same event (from a second device, or a double tap) changes no stack, at the same
+ * timestamp or not, as `activeChipEvents` already counts it.
+ *
  * Insurance never touches a player's stack, and moves the seat only when its card is dealt: by the
  * premium, less the payout on a hit (ADR 0015).
  */
@@ -79,6 +83,7 @@ function liveStacks(events: readonly LedgerEvent[]): Map<string, number> {
   const byId = new Map(events.map((e) => [e.id, e]));
   const stacks = new Map<string, number>();
   const applied = new Map<string, number>();
+  const reversed = new Set<string>();
   const insuranceOf = (id: string) => {
     const target = byId.get(id);
     if (target?.type !== "insurance_settle") return 0;
@@ -101,7 +106,13 @@ function liveStacks(events: readonly LedgerEvent[]): Map<string, number> {
       if (isSeatPause(event)) continue;
       if (event.type === "reversal") {
         const target = byId.get(event.reversedEventId);
-        if (target && target.type !== "reversal" && !isSeatPause(target)) {
+        if (
+          target &&
+          target.type !== "reversal" &&
+          !isSeatPause(target) &&
+          !reversed.has(target.id)
+        ) {
+          reversed.add(target.id);
           addChange(INSURANCE_PLAYER_ID, -insuranceOf(target.id));
           // Returning to the table brings back the chips they left with
           const change = target.type === "cash_out" ? target.chips : -(applied.get(target.id) ?? 0);
