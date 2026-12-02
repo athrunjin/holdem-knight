@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { toInitials } from "@/lib/pinyin";
 import { booksInUse, guestRepository, useBooks } from ".";
+import { isShown } from "./games";
 import { StorageError } from "./supabase-repository";
 import { OnlineOnlyError } from "./sync";
 
@@ -43,9 +44,12 @@ const SETTINGS = [
 const countedPlayers = (data: BackupData) =>
   data.players.filter(({ id }) => id !== ORGANIZER_PLAYER_ID);
 
+/** A deleted game is carried as it is, and counted on neither side: no page shows it (ADR 0060). */
+const countedGames = (data: BackupData) => data.games.filter(isShown);
+
 export function holdingsOf(data: BackupData): GuestHoldings {
   return {
-    games: data.games.length,
+    games: countedGames(data).length,
     players: countedPlayers(data).length,
     settings: SETTINGS.reduce((count, list) => count + data[list].length, 0),
   };
@@ -256,7 +260,7 @@ export function countsOf(books: BackupData, space: SpaceIds): ImportCounts {
     const there = records.filter(({ id }) => has(id)).length;
     return { brought: records.length - there, there };
   };
-  const games = split(books.games, (id) => space.games.has(id));
+  const games = split(countedGames(books), (id) => space.games.has(id));
   const players = split(countedPlayers(books), (id) => space.players.has(id));
   const settings = SETTINGS.map((list) =>
     split(books[list], (id) => space.settings.has(`${list}:${id}`)),

@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import {
   type BackupData,
   cents,
+  deleteGame,
   ForeignOrganizerError,
   type Game,
   type LedgerEvent,
@@ -353,6 +354,38 @@ describe("bringing a guest's books into an account", () => {
       expect(result.there).toEqual({ games: 1, players: 1, settings: 0 });
       // What the restore added of records agrees: the settled game, its 4 events, 老赵, 2 settings
       expect(result.added).toBe(8);
+    });
+
+    it("carries a deleted game as it is and counts it on neither side", async () => {
+      await guest.games.save(deleteGame({ ...open, id: "g-deleted" }, 5));
+      expect(holdingsOf(await guest.backup.exportAll())).toEqual({
+        games: 2,
+        players: 1,
+        settings: 1,
+      });
+
+      const result = await bring();
+
+      expect(result.holdings.games).toBe(2);
+      expect(result.brought).toEqual({ games: 2, players: 1, settings: 1 });
+      expect(result.there).toEqual(none);
+      expect(await account.games.get("g-deleted")).toMatchObject({
+        organizerId: SPACE,
+        status: "deleted",
+        deleted: { at: 5, from: "open" },
+      });
+
+      const again = await bring();
+      expect(again.there).toEqual({ games: 2, players: 1, settings: 1 });
+    });
+
+    it("still offers the players and settings of a guest whose games are all deleted", async () => {
+      await guest.games.save(deleteGame(settled, 5));
+      await guest.games.save(deleteGame(open, 5));
+
+      const offer = await guestOffer(guest, SPACE, marks);
+
+      expect(offer?.holdings).toEqual({ games: 0, players: 1, settings: 1 });
     });
 
     it("counts only what was added since, after the guest played on", async () => {
