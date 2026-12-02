@@ -169,6 +169,13 @@ describe("taking a record back twice", () => {
     expect(await reversals(books)).toEqual(["b5"]);
   });
 
+  it("takes back one cash-out once for a player named twice", async () => {
+    const books = guest();
+    await seated(books);
+    await writeReturns(books, "g", ["gone", "gone"], 10);
+    expect(await reversals(books)).toEqual(["b5"]);
+  });
+
   it("does not take back a record already taken back", async () => {
     const books = guest();
     await seated(books);

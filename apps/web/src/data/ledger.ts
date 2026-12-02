@@ -135,7 +135,8 @@ export function useLeaveAll(gameId: string) {
 
 /**
  * Brings the given players back to the table in one write, by taking back each one's cash-out in
- * the ledger as stored. Writes nothing for a player already back at the table.
+ * the ledger as stored. Writes nothing for a player already back at the table, and one reversal
+ * for a player named twice.
  */
 export async function writeReturns(
   books: Pick<Repository, "ledger">,
@@ -144,7 +145,7 @@ export async function writeReturns(
   returnedAt = Date.now(),
 ): Promise<void> {
   const events = await books.ledger.listByGame(gameId);
-  const reversals = playerIds.flatMap((playerId): LedgerEvent[] => {
+  const reversals = [...new Set(playerIds)].flatMap((playerId): LedgerEvent[] => {
     const cashOut = latestCashOut(events, playerId);
     if (!cashOut) return [];
     return [{ ...newEventMeta(gameId, returnedAt), type: "reversal", reversedEventId: cashOut.id }];

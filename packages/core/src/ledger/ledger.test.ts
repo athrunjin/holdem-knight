@@ -478,6 +478,51 @@ describe("live stacks", () => {
       expect(figures(events)).toEqual({ stackChips: 1000, netChips: 0, balanceChips: 0 });
     });
 
+    describe("when the first reversal is ordered before its record", () => {
+      // A device with a slow clock can write a reversal that sorts before the record it takes
+      // back. It does not count as the first, so a later reversal still takes the record back.
+      it("still takes a rebuy back with the reversal after it", () => {
+        const events = [
+          at(1, chip("1", "buy_in", "a", 500)),
+          at(2, reversal("r1", "t")),
+          at(3, chip("t", "rebuy", "a", 500)),
+          at(4, reversal("r2", "t")),
+        ];
+        expect(figures(events)).toEqual({ stackChips: 500, netChips: 0, balanceChips: 0 });
+      });
+
+      it("still undoes a typed stack with the reversal after it", () => {
+        const events = [
+          at(1, chip("1", "buy_in", "a", 1000)),
+          at(2, reversal("r1", "t")),
+          stackSet("t", 700, 3),
+          at(4, reversal("r2", "t")),
+        ];
+        expect(figures(events)).toEqual({ stackChips: 1000, netChips: 0, balanceChips: 0 });
+      });
+
+      it("keeps the behavior it had for a cash-out: back with the chips left with", () => {
+        // As before this change: the early reversal adds the 700 left with, the cash-out takes
+        // the whole 1,200 off, and the reversal after it brings the 700 back
+        const events = [
+          at(1, chip("1", "buy_in", "a", 500)),
+          at(2, reversal("r1", "t")),
+          at(3, chip("t", "cash_out", "a", 700)),
+          at(4, reversal("r2", "t")),
+        ];
+        expect(summarizeByPlayer(events)).toEqual([
+          {
+            playerId: "a",
+            boughtChips: 500,
+            cashedOutChips: 0,
+            seated: true,
+            stackChips: 700,
+            netChips: 200,
+          },
+        ]);
+      });
+    });
+
     it("counts the same whether the two reversals share a timestamp or not", () => {
       const played = [
         at(1, chip("1", "buy_in", "a", 500)),
@@ -495,7 +540,7 @@ describe("live stacks", () => {
       }
     });
 
-    it("leaves every figure as it was after the first reversal", () => {
+    it("leaves every figure as it was, wherever the second reversal falls after the first", () => {
       /** One step of a game: a chip record, a typed stack, rake, insurance, or taking one back. */
       const step = fc.record({
         kind: fc.constantFrom(
@@ -516,13 +561,16 @@ describe("live stacks", () => {
         fc.property(
           fc.array(step, { minLength: 1, maxLength: 25 }),
           fc.nat(),
+          fc.nat(),
+          fc.nat(),
           fc.boolean(),
-          (steps, pick, together) => {
+          (steps, pick, which, place, together) => {
             const events: LedgerEvent[] = [];
             const reversed = new Set<string>();
+            // Steps 2 apart, so a reversal can be written between two writes as well as with one
             let time = 1;
             steps.forEach(({ kind, playerId, chips, pick: target, sameTime }, i) => {
-              if (!sameTime) time++;
+              if (!sameTime) time += 2;
               const meta = { ...base, occurredAt: time, id: `e${i}` };
               if (kind === "reversal") {
                 const open = events.filter((e) => e.type !== "reversal" && !reversed.has(e.id));
@@ -558,13 +606,22 @@ describe("live stacks", () => {
                 events.push({ ...meta, type: kind, playerId, chips });
               }
             });
+            // One more taken back at the end, so there is always a reversal to repeat
             const targets = events.filter((e) => e.type !== "reversal" && !reversed.has(e.id));
-            const target = targets[pick % targets.length];
-            if (!target) return;
-            const end = time + 1;
-            const once = [...events, at(end, reversal("first", target.id))];
-            // Taken back again: by a second device later, or by a double tap in the same write
-            const twice = [...once, at(together ? end : end + 1, reversal("again", target.id))];
+            const last = targets[pick % Math.max(targets.length, 1)];
+            const once = last ? [...events, at(time + 2, reversal("first", last.id))] : events;
+            const firsts = once.flatMap((e, i) => (e.type === "reversal" ? [i] : []));
+            const first = firsts[which % Math.max(firsts.length, 1)];
+            const repeated = first === undefined ? undefined : once[first];
+            if (first === undefined || repeated?.type !== "reversal") return;
+            // Taken back again anywhere after the first, with buys, typed stacks and cash-outs
+            // between: by a second device, or by a double tap in the same write
+            const index = first + 1 + (place % (once.length - first));
+            const before = once[index - 1]?.occurredAt ?? 0;
+            const after = once[index]?.occurredAt;
+            const occurredAt = together || after === before ? before : before + 1;
+            const again = at(occurredAt, reversal("again", repeated.reversedEventId));
+            const twice = [...once.slice(0, index), again, ...once.slice(index)];
             expect(summarizeByPlayer(twice)).toEqual(summarizeByPlayer(once));
           },
         ),
@@ -843,6 +900,19 @@ describe("insurance", () => {
       insurance: 1000,
       a: 1000,
     });
+  });
+
+  it("still takes a result back with the reversal after it, when one was ordered before it", () => {
+    // As before this change, a reversal ordered before the result already moves the seat by
+    // the 250 the result would; the result and the reversal after it then cancel out
+    const events = [
+      ...start,
+      later(buy("b", "a", 100, 350), 2),
+      later(reversal("r1", "h"), 3),
+      later(settle("h", "b", "a", 350), 4),
+      later(reversal("r2", "h"), 5),
+    ];
+    expect(stacks(events)).toEqual({ insurance: 1250, a: 1000 });
   });
 
   it("changes the seat by exactly its results and never a player's stack", () => {
