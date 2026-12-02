@@ -4,26 +4,52 @@ import { useEffect, useRef, useState } from "react";
 import { StepBack } from "@/components/account/StepBack";
 import { useDeleteGame } from "@/data/games";
 import { t } from "@/i18n";
+import { still } from "@/lib/motion";
 
 const text = t.gamePages.deleteGame;
+
+/** How long the confirmation takes to open by its grid row (`InPlace`), in milliseconds. */
+const OPEN_MS = 350;
 
 /** What deleting a game means, for one still under way and for a settled one. */
 export const deleteNote = (game: Pick<Game, "status">) =>
   game.status === "settled" ? text.settledNote : text.liveNote;
 
 /**
+ * The frame the confirmation opens in: brought into view clear of the phone's bottom navigation
+ * (its 4rem and the safe area, with 1rem to spare), and of nothing but the edge from tablet up.
+ */
+export const deleteStepFrame =
+  "scroll-mt-4 scroll-mb-[calc(5rem+env(safe-area-inset-bottom))] md:scroll-mb-4";
+
+/**
  * Deleting a game, confirmed in place: whether the step is open, the write, and its one failure
- * line. Opened, focus goes to 返回; a failed write keeps the game and says so.
+ * line. Opened, the step is brought into view in its frame (`frame`, styled `deleteStepFrame`)
+ * once it has its height, and focus goes to 返回 then; a failed write keeps the game and says so.
  */
 export function useDeleteStep(stepId: string) {
   const remove = useDeleteGame();
   const [asking, setAsking] = useState(false);
   const [failed, setFailed] = useState(false);
   const [working, setWorking] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
 
-  // Focus on 返回 once the step is open and can take it
+  // Once the step has opened by its grid row (at once with motion turned down), it is scrolled
+  // clear of the navigation and 返回 takes focus without scrolling again, so the two do not fight
   useEffect(() => {
-    if (asking) document.getElementById(stepId)?.querySelector("button")?.focus();
+    if (!asking) return;
+    const calm = still();
+    const timer = window.setTimeout(
+      () => {
+        const shown = frame.current;
+        if (shown && typeof shown.scrollIntoView === "function") {
+          shown.scrollIntoView({ block: "nearest", behavior: calm ? "auto" : "smooth" });
+        }
+        document.getElementById(stepId)?.querySelector("button")?.focus({ preventScroll: true });
+      },
+      calm ? 0 : OPEN_MS,
+    );
+    return () => window.clearTimeout(timer);
   }, [asking, stepId]);
 
   /** Writes the deletion; true once it is written, false where it failed */
@@ -42,6 +68,7 @@ export function useDeleteStep(stepId: string) {
   };
 
   return {
+    frame,
     asking,
     ask: () => {
       setFailed(false);
@@ -77,7 +104,7 @@ export function DeleteGameFoot({ game, onDeleted }: { game: Game; onDeleted: () 
         <Trash2 className="size-4 shrink-0" aria-hidden />
         {text.deleteGame}
       </button>
-      <div className="px-1">
+      <div ref={step.frame} className={`px-1 ${deleteStepFrame}`}>
         <StepBack
           id={stepId}
           open={step.asking}

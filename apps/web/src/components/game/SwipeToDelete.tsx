@@ -11,7 +11,7 @@ import {
 import { Leaving, StepBack } from "@/components/account/StepBack";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
-import { deleteNote, useDeleteStep } from "./DeleteGameStep";
+import { deleteNote, deleteStepFrame, useDeleteStep } from "./DeleteGameStep";
 import { type GameDeletion, useGameDeletion } from "./game-deletion";
 
 const text = t.gamePages.deleteGame;
@@ -274,7 +274,7 @@ function SwipeRow({
         </div>
         {/* The confirmation, opening under the row by its grid row; its frame keeps the focus
             rings of its buttons in view */}
-        <div className="px-1 *:*:*:pt-2">
+        <div ref={step.frame} className={cn("px-1 *:*:*:pt-2", deleteStepFrame)}>
           <StepBack
             id={stepId}
             open={step.asking}

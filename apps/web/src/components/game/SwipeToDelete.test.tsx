@@ -5,7 +5,7 @@
  * the one that does not, the confirmation under it, and what a failed write leaves.
  */
 import { cents, type Game } from "@holdem-knight/core";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { t } from "@/i18n";
 
@@ -129,13 +129,35 @@ describe("swiping a game's row", () => {
 });
 
 describe("confirming a deletion", () => {
-  it("asks in place in the words for the game's state, and does not delete on the button", () => {
+  it("asks in place in the words for the game's state, and does not delete on the button", async () => {
     render(<List />);
     drag("b", -100);
     fireEvent.click(deleteButton() as HTMLElement);
     expect(data.mutateAsync).not.toHaveBeenCalled();
     expect(screen.getByText(text.settledNote)).toBeTruthy();
-    expect(document.activeElement?.textContent).toBe(t.common.back);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe(t.common.back));
+  });
+
+  it("brings the opened step into view clear of the navigation, then focuses Back without scrolling", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      render(<List />);
+      drag("b", -100);
+      fireEvent.click(deleteButton() as HTMLElement);
+      const step = document.getElementById("delete-b") as HTMLElement;
+      const back = within(step).getByRole("button", { name: t.common.back });
+      const focus = vi.spyOn(back, "focus");
+      await waitFor(() => expect(document.activeElement).toBe(back));
+      expect(scrolled).toHaveBeenCalledWith({ block: "nearest", behavior: "smooth" });
+      const frame = scrolled.mock.contexts[0] as HTMLElement;
+      expect(frame.contains(step)).toBe(true);
+      expect(frame.className).toContain("scroll-mb-[calc(5rem+env(safe-area-inset-bottom))]");
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+    } finally {
+      // jsdom has no scrollIntoView of its own
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 
   it("keeps the row and says so in one line where the write fails", async () => {
