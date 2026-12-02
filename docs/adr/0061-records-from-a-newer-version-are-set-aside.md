@@ -74,13 +74,24 @@ do the same to every device not yet updated.
 - **Guards live in the data layer.** The account's repository refuses every write to a locked or
   unreadable game with `LockedGameError`, reading the stored list in the same transaction as the write:
   ledger appends, game saves, insurance hands saved or removed, summaries saved or removed, players'
-  copies replaced or removed. New games and a guest's import write new IDs and are not refused. The
+  copies replaced or removed. New games write new IDs and are not refused. The
   reconciler (`currentSummaries`) skips those games whole: it neither makes nor removes their summaries or
   copies, and shows a summary the device kept for a locked game as it is.
 - **Backups.** Export stays allowed, as the refusal alert's 导出备份 is how unsent changes are saved; it
   reads the device's copy, so it lacks the records set aside, and says so where it is offered. Restore is
   refused while anything is set aside (`SetAsideRestoreError`), as `restore_books` adds what is missing and
-  could add to a locked game.
+  could add to a locked game. **Bringing a guest's records in** goes through the same restore and is refused
+  the same way (rework 1, overruling the spec's "not refused"): a guest game brought in before may be locked
+  now. Its card says 更新后才能带入。 and nothing is brought in.
+- **The host's own record.** `players.ensure` reads the list in its transaction: where the account's own
+  record is set aside, the device returns its own copy if it has one, and otherwise makes and sends nothing
+  (the call fails with `SetAsideRecordError`, which the caller lets go, so the players list has no own record
+  until the device updates). On the account's side, `ensure` takes a row kept in a form it cannot read as
+  kept, tells of it as set aside and returns, so a queued `ensure` is never retried for ever. It is the only
+  change the outbox sends that reads a record back; `playerViews.replace` reads back only the `player_id`
+  column, which no schema checks.
+- **Copies that cannot be read** on a pull leave what the last pull set aside of them in the stored list as
+  it was, so a game a copy locks stays locked until a pull reads the copies again.
 - **Guests are untouched**: their books are on one device, with no pull, so nothing is ever set aside.
 - **The rule for every later change.** A new record type, status or enum value is safe for devices from
   this version on: they set it aside and lock what it belongs to. A pull request that adds one says in its
@@ -94,6 +105,14 @@ do the same to every device not yet updated.
   strips keys it does not know), and a later save of that record from this device writes it without the
   field. A newer version that adds a field whose loss matters has to make it a value an older schema
   refuses, or accept the loss.
+- **Known limit:** a new table, or a new `collection` of saved settings, is never read by an older version
+  at all (it does not ask for it), so nothing of it is set aside and it locks nothing.
+- **Known limit:** a set-aside ledger event or insurance hand whose row has no usable game ID locks nothing.
+  In the database this cannot arise today: `ledger_events.game_id` and `insurance_hands.game_id` are
+  `generated always as (data ->> 'gameId') stored not null`, with a foreign key to `games`
+  (`20261120000000_accounts_and_books.sql`), so every row names an existing game.
+- **Known limit:** the insurance flows write several times in a row (events, then the hand); a pull that
+  locks the game between two of those writes stops the flow half-way, the later write refused.
 - **Known limit:** a change queued on the device before it learned of the newer record (offline, say) is
   still sent, and a save replaces the record as it does between two up-to-date devices. Only writes made
   after the pull are refused.

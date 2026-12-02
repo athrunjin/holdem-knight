@@ -217,7 +217,7 @@ export function createAccountRepository(
       ensure: async (player) => {
         const record = checked("players", player);
         let made = false;
-        const kept = await db.transaction("rw", db.players, db.outbox, async () => {
+        const kept = await db.transaction("rw", db.players, db.outbox, db.meta, async () => {
           const there = await db.players.get(record.id);
           if (there) {
             if (there.organizerId !== organizerId) {
@@ -225,6 +225,9 @@ export function createAccountRepository(
             }
             return there;
           }
+          // The account has it already, in a form this version cannot read: nothing is made or
+          // sent, as sending it could only find the newer one there (ADR 0061)
+          await refuseSetAsideRecord(db, "players", record.id);
           const change: Change = { kind: "ensure", record };
           await db.players.add(record);
           await db.outbox.add({ keys: keysOf(change), change });

@@ -1,7 +1,7 @@
 import { type Game, isBadDebt, isTransferDone, type Transfer } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, Check, Share2 } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { type TransferPlan, TransferPlanPicker } from "@/components/game/TransferPlanPicker";
 import { Modal } from "@/components/insurance/Modal";
 import { t } from "@/i18n";
@@ -23,7 +23,8 @@ interface TransfersProps {
   /** While an image is being made. */
   sharing: boolean;
   /** Shares the image of one transfer's payer, or of the whole game when none is named. */
-  onShare: (transfer?: Transfer) => void;
+  /** Shares a player's image, or all the transfers'. Missing where nothing is shared (ADR 0061) */
+  onShare?: ((transfer?: Transfer) => void) | undefined;
   onChoosePlan: (collectorId: string | undefined) => void;
   /** Marks transfers as made, or as not made again. Only called once the results are confirmed. */
   onMark: (transfers: readonly Transfer[], done: boolean) => void;
@@ -80,11 +81,13 @@ export function Transfers({
         </div>
         {transfers.length > 0 && (
           <>
-            <ShareButton
-              label={t.game.transfers.shareAllTransfers}
-              disabled={sharing}
-              onClick={() => onShare()}
-            />
+            {onShare && (
+              <ShareButton
+                label={t.game.transfers.shareAllTransfers}
+                disabled={sharing}
+                onClick={() => onShare()}
+              />
+            )}
             <DoneButton
               label={t.game.transfers.allReceived}
               done={allDone}
@@ -132,11 +135,13 @@ export function Transfers({
                   {formatGameMoney(amount, currency)}
                 </span>
                 <div className="-ml-1.5 flex shrink-0">
-                  <ShareButton
-                    label={t.game.transfers.share(pair)}
-                    disabled={sharing}
-                    onClick={() => onShare(transfer)}
-                  />
+                  {onShare && (
+                    <ShareButton
+                      label={t.game.transfers.share(pair)}
+                      disabled={sharing}
+                      onClick={() => onShare(transfer)}
+                    />
+                  )}
                   <DoneButton
                     label={t.game.transfers.done(pair)}
                     done={done}
@@ -235,21 +240,31 @@ export function DoneButton({
   done,
   disabled,
   onClick,
+  description,
 }: {
   label: string;
   done: boolean;
   disabled: boolean;
   onClick: () => void;
+  /** Read after the label, such as why it cannot be ticked */
+  description?: string | undefined;
 }) {
+  const descriptionId = useId();
   return (
     <button
       type="button"
       aria-label={label}
       aria-pressed={done}
+      aria-describedby={description === undefined ? undefined : descriptionId}
       disabled={disabled}
       onClick={onClick}
       className="-mr-4 flex size-11 shrink-0 items-center pl-1.5"
     >
+      {description !== undefined && (
+        <span id={descriptionId} className="sr-only">
+          {description}
+        </span>
+      )}
       <span
         className={cn(
           "grid size-5 place-items-center rounded-md border",

@@ -429,9 +429,17 @@ export function createSync({
           await table.bulkPut([...fresh]);
           count += gone.length + fresh.length;
         }
-        // Replaced at each pull, and gone once a pull finds none
-        if (!sameRecord(await storedSetAside(db), setAside)) count += 1;
-        if (setAside.length > 0) await db.meta.put({ key: "setAside", records: [...setAside] });
+        // Replaced at each pull, and gone once a pull finds none. Copies that could not be read
+        // this time keep what the last pull set aside of them, so a game they lock stays locked
+        const stored = await storedSetAside(db);
+        const next = playerViews
+          ? setAside
+          : [
+              ...setAside.filter(({ collection }) => collection !== "playerViews"),
+              ...stored.filter(({ collection }) => collection === "playerViews"),
+            ];
+        if (!sameRecord(stored, next)) count += 1;
+        if (next.length > 0) await db.meta.put({ key: "setAside", records: next });
         else await db.meta.delete("setAside");
         await db.meta.put({ key: "pulled", at: now() });
         return count;

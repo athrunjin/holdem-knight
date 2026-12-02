@@ -81,7 +81,9 @@ export const shell: Messages["shell"] = {
   setAside: {
     heading: "This device needs an update",
     body: "Some records were written by a newer version and can’t be read here until this device updates.",
-    lockedGame: "This game has records from a newer version. Update to keep recording.",
+    lockedGame:
+      "This game has records from a newer version. Figures here may be incomplete. Update to keep recording.",
     lockMark: "Read-only",
+    check: "Check for update",
   },
 };

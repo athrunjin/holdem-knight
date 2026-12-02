@@ -43,6 +43,8 @@ function stubClient(tables: Record<string, Row[]>): SupabaseClient {
         status: 200,
       }),
       maybeSingle: async () => ({ data: kept[0] ?? null, error: null, status: 200 }),
+      // Kept or not, the row there stays as it is: a newer version's, in these tests
+      upsert: async () => ({ error: null, status: 201 }),
     };
     return builder;
   };
@@ -124,6 +126,25 @@ describe("reading an account's space", () => {
     // A plain list leaves them out rather than failing
     await expect(repository.gameSummaries.list()).resolves.toEqual([]);
     await expect(repository.playerViews.list()).resolves.toEqual([]);
+  });
+
+  it("takes an own record kept in a form it cannot read as kept, not as a failure to send again", async () => {
+    const onSetAside = vi.fn();
+    const own = {
+      id: "__organizer__",
+      organizerId: SPACE,
+      name: "老王",
+      initials: "lw",
+      createdAt: 1,
+    };
+    const repository = createSupabaseRepository(
+      // Its name is empty, which this version refuses
+      stubClient({ players: [{ id: own.id, data: { ...own, name: "" } }] }),
+      SPACE,
+      { onSetAside },
+    );
+    await expect(repository.players.ensure(own)).resolves.toEqual(own);
+    expect(onSetAside).toHaveBeenCalledWith([{ collection: "players", id: "__organizer__" }]);
   });
 
   it("still refuses to write a record that does not fit", async () => {

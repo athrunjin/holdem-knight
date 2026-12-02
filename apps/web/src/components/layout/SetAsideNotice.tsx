@@ -43,9 +43,11 @@ function UpdateNotice() {
   const text = t.shell.setAside;
 
   return (
-    <div className="rounded-xl border border-line bg-surface px-4 pt-3 pb-1 text-sm">
+    // Told as it opens, as the refusal alert above it is
+    <div role="alert" className="rounded-xl border border-line bg-surface px-4 pt-3 pb-1 text-sm">
       <p className="font-medium text-highlight">{text.heading}</p>
-      <p className="mt-0.5 text-muted">{text.body}</p>
+      {/* No last line of one or two characters */}
+      <p className="mt-0.5 text-pretty text-muted">{text.body}</p>
       <div className="mt-2 flex items-center justify-end gap-3">
         <p role="status" className="min-w-0 flex-1 text-xs text-muted">
           {shown ? stateText(state) : ""}
@@ -57,7 +59,7 @@ function UpdateNotice() {
           onClick={state === "checking" ? undefined : available ? update.refresh : check.check}
           className="-mr-2 min-h-11 shrink-0 rounded-xl px-4 font-medium text-highlight aria-disabled:opacity-60"
         >
-          {available ? t.common.refresh : t.me.update.check}
+          {available ? t.common.refresh : text.check}
         </button>
       </div>
     </div>

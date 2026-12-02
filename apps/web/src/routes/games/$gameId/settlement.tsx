@@ -161,6 +161,7 @@ function SettlementPage() {
             difference={difference}
             // A locked game has no 修改对局结果 to point at
             onLocked={() => (locked ? undefined : setNudge({ target: "revise", at: Date.now() }))}
+            editable={!locked}
           />
           {difference === 0 || game.imbalanceHandling ? (
             <SettlementResult
@@ -601,7 +602,8 @@ function SettlementResult({
     <>
       <ResultCards
         organizer={organizerCard[0]}
-        cards={playerCards.map(withShare)}
+        // A locked game's figures may be incomplete: nothing of them is shared (ADR 0061)
+        cards={editable ? playerCards.map(withShare) : playerCards}
         currency={currency}
       />
 
@@ -648,16 +650,18 @@ function SettlementResult({
 
       {/* Then what is shared with the players: the image, and the transfers, which open under the row */}
       <section className="mt-2 pb-8">
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            disabled={sharing}
-            onClick={() => handleShare()}
-            className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line px-2 font-medium disabled:opacity-60"
-          >
-            <Share2 className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
-            {t.gamePages.settlement.makeImage}
-          </button>
+        <div className={cn("grid gap-2", editable ? "grid-cols-2" : "grid-cols-1")}>
+          {editable && (
+            <button
+              type="button"
+              disabled={sharing}
+              onClick={() => handleShare()}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border border-line px-2 font-medium disabled:opacity-60"
+            >
+              <Share2 className="size-5 shrink-0" strokeWidth={1.75} aria-hidden />
+              {t.gamePages.settlement.makeImage}
+            </button>
+          )}
           {/* Clear of the bar at the bottom of a phone when the page scrolls it to the bottom */}
           <button
             ref={manageRef}
@@ -694,9 +698,15 @@ function SettlementResult({
             backPlayerId={backPlayerId}
             sharing={sharing}
             // A transfer's image is the player's own result, to send to them: the payer's, or
-            // the receiver's where the organizer is the one who pays
-            onShare={(transfer?: Transfer) =>
-              handleShare(transfer?.from === ORGANIZER_COLLECTOR ? transfer.to : transfer?.from)
+            // the receiver's where the organizer is the one who pays. None for a locked game,
+            // whose figures may be incomplete
+            onShare={
+              editable
+                ? (transfer?: Transfer) =>
+                    handleShare(
+                      transfer?.from === ORGANIZER_COLLECTOR ? transfer.to : transfer?.from,
+                    )
+                : undefined
             }
             onChoosePlan={(next) => saveGame.mutate(filed(chooseCollector(game, next)))}
             onMark={(marked, done) =>

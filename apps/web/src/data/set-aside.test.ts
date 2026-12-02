@@ -18,6 +18,7 @@ import { createAccountDatabase } from "./account-database";
 import { createAccountRepository, isAccountRepository } from "./account-repository";
 import { createDexieRepository, createGuestDatabase, type GameViews } from "./dexie-repository";
 import { createFakeServer } from "./fake-remote";
+import { bringGuestBooks, failureOf } from "./guest-import";
 import {
   blockedGames,
   LockedGameError,
@@ -476,5 +477,86 @@ describe("a guest's books", () => {
     await guest.games.save({ ...game("g"), organizerId: "guest", status: "settled" });
     const shown = await currentSummaries(guest);
     expect(shown.map(({ id }) => id)).toEqual(["g"]);
+  });
+});
+
+describe("rework 1", () => {
+  it("makes and sends no own record that the account holds in a form it cannot read", async () => {
+    const { server, sync, repository, db } = device();
+    server.setAside = [{ collection: "players", id: "__organizer__" }];
+    await sync.pull();
+    const own = player("__organizer__", "老王");
+    await expect(repository.players.ensure(own)).rejects.toBeInstanceOf(SetAsideRecordError);
+    expect(await db.outbox.count()).toBe(0);
+    // The list has no own record, as the account's cannot be read here
+    expect(await repository.players.list()).toEqual([]);
+  });
+
+  it("returns the device's own record where it has one, and sends nothing", async () => {
+    const { server, sync, repository, db } = device();
+    server.put("players", player("__organizer__", "老王"));
+    await sync.pull();
+    server.setAside = [{ collection: "players", id: "__organizer__" }];
+    const before = server.snapshot();
+    server.pull = async () => ({
+      books: { ...before.books, players: [] },
+      summaries: [],
+      playerViews: [],
+      setAside: server.setAside ?? [],
+    });
+    await sync.pull();
+    const kept = await repository.players.ensure(player("__organizer__", "别的名字"));
+    expect(kept.name).toBe("老王");
+    expect(await db.outbox.count()).toBe(0);
+  });
+
+  it("brings no guest records in while anything is set aside, and says to update", async () => {
+    const { server, sync, repository } = device();
+    server.setAside = [{ collection: "games", id: "f2" }];
+    await sync.pull();
+    const guestDb = createGuestDatabase(`test-guest-${crypto.randomUUID()}`);
+    opened.push(guestDb);
+    const guest = createDexieRepository(guestDb, "guest");
+    await guest.games.save({ ...game("guest-game"), organizerId: "guest" });
+    const marks = new Map<string, string>();
+    const error = await bringGuestBooks({
+      guest,
+      destination: { repository, organizerId: SPACE, ownerName: "老王" },
+      marks: { get: (space) => marks.get(space), set: (space, mark) => marks.set(space, mark) },
+      letGo: () => undefined,
+    }).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(error).toBeInstanceOf(SetAsideRestoreError);
+    expect(failureOf(error)).toBe("update");
+    expect(server.snapshot().books.games).toEqual([]);
+  });
+
+  it("keeps a game locked by a players' copy when the copies cannot be read", async () => {
+    const { server, sync, repository } = device();
+    server.put("games", game("f5", { status: "settled" }));
+    server.setAside = [
+      { collection: "playerViews", id: "f5", gameId: "f5" },
+      { collection: "games", id: "f2" },
+    ];
+    await sync.pull();
+    expect((await repository.setAside.read()).locked).toEqual(new Set(["f5"]));
+
+    // The copies cannot be read this time; the games set aside are gone
+    server.viewsUnreadable = true;
+    server.setAside = [];
+    await sync.pull();
+    const state = await repository.setAside.read();
+    expect(state.records).toEqual([{ collection: "playerViews", id: "f5", gameId: "f5" }]);
+    expect(state.locked).toEqual(new Set(["f5"]));
+    await expect(repository.playerViews.replace("f5", [view("f5", "p")])).rejects.toBeInstanceOf(
+      LockedGameError,
+    );
+
+    // Read again, with nothing set aside, the copies unlock it
+    server.viewsUnreadable = false;
+    await sync.pull();
+    expect(await repository.setAside.read()).toBe(NOTHING_SET_ASIDE);
   });
 });

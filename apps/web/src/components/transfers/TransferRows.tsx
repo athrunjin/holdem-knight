@@ -74,6 +74,10 @@ export interface Draft {
   readonly onConfirm: (lines: readonly TransferLine[], to: TransferState) => void;
 }
 
+/** Why a line cannot be ticked, for a reader: its game holds records from a newer version. */
+const lockedWhy = (draft: Draft, line: TransferLine) =>
+  draft.locked.has(line.gameId) ? t.shell.setAside.lockedGame : undefined;
+
 /** What leaves: it closes up and moves off to the right as it fades. */
 const leaveClass = (leaving: boolean) =>
   cn(
@@ -429,6 +433,7 @@ export function PartyRow({
                   label={t.me.transfers.markLine(label, money(only.amount))}
                   done={only.done !== draft.ticked.has(keyOf(only))}
                   disabled={disabled || draft.locked.has(only.gameId)}
+                  description={lockedWhy(draft, only)}
                   onClick={() => draft.onToggle(only)}
                 />
               </div>
@@ -560,6 +565,7 @@ export function Line({
             label={t.me.transfers.markLine(who, money(line.amount))}
             done={line.done !== draft.ticked.has(keyOf(line))}
             disabled={disabled || draft.locked.has(line.gameId)}
+            description={lockedWhy(draft, line)}
             onClick={() => draft.onToggle(line)}
           />
         </div>

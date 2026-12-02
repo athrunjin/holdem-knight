@@ -192,18 +192,28 @@ export function createSupabaseRepository(
     return records;
   }
 
-  /** One record, or nothing where it is missing or set aside, which is told. */
-  async function one<C extends Collection>(
+  /** One record as read: missing, set aside (and told), or the record. */
+  async function readOne<C extends Collection>(
     collection: C,
     id: string,
-  ): Promise<RecordOf<C> | undefined> {
+  ): Promise<{ record: RecordOf<C> } | "set-aside" | undefined> {
     const { data, error, status } = await rows(collection).eq("id", id).maybeSingle();
     if (error) throw new StorageError(error.message, status);
     if (!data) return undefined;
     const row = data as unknown as Row;
     const record = parsed(collection, row);
-    if (!record) onSetAside([setAsideOf(collection, row)]);
-    return record;
+    if (record) return { record };
+    onSetAside([setAsideOf(collection, row)]);
+    return "set-aside";
+  }
+
+  /** One record, or nothing where it is missing or set aside, which is told. */
+  async function one<C extends Collection>(
+    collection: C,
+    id: string,
+  ): Promise<RecordOf<C> | undefined> {
+    const read = await readOne(collection, id);
+    return typeof read === "object" ? read.record : undefined;
   }
 
   /** Adds the record, or replaces the one kept under its ID. */
@@ -425,8 +435,11 @@ export function createSupabaseRepository(
           onConflict: "organizer_id,id",
           ignoreDuplicates: true,
         });
-        const kept = await one("players", player.id);
-        if (kept) return kept;
+        const kept = await readOne("players", player.id);
+        if (typeof kept === "object") return kept.record;
+        // Kept, in a form this version cannot read (ADR 0061): it is there, so this is done, and
+        // not a failure to send again. What was asked for is all this version can return
+        if (kept === "set-aside") return player;
         throw new StorageError(error?.message ?? `Record ${player.id} was not kept`, status);
       },
     },

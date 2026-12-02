@@ -22,6 +22,11 @@ interface SettlementSummaryProps {
   difference: number;
   /** Takes a tap on the handling of a difference once the game is settled, when it cannot change */
   onLocked: () => void;
+  /**
+   * Whether the handling of a difference can be chosen here. Not on a game with records from a
+   * newer version (ADR 0061), where it is shown as words. True where not given
+   */
+  editable?: boolean;
 }
 
 /**
@@ -66,7 +71,13 @@ export function handlingWords(
  * The top of the settlement page: the game's blinds, date and host, its totals, and how a chip
  * difference is handled, as small text over the balance box that opens the choices.
  */
-export function SettlementSummary({ game, ledger, difference, onLocked }: SettlementSummaryProps) {
+export function SettlementSummary({
+  game,
+  ledger,
+  difference,
+  onLocked,
+  editable = true,
+}: SettlementSummaryProps) {
   const saveGame = useSaveGame();
   const { timer } = game;
   const settled = game.status === "settled";
@@ -94,6 +105,13 @@ export function SettlementSummary({ game, ledger, difference, onLocked }: Settle
             >
               <span className="truncate pb-px">{handlingWords(game, difference)}</span>
             </button>
+          ) : !editable ? (
+            // Words, not a menu: muted, as nothing here can be tapped
+            <span
+              className={`flex max-w-[45%] min-w-0 shrink-0 ${lineClass.replace("text-highlight", "text-muted")}`}
+            >
+              <span className="truncate pb-px">{handlingWords(game, difference)}</span>
+            </span>
           ) : (
             <div className="max-w-[45%] shrink-0">
               <TextMenu
