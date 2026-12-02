@@ -673,9 +673,30 @@ describe("backup file", () => {
     expect(parseBackup(older)).toEqual({ ok: true, data: { ...data, insuranceHands: [hand] } });
   });
 
+  it("keeps a deleted game deleted, with when and what it was", () => {
+    const game = data.games[0];
+    if (!game) throw new Error("expected a game");
+    const deleted = {
+      ...data,
+      games: [{ ...game, status: "deleted", deleted: { at: 3, from: "settled" } } as const],
+    };
+    expect(parseBackup(serializeBackup(deleted, 1))).toEqual({ ok: true, data: deleted });
+  });
+
+  it("rejects a deleted record that names no status a game can be deleted from", () => {
+    const text = edit((backup) => {
+      (backup.games as [Record<string, unknown>])[0].deleted = { at: 3, from: "deleted" };
+    });
+    expect(parseBackup(text)).toEqual({ ok: false, issue: "invalid" });
+  });
+
+  it("writes version 16, which an app that knows only version 15 calls newer", () => {
+    expect(JSON.parse(serializeBackup(data, 1)).version).toBe(16);
+  });
+
   it("rejects backups from a newer version", () => {
     const text = edit((backup) => {
-      backup.version = 16;
+      backup.version = 17;
     });
     expect(parseBackup(text)).toEqual({ ok: false, issue: "newer-version" });
   });

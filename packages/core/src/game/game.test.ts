@@ -1,13 +1,14 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { type GameSettings, OPTIMAL_PLAN } from "../domain";
+import { type Game, type GameSettings, OPTIMAL_PLAN } from "../domain";
 import { cents } from "../money";
 import {
   chooseCollector,
   chooseImbalanceHandling,
   createGame,
   DEFAULT_GAME_SETTINGS,
+  deleteGame,
   type GameSettingsForm,
   gameStage,
   handChipsFor,
@@ -250,10 +251,79 @@ describe("the stages of a game", () => {
 
   it("names the stage: pending once settled, complete once everything is in", () => {
     const settled = settleGame(settling, 2);
-    expect(gameStage(game)).toBe("open");
-    expect(gameStage(settling)).toBe("settling");
-    expect(gameStage(settled)).toBe("pending");
-    expect(gameStage(markReceived(settled, true))).toBe("complete");
+    // Only a game not deleted has a stage
+    const stageOf = ({ status, allReceived }: Game) =>
+      status === "deleted" ? undefined : gameStage({ status, allReceived });
+    expect(stageOf(game)).toBe("open");
+    expect(stageOf(settling)).toBe("settling");
+    expect(stageOf(settled)).toBe("pending");
+    expect(stageOf(markReceived(settled, true))).toBe("complete");
+  });
+});
+
+describe("deleteGame", () => {
+  const game = createGame(meta, DEFAULT_GAME_SETTINGS);
+  const settling = startSettling(game);
+  const settled: Game = {
+    ...settleGame(settling, 2),
+    allReceived: true,
+    doneTransfers: [{ from: "a", to: "b", amount: cents(100), doneAt: 3 }],
+    badTransfers: [{ from: "c", to: "me", amount: cents(50), badAt: 4 }],
+    insurance: { oddsHundredths: [200], tieOuts: "exclude", refundPremium: false },
+    tableFee: { amount: cents(5000), minMinutes: 0 },
+    timeZone: "Asia/Shanghai",
+  };
+
+  it("marks a game of every status deleted, with when and what it was", () => {
+    for (const before of [game, settling, settled]) {
+      expect(deleteGame(before, 9)).toEqual({
+        ...before,
+        status: "deleted",
+        deleted: { at: 9, from: before.status },
+      });
+    }
+  });
+
+  it("keeps the settlement time, the marks and the options of a settled game", () => {
+    const deleted = deleteGame(settled, 9);
+    expect(deleted.settledAt).toBe(2);
+    expect(deleted.allReceived).toBe(true);
+    expect(deleted.doneTransfers).toEqual(settled.doneTransfers);
+    expect(deleted.badTransfers).toEqual(settled.badTransfers);
+    expect(deleted.insurance).toEqual(settled.insurance);
+    expect(deleted.tableFee).toEqual(settled.tableFee);
+  });
+
+  it("stops a running clock, as at settlement, and leaves a paused one", () => {
+    const running = { ...game, timer: { elapsedMs: 10, runningSince: 2, runs: [] } };
+    expect(deleteGame(running, 7).timer).toEqual({
+      elapsedMs: 15,
+      runs: [{ from: 2, to: 7 }],
+    });
+    const paused = { ...game, timer: { elapsedMs: 10 } };
+    expect(deleteGame(paused, 7).timer).toEqual({ elapsedMs: 10 });
+    expect(deleteGame(game, 7)).not.toHaveProperty("timer");
+  });
+
+  it("leaves a deleted game as it is", () => {
+    const deleted = deleteGame(settling, 5);
+    expect(deleteGame(deleted, 9)).toBe(deleted);
+  });
+
+  it("changes nothing but the status and the record of it", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom(game, settling, settled),
+        fc.integer({ min: 0, max: 2 ** 40 }),
+        (before, now) => {
+          const { status, deleted, ...rest } = deleteGame(before, now);
+          const { status: _, ...kept } = before;
+          expect(rest).toEqual(kept);
+          expect(status).toBe("deleted");
+          expect(deleted).toEqual({ at: now, from: before.status });
+        },
+      ),
+    );
   });
 });
 

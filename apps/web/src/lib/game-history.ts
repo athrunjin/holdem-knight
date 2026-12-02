@@ -111,7 +111,7 @@ export function owesTransfers(game: Game, summary: GameSummary | undefined): boo
   if (game.status !== "settled") return false;
   return summary
     ? summary.transfers.some(({ done, bad }) => !done && !bad)
-    : gameStage(game) === "pending";
+    : gameStage({ status: game.status, allReceived: game.allReceived }) === "pending";
 }
 
 /** Whether a settled game has a transfer set down as a bad debt. */

@@ -9,6 +9,7 @@ import {
   type GameSettings,
   type GameStage,
   type ImbalanceHandling,
+  type LiveGameStatus,
   OPTIMAL_PLAN,
   type OrganizerId,
   type SettingsSources,
@@ -208,6 +209,17 @@ export function settleGame(game: Game, settledAt: Timestamp): Game {
 }
 
 /**
+ * Deletes a game, from any status: it is kept with its ledger, which is not touched (ADR 0005), and
+ * no page shows it (ADR 0060). A running clock stops, as at settlement, and every other field stays,
+ * so the game is kept as it stood. A game already deleted is left as it is.
+ */
+export function deleteGame(game: Game, now: Timestamp): Game {
+  if (game.status === "deleted") return game;
+  const deleted: Game = { ...game, status: "deleted", deleted: { at: now, from: game.status } };
+  return game.timer ? { ...deleted, timer: pauseTimer(game.timer, now) } : deleted;
+}
+
+/**
  * Takes a settled game back to settling so its results can be changed. The marks on its transfers
  * go, since the transfers follow the results, and with them the game being complete.
  */
@@ -226,11 +238,17 @@ export function markReceived(game: Game, allReceived: boolean): Game {
   return game.status === "settled" && allReceived ? { ...rest, allReceived: true } : rest;
 }
 
-/** Where a game stands: a settled game is pending until every transfer is in. */
+/**
+ * Where a game stands: a settled game is pending until every transfer is in. A deleted game stands
+ * nowhere, so it is not asked.
+ */
 export function gameStage({
   status,
   allReceived,
-}: Pick<Game, "status" | "allReceived">): GameStage {
+}: {
+  readonly status: LiveGameStatus;
+  readonly allReceived?: true | undefined;
+}): GameStage {
   if (status !== "settled") return status;
   return allReceived ? "complete" : "pending";
 }

@@ -26,9 +26,13 @@ export type ImbalanceHandling = "split" | "organizer" | "ignore";
 
 /**
  * `open` while the table plays, `settling` from the settle step on the game page until the results
- * are confirmed, and `settled` after that (ADR 0031).
+ * are confirmed, and `settled` after that (ADR 0031). `deleted` once the organizer deletes it, from
+ * any of the three: the game and its ledger are kept, and no page shows it (ADR 0060).
  */
-export type GameStatus = "open" | "settling" | "settled";
+export type GameStatus = "open" | "settling" | "settled" | "deleted";
+
+/** The statuses of a game that has not been deleted. */
+export type LiveGameStatus = Exclude<GameStatus, "deleted">;
 
 /**
  * The four stages an organizer sees a game go through: at the table, results being checked,
@@ -511,6 +515,12 @@ export interface Game {
    * game keeps its own copy of every value, so a config changed later changes nothing here.
    */
   readonly sources?: SettingsSources;
+  /**
+   * When the game was deleted, and the status it had then. Only `status` says whether a game is
+   * deleted: this record left on a game of another status, as an older app can leave it, means
+   * nothing (ADR 0060).
+   */
+  readonly deleted?: { readonly at: Timestamp; readonly from: LiveGameStatus };
 }
 
 /** What the organizer takes from a game, each on its own line of a report. */

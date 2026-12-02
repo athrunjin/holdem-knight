@@ -327,6 +327,39 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect(await repository.games.get("none")).toBeUndefined();
     });
 
+    it("keeps a deleted game: it saves, lists and gets back with its status and when", async () => {
+      const deleted = {
+        ...game("gone", me, 2),
+        status: "deleted",
+        settledAt: 2,
+        deleted: { at: 3, from: "settled" },
+      } as const;
+      await repository.games.save(game("kept", me, 1));
+      await repository.games.save(game("gone", me, 2));
+      await repository.ledger.append(buyIn("e", me, "gone", 2));
+      await repository.games.save(deleted);
+
+      expect((await repository.games.list()).map((g) => g.id)).toEqual(["gone", "kept"]);
+      expect(await repository.games.get("gone")).toEqual(deleted);
+      // Its ledger stays as it was
+      expect((await repository.ledger.listByGame("gone")).map((e) => e.id)).toEqual(["e"]);
+    });
+
+    it("carries a deleted game through a backup, still deleted", async () => {
+      const deleted = {
+        ...game("gone", me, 1),
+        status: "deleted",
+        deleted: { at: 3, from: "open" },
+      } as const;
+      await repository.games.save(deleted);
+      const backup = await repository.backup.exportAll();
+      expect(backup.games).toEqual([deleted]);
+
+      const { repository: target, organizerId } = storage.elsewhere;
+      await target.backup.restore(backupForOrganizer(backup, organizerId));
+      expect(await target.games.get("gone")).toEqual({ ...deleted, organizerId });
+    });
+
     it("sorts players by name and updates on saving the same ID", async () => {
       await repository.players.save(player("b", me, "Bob"));
       await repository.players.save(player("a", me, "Alice"));

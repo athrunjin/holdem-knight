@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 
 import {
   cents,
+  deleteGame,
   type Game,
   type LedgerEvent,
   markTransfers,
@@ -418,5 +419,28 @@ describe("currentSummaries", () => {
     expect(await refreshed(books)).toEqual([]);
     expect(await books.gameSummaries.list()).toEqual([]);
     expect(await books.playerViews.list()).toEqual([]);
+  });
+  it("makes no summary or copies for a deleted settled game", async () => {
+    await books.games.save(deleteGame(game, game.createdAt + 86_400_000));
+    expect(await refreshed(books)).toEqual([]);
+    expect(await books.gameSummaries.list()).toEqual([]);
+    expect(await books.playerViews.list()).toEqual([]);
+  });
+
+  it("removes the summary and copies left by a settled game since deleted", async () => {
+    await refreshed(books);
+    expect(await books.gameSummaries.list()).toHaveLength(1);
+    expect(await books.playerViews.list()).not.toEqual([]);
+    await books.games.save(deleteGame(game, game.createdAt + 86_400_000));
+    expect(await refreshed(books)).toEqual([]);
+    expect(await books.gameSummaries.list()).toEqual([]);
+    expect(await books.playerViews.list()).toEqual([]);
+  });
+
+  it("takes no notice of a deleted record left on a game that is settled again", async () => {
+    // As an older app can leave it, writing its own status back over the deletion (ADR 0060)
+    const deleted = deleteGame(game, game.createdAt + 86_400_000);
+    await books.games.save({ ...deleted, status: "settled" });
+    expect(await refreshed(books)).toHaveLength(1);
   });
 });
