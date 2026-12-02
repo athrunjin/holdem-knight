@@ -14,6 +14,7 @@ import {
   type Player,
   RAKE_PLAYER_ID,
   type RakeEvent,
+  type ReversalEvent,
   type SeatPauseEvent,
   type StackSetEvent,
 } from "../domain";
@@ -72,11 +73,11 @@ export function soleBuyIn(events: readonly LedgerEvent[], playerId: string): Chi
  * Events with the same timestamp were written together and count as one change, because a
  * reversal plus its replacement buy must not stop at 0 halfway. The stack never goes below 0.
  *
- * An event is taken back once: the first reversal of it after the event itself counts, and any
- * later one of the same event (from a second device, or a double tap) changes no stack, at the
- * same timestamp or not, as `activeChipEvents` already counts it. A reversal ordered before its
- * event (written on a device with a slow clock) does what it always did and is not that first
- * one, so a reversal after the event still takes it back.
+ * An event is taken back once, by any reversal of it in the ledger, as `activeChipEvents` counts
+ * it, and where the later of the event and its first reversal falls. Any other reversal of the same
+ * event (from a second device, or a double tap) changes no stack, before or after the event, at the
+ * same timestamp or not. A reversal ordered before its event (written on a device with a slow clock)
+ * counts as written with it, right after it: the same as the event and its reversal at one timestamp.
  *
  * Insurance never touches a player's stack, and moves the seat only when its card is dealt: by the
  * premium, less the payout on a hit (ADR 0015).
@@ -86,6 +87,8 @@ function liveStacks(events: readonly LedgerEvent[]): Map<string, number> {
   const stacks = new Map<string, number>();
   const applied = new Map<string, number>();
   const reversed = new Set<string>();
+  // Events with a reversal ordered before them, taken back as soon as they count
+  const reversedEarly = new Set<string>();
   const insuranceOf = (id: string) => {
     const target = byId.get(id);
     if (target?.type !== "insurance_settle") return 0;
@@ -100,6 +103,13 @@ function liveStacks(events: readonly LedgerEvent[]): Map<string, number> {
     const changes = new Map<string, number>();
     const addChange = (playerId: string, change: number) =>
       changes.set(playerId, (changes.get(playerId) ?? 0) + change);
+    const takeBack = (target: Exclude<LedgerEvent, ReversalEvent | SeatPauseEvent>) => {
+      reversed.add(target.id);
+      addChange(INSURANCE_PLAYER_ID, -insuranceOf(target.id));
+      // Returning to the table brings back the chips they left with
+      const change = target.type === "cash_out" ? target.chips : -(applied.get(target.id) ?? 0);
+      addChange(target.playerId, change);
+    };
 
     for (; events[index]?.occurredAt === occurredAt; index++) {
       const event = events[index];
@@ -109,18 +119,16 @@ function liveStacks(events: readonly LedgerEvent[]): Map<string, number> {
       if (event.type === "reversal") {
         const target = byId.get(event.reversedEventId);
         if (
-          target &&
-          target.type !== "reversal" &&
-          !isSeatPause(target) &&
-          !reversed.has(target.id)
+          !target ||
+          target.type === "reversal" ||
+          isSeatPause(target) ||
+          reversed.has(target.id) ||
+          reversedEarly.has(target.id)
         ) {
-          // Only once the event has counted is this the reversal that takes it back
-          if (applied.has(target.id)) reversed.add(target.id);
-          addChange(INSURANCE_PLAYER_ID, -insuranceOf(target.id));
-          // Returning to the table brings back the chips they left with
-          const change = target.type === "cash_out" ? target.chips : -(applied.get(target.id) ?? 0);
-          addChange(target.playerId, change);
+          continue;
         }
+        if (applied.has(target.id)) takeBack(target);
+        else reversedEarly.add(target.id);
         continue;
       }
       const current = stackOf(event.playerId);
@@ -137,6 +145,7 @@ function liveStacks(events: readonly LedgerEvent[]): Map<string, number> {
               : event.chips;
       applied.set(event.id, change);
       addChange(event.playerId, change);
+      if (reversedEarly.has(event.id)) takeBack(event);
     }
     for (const [playerId, change] of changes) {
       stacks.set(playerId, Math.max(0, stackOf(playerId) + change));
