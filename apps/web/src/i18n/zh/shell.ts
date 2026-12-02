@@ -73,4 +73,13 @@ export const shell = {
     code: (code: number) => `代码 ${code}`,
     export: "导出备份",
   },
+  /** Records a newer version wrote, which this device sets aside until it updates (ADR 0061) */
+  setAside: {
+    heading: "这台设备需要更新",
+    body: "有些记录是新版本写下的，这台设备更新后才能读到。",
+    /** Under a game's header, where the game holds such records and is read-only here */
+    lockedGame: "这一局有新版本的记录，更新后才能继续记账。",
+    /** For readers, the lock in a read-only game's row */
+    lockMark: "只读",
+  },
 };

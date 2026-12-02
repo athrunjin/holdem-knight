@@ -107,26 +107,17 @@ function RefusedAlert({ status }: { status: Status }) {
 type Phase = "closed" | "opening" | "open" | "closing";
 
 /**
- * The refusal alert at the top of every page of an account's books (ADR 0054), once the account
- * has turned a change down, which stops the rest behind it. It opens in place and what is under it
- * moves with it; it stays put across pages, so it plays once on arrival. Nothing while records
- * only wait: the dot on 我的 says so. Nothing for a guest.
+ * A block at the top of every page of an account's books that opens in place by its grid row, so
+ * what is under it moves with it, and closes the same way backward; at once with motion turned
+ * down. It stays put across pages, so it plays once on arrival. Focus inside it as it closes is
+ * handed to the page rather than lost.
  */
-export function SyncStatus() {
-  // The one view the dot and 我的 read too, so the alert opens and closes with them
-  const view = useSyncView();
-  const refused = view?.state === "refused";
+export function TopAlert({ open, children }: { open: boolean; children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>("closed");
-  // The last status that was turned down, shown while the alert closes
-  const [shown, setShown] = useState<Status>();
   const alert = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (view?.refused) setShown(view);
-  }, [view]);
-
-  useEffect(() => {
-    if (refused) {
+    if (open) {
       setPhase((phase) =>
         phase === "open" || phase === "opening" ? phase : still() ? "open" : "opening",
       );
@@ -137,7 +128,7 @@ export function SyncStatus() {
       document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
     }
     setPhase((phase) => (phase === "closed" ? phase : still() ? "closed" : "closing"));
-  }, [refused]);
+  }, [open]);
 
   // Opening starts folded and grows on the next frame, so the change can be seen
   useEffect(() => {
@@ -146,7 +137,7 @@ export function SyncStatus() {
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 
-  if (phase === "closed" || !shown) return null;
+  if (phase === "closed") return null;
 
   return (
     <div
@@ -163,10 +154,34 @@ export function SyncStatus() {
       )}
     >
       <div className="min-h-0 overflow-hidden">
-        <div className="pt-3">
-          <RefusedAlert status={shown} />
-        </div>
+        <div className="pt-3">{children}</div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The refusal alert at the top of every page of an account's books (ADR 0054), once the account
+ * has turned a change down, which stops the rest behind it. It opens in place and what is under it
+ * moves with it; it stays put across pages, so it plays once on arrival. Nothing while records
+ * only wait: the dot on 我的 says so. Nothing for a guest.
+ */
+export function SyncStatus() {
+  // The one view the dot and 我的 read too, so the alert opens and closes with them
+  const view = useSyncView();
+  const refused = view?.state === "refused";
+  // The last status that was turned down, shown while the alert closes
+  const [shown, setShown] = useState<Status>();
+
+  useEffect(() => {
+    if (view?.refused) setShown(view);
+  }, [view]);
+
+  if (!shown) return null;
+
+  return (
+    <TopAlert open={refused}>
+      <RefusedAlert status={shown} />
+    </TopAlert>
   );
 }

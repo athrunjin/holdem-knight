@@ -48,6 +48,7 @@ import { imageCard, imageHeader, imageRecord } from "@/components/game/settlemen
 import type { TransferPlan } from "@/components/game/TransferPlanPicker";
 import { Transfers } from "@/components/game/Transfers";
 import { Modal } from "@/components/insurance/Modal";
+import { LockedGameLine, useGameLocked } from "@/components/layout/SetAsideNotice";
 import { Page } from "@/components/Page";
 import { organizerNameOf } from "@/data";
 import { useGame } from "@/data/games";
@@ -108,11 +109,13 @@ function SettlementPage() {
   const { data: game } = useGame(gameId);
   const { data: events } = useLedger(gameId);
   const { data: players } = usePlayers();
+  // A game holding records from a newer version is read here and changed nowhere (ADR 0061)
+  const locked = useGameLocked(gameId);
 
   const [rulesOpen, setRulesOpen] = useState(false);
   const [nudge, setNudge] = useState<Nudge>();
 
-  if (!game || !events || !players) return null;
+  if (!game || !events || !players || locked === undefined) return null;
 
   // Settled in one place, which a settled game's summary is kept from too (ADR 0049)
   const books = settleBooks(game, events, chargeClock(game));
@@ -140,6 +143,7 @@ function SettlementPage() {
         <img src="/emblem-on-dark.svg" alt="" className="h-12 w-auto shrink-0" />
       }
     >
+      {locked && <LockedGameLine className="mb-3" />}
       {/* The game's settings, to read only: they are changed from the game page */}
       {rulesOpen && <GameRulesPanel game={game} charges={charges} />}
       {seated.length > 0 ? (
@@ -155,7 +159,8 @@ function SettlementPage() {
             game={game}
             ledger={ledger}
             difference={difference}
-            onLocked={() => setNudge({ target: "revise", at: Date.now() })}
+            // A locked game has no 修改对局结果 to point at
+            onLocked={() => (locked ? undefined : setNudge({ target: "revise", at: Date.now() }))}
           />
           {difference === 0 || game.imbalanceHandling ? (
             <SettlementResult
@@ -167,6 +172,7 @@ function SettlementPage() {
               initialsOf={initialsOf}
               nudge={nudge}
               onNudge={setNudge}
+              editable={!locked}
             />
           ) : (
             <p className="mt-3 text-sm text-muted">
@@ -177,7 +183,7 @@ function SettlementPage() {
       )}
       {/* The way to delete a game without a swipe, for one settling or settled; deleted, the page
           is left for 牌局 */}
-      {game.status !== "open" && (
+      {game.status !== "open" && !locked && (
         <DeleteGameFoot game={game} onDeleted={() => navigate({ to: "/", replace: true })} />
       )}
     </Page>
@@ -208,6 +214,8 @@ interface SettlementResultProps {
   initialsOf: (playerId: string, name: string) => string;
   nudge: Nudge | undefined;
   onNudge: (nudge: Nudge | undefined) => void;
+  /** False for a game holding records from a newer version: its results are read, not changed */
+  editable: boolean;
 }
 
 function SettlementResult({
@@ -219,6 +227,7 @@ function SettlementResult({
   initialsOf,
   nudge,
   onNudge,
+  editable,
 }: SettlementResultProps) {
   const { ledger, statuses, charges, outcome, chipNets, nets } = books;
   const { difference } = outcome;
@@ -306,9 +315,13 @@ function SettlementResult({
     return [
       seatShareLine(`split-${seatId}`, label, on || forced ? share : undefined, {
         waived: !on && !forced,
-        disabled: saveGame.isPending || forced,
+        disabled: saveGame.isPending || forced || !editable,
         locked: settled,
-        onChange: (waived) => (settled ? point("revise") : saveGame.mutate(choose(game, !waived))),
+        onChange: (waived) => {
+          if (!editable) return;
+          if (settled) point("revise");
+          else saveGame.mutate(choose(game, !waived));
+        },
       }),
     ];
   }
@@ -327,10 +340,13 @@ function SettlementResult({
 
   // Once settled a charge cannot change: the tap points at the button that opens the results again
   const waiving = {
-    disabled: saveGame.isPending,
+    disabled: saveGame.isPending || !editable,
     locked: settled,
-    onWaive: (key: ChargeWaiver, waived: boolean) =>
-      settled ? point("revise") : saveGame.mutate(waiveCharge(game, key, waived)),
+    onWaive: (key: ChargeWaiver, waived: boolean) => {
+      if (!editable) return;
+      if (settled) point("revise");
+      else saveGame.mutate(waiveCharge(game, key, waived));
+    },
   };
   const record = (playerId: string) => (
     <BuyInRecord game={game} events={events} playerId={playerId} />
@@ -592,7 +608,7 @@ function SettlementResult({
       {/* The step that closes the game comes first, set apart from the cards by a rule */}
       <div className="mt-5 border-t border-line pt-4">
         <div className="flex gap-2">
-          {settled ? (
+          {!editable ? null : settled ? (
             <button
               type="button"
               disabled={saveGame.isPending}
@@ -673,7 +689,7 @@ function SettlementResult({
             plans={plans}
             collectorId={collectorId}
             nameOf={nameOf}
-            disabled={saveGame.isPending}
+            disabled={saveGame.isPending || !editable}
             backTo={from}
             backPlayerId={backPlayerId}
             sharing={sharing}

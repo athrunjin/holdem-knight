@@ -9,6 +9,7 @@ import {
 import { createFileRoute } from "@tanstack/react-router";
 import { DeleteGameFoot } from "@/components/game/DeleteGameStep";
 import { GameSettingsForm } from "@/components/game/GameSettingsForm";
+import { LockedGameLine, useGameLocked } from "@/components/layout/SetAsideNotice";
 import { Page } from "@/components/Page";
 import { useGame, useHasLedgerEvents, useSaveGameSettings } from "@/data/games";
 import { useInsuranceHands } from "@/data/insurance";
@@ -27,8 +28,19 @@ function GameSettingsPage() {
   const { data: events } = useLedger(gameId);
   const { data: hands } = useInsuranceHands(gameId);
   const saveGame = useSaveGameSettings();
+  const locked = useGameLocked(gameId);
 
-  if (!game || hasLedgerEvents === undefined || !events || !hands) return null;
+  if (!game || hasLedgerEvents === undefined || !events || !hands || locked === undefined) {
+    return null;
+  }
+  // A game holding records from a newer version has the line in place of its settings (ADR 0061)
+  if (locked) {
+    return (
+      <Page title={t.gamePages.settings.editSettings}>
+        <LockedGameLine />
+      </Page>
+    );
+  }
   // A hand under way counts too: with insurance off it could be neither finished nor dropped
   const insuranceUsed =
     insuranceActive(events) || (hands ?? []).some((hand) => hand.status === "open");
