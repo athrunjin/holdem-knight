@@ -66,6 +66,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0059](0059-versions-by-release-date-and-notes-in-the-catalogs.md) | Versions by release date, and release notes in the catalogs shown once per version | Accepted |
 | [0060](0060-a-deleted-game-is-a-status-kept-and-not-shown.md) | A deleted game is a status of its document, kept and not shown | Accepted |
 | [0061](0061-records-from-a-newer-version-are-set-aside.md) | Records from a newer version are set aside: reads are tolerant, writes are strict | Accepted |
+| [0062](0062-a-players-pause-is-the-clock-paused-for-one-player.md) | A player's pause is the game clock paused for that one player | Accepted |
 
 ## Template
 

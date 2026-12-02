@@ -19,7 +19,19 @@ const RECORD_LABEL: Record<RecordKind, string> = {
   insurance_undo: t.game.ledgerLog.insuranceUndone,
   rake: t.common.rake,
   rake_undo: t.game.ledgerLog.rakeUndone,
+  pause: t.game.ledgerLog.paused,
+  resume: t.game.ledgerLog.resumed,
+  pause_undo: t.game.ledgerLog.pauseUndone,
+  resume_undo: t.game.ledgerLog.resumeUndone,
 };
+
+/** Lines about a player's time, not their chips. */
+const TIME_KINDS: ReadonlySet<RecordKind> = new Set([
+  "pause",
+  "resume",
+  "pause_undo",
+  "resume_undo",
+]);
 
 /** Long lists get a second collapse button at the bottom, so nobody has to scroll back up. */
 const BOTTOM_CLOSE_FROM = 6;
@@ -92,9 +104,12 @@ export function LedgerLog({ events, nameOf }: LedgerLogProps) {
                   {!playerId && `${nameOf(entry.playerId)} `}
                   {RECORD_LABEL[entry.kind]}
                 </span>
-                <span className="shrink-0 font-medium tabular-nums">
-                  {entry.chips.toLocaleString("zh-CN")}
-                </span>
+                {/* A pause moves no chips, so its line has no figure */}
+                {!TIME_KINDS.has(entry.kind) && (
+                  <span className="shrink-0 font-medium tabular-nums">
+                    {entry.chips.toLocaleString("zh-CN")}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

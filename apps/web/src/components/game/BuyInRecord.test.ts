@@ -104,3 +104,53 @@ describe("a player's card from their copy of the game", () => {
     ]);
   });
 });
+
+describe("a player's pauses in their Buy-in record", () => {
+  const { settledAt: _settledAt, ...unsettled } = game;
+  const open: Game = { ...unsettled, status: "open" };
+  /** B pauses and resumes; A's pause is undone, then A pauses again and leaves while paused. */
+  const paused: LedgerEvent[] = [
+    { ...meta("e1", 0), type: "buy_in", playerId: "a", chips: 1000 },
+    { ...meta("e2", 0), type: "buy_in", playerId: "b", chips: 1000 },
+    { ...meta("p1", 30), type: "seat_pause", playerId: "b" },
+    { ...meta("p2", 50), type: "seat_resume", playerId: "b" },
+    { ...meta("p3", 60), type: "seat_pause", playerId: "a" },
+    { ...meta("p4", 61), type: "reversal", reversedEventId: "p3" },
+    { ...meta("p5", 70), type: "rebuy", playerId: "a", chips: 1000 },
+    { ...meta("p6", 80), type: "seat_pause", playerId: "a" },
+    { ...meta("p7", 90), type: "cash_out", playerId: "a", chips: 2000 },
+  ];
+
+  it("lists each pause and resume with its time, and moves no Buy-in", () => {
+    const { rows, held, timesBought } = buyInRecordOf(open, paused, "b");
+    expect(rows.map(({ action, at }) => [action, at / MIN])).toEqual([
+      ["sit", 0],
+      ["pause", 30],
+      ["resume", 50],
+    ]);
+    expect(rows.filter((row) => row.action !== "sit").every((row) => row.total === undefined)).toBe(
+      true,
+    );
+    expect({ held, timesBought }).toEqual({ held: 1000, timesBought: 1 });
+  });
+
+  it("shows an undone pause as undone, and still counts the Buy-ins as before", () => {
+    const { rows, held, left, timesBought } = buyInRecordOf(open, paused, "a");
+    expect(rows.map((row) => row.action)).toEqual(["sit", "pause", "pauseUndo", "add", "pause"]);
+    expect({ held, timesBought }).toEqual({ held: 2000, timesBought: 2 });
+    expect(left).toEqual({ chips: 2000, at: 90 * MIN });
+  });
+
+  it("reads a leave followed by an undone pause and a return as stepping away", () => {
+    const away: LedgerEvent[] = [
+      { ...meta("e1", 0), type: "buy_in", playerId: "a", chips: 1000 },
+      { ...meta("p1", 10), type: "seat_pause", playerId: "a" },
+      { ...meta("c1", 20), type: "cash_out", playerId: "a", chips: 1000 },
+      { ...meta("p2", 25), type: "reversal", reversedEventId: "p1" },
+      { ...meta("r1", 30), type: "reversal", reversedEventId: "c1" },
+    ];
+    const { rows, left } = buyInRecordOf(open, away, "a");
+    expect(rows.map((row) => row.action)).toEqual(["sit", "pause", "away", "pauseUndo", "return"]);
+    expect(left).toBeUndefined();
+  });
+});

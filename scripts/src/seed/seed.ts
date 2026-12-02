@@ -5,7 +5,13 @@
  * records' schemas apply as they do in the app. The secret key only makes and deletes the
  * accounts, and counts what is left.
  */
-import { type Currency, formatMoney, ORGANIZER_PLAYER_ID } from "@holdem-knight/core";
+import {
+  type Currency,
+  formatMoney,
+  type Game,
+  ORGANIZER_PLAYER_ID,
+  type PlayerChargeStatus,
+} from "@holdem-knight/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseRepository } from "@/data/supabase-repository";
 import { TERMS_VERSION } from "@/lib/terms";
@@ -25,6 +31,7 @@ import {
   futureBooks,
   hostBooks,
   hostFigure,
+  type LiveFigures,
   OTHER_HOST_GAMES,
   otherHostBooks,
   playerBooks,
@@ -176,6 +183,39 @@ async function assign(host: Signed, player: Signed) {
 const moneyIn = (currency: Currency) => (amount: number) =>
   formatMoney(amount as never, { currency, locale: "zh-CN", signDisplay: "exceptZero" });
 
+/** A game in progress with pauses: when each began and ended, and each player's charges then. */
+function liveEntry(game: Game, live: LiveFigures) {
+  const money = moneyIn(game.currency);
+  const minuteOf = (at: number) => Math.round((at - game.createdAt) / 60_000);
+  const status = ({ seatedMs, tableFee, wageParts }: PlayerChargeStatus) => ({
+    seatedMinutes: Math.floor(seatedMs / 60_000),
+    wage: money(wageParts.reduce((all, part) => all + part.amount, 0)),
+    tableFee: money(tableFee),
+  });
+  return {
+    note: "As `core` gave them at seededAt; minutes count from the game's start",
+    at: new Date(live.at).toISOString(),
+    pauses: Object.fromEntries(
+      Object.entries(live.pauses).map(([playerId, spans]) => [
+        playerId,
+        spans.map(({ from, to }) => ({
+          fromMinute: minuteOf(from),
+          from: new Date(from).toISOString(),
+          ...(to === undefined
+            ? { to: "still paused" }
+            : { toMinute: minuteOf(to), to: new Date(to).toISOString() }),
+        })),
+      ]),
+    ),
+    charges: Object.fromEntries(
+      live.statuses.map((s) => {
+        const without = live.withoutPauses.find(({ playerId }) => playerId === s.playerId);
+        return [s.playerId, { ...status(s), ...(without && { withoutPauses: status(without) }) }];
+      }),
+    ),
+  };
+}
+
 /** What a spec names a game's row by. */
 function gameEntry(owner: Pick<Account, "key">, seeded: SeededGame) {
   const { game, summary } = seeded;
@@ -205,6 +245,7 @@ function gameEntry(owner: Pick<Account, "key">, seeded: SeededGame) {
           .map(([part, amount]) => [part, money(amount)]),
       ),
     }),
+    ...(seeded.live && { live: liveEntry(seeded.game, seeded.live) }),
     marks: {
       owed: transfers.some(({ done, bad }) => !done && !bad),
       badDebt: transfers.some(({ done, bad }) => !done && bad === true),

@@ -36,3 +36,15 @@ export const undo = (target: LedgerEvent, minute: number): LedgerEvent => ({
   type: "reversal",
   reversedEventId: target.id,
 });
+
+export const pause = (playerId: string, minute: number): LedgerEvent => ({
+  ...meta(minute * MIN),
+  type: "seat_pause",
+  playerId,
+});
+
+export const resume = (playerId: string, minute: number): LedgerEvent => ({
+  ...meta(minute * MIN),
+  type: "seat_resume",
+  playerId,
+});

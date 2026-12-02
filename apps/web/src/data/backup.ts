@@ -14,7 +14,7 @@ import {
 import { z } from "zod";
 
 const FORMAT = "holdem-backup";
-const VERSION = 16;
+const VERSION = 17;
 
 const id = z.string().min(1);
 const money = z
@@ -240,6 +240,8 @@ const eventSchema = z.discriminatedUnion("type", [
     /** Added in version 14. */
     typedOver: z.literal(true).optional(),
   }),
+  /** Added in version 17 (ADR 0062). */
+  z.object({ ...eventBase, type: z.enum(["seat_pause", "seat_resume"]), playerId: id }),
 ]);
 
 const savedRuleSchema = z.object({

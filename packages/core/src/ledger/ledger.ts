@@ -2,6 +2,8 @@
  * Ledger derivations. The ledger only appends events (ADR 0005), and all balances are computed from them.
  * Results are in chips; use `chipsToCents` to display cash.
  */
+
+import { pausedSince } from "../charges/seat-time";
 import {
   type ChipEvent,
   type ChipRatio,
@@ -12,6 +14,7 @@ import {
   type Player,
   RAKE_PLAYER_ID,
   type RakeEvent,
+  type SeatPauseEvent,
   type StackSetEvent,
 } from "../domain";
 import { type Cents, multiply } from "../money";
@@ -19,6 +22,11 @@ import { comparePlayers, playerNameKey } from "../player";
 
 function isChipEvent(event: LedgerEvent): event is ChipEvent {
   return event.type === "buy_in" || event.type === "rebuy" || event.type === "cash_out";
+}
+
+/** A player's time paused or resumed (ADR 0062), which moves no chips. */
+function isSeatPause(event: LedgerEvent): event is SeatPauseEvent {
+  return event.type === "seat_pause" || event.type === "seat_resume";
 }
 
 function reversedEventIds(events: readonly LedgerEvent[]): Set<string> {
@@ -89,9 +97,11 @@ function liveStacks(events: readonly LedgerEvent[]): Map<string, number> {
     for (; events[index]?.occurredAt === occurredAt; index++) {
       const event = events[index];
       if (!event) break;
+      // A pause, a resume and their reversals change no stack
+      if (isSeatPause(event)) continue;
       if (event.type === "reversal") {
         const target = byId.get(event.reversedEventId);
-        if (target && target.type !== "reversal") {
+        if (target && target.type !== "reversal" && !isSeatPause(target)) {
           addChange(INSURANCE_PLAYER_ID, -insuranceOf(target.id));
           // Returning to the table brings back the chips they left with
           const change = target.type === "cash_out" ? target.chips : -(applied.get(target.id) ?? 0);
@@ -528,7 +538,11 @@ export function undoInsuranceHand(
 ): InsuranceUndo {
   const reversed = reversedEventIds(events);
   const ofHand = (e: LedgerEvent) =>
-    e.type !== "reversal" && e.type !== "rake" && e.handId === handId && !reversed.has(e.id);
+    e.type !== "reversal" &&
+    e.type !== "rake" &&
+    !isSeatPause(e) &&
+    e.handId === handId &&
+    !reversed.has(e.id);
   const last = events.findLastIndex(ofHand);
   if (last < 0) return NO_UNDO;
 
@@ -628,7 +642,11 @@ export type RecordKind =
   | "insurance_miss"
   | "insurance_undo"
   | "rake"
-  | "rake_undo";
+  | "rake_undo"
+  | "pause"
+  | "resume"
+  | "pause_undo"
+  | "resume_undo";
 
 /** One thing that happened in a game, as the organizer would describe it. */
 export interface RecordEntry {
@@ -643,10 +661,13 @@ export interface RecordEntry {
  * The ledger as a timeline, oldest first. A reversal has no meaning of its own to the organizer, so it
  * is named after what it did. Events one player wrote together become one entry: reversing 3 hands
  * and buying 1 again reads as removing 2. A reversal of an event already reversed, which two devices
- * offline can both write, did nothing and is left out, as the ledger counts it once.
+ * offline can both write, did nothing and is left out, as the ledger counts it once. So is a pause
+ * or resume that did nothing when written, and the undoing of one (ADR 0062); the entries of the
+ * others have no chips.
  */
 export function gameRecord(events: readonly LedgerEvent[]): RecordEntry[] {
   const byId = new Map(events.map((e) => [e.id, e]));
+  const changedPause = pauseChanges(events);
   const bought = new Map<string, number>();
   const entries: RecordEntry[] = [];
   const undone = new Set<string>();
@@ -655,6 +676,8 @@ export function gameRecord(events: readonly LedgerEvent[]): RecordEntry[] {
   while (index < events.length) {
     const occurredAt = events[index]?.occurredAt ?? 0;
     const buys = new Map<string, { id: string; added?: ChipEvent; reversed: number }>();
+    // After the seat changes written with them, as they count after those
+    const pauses: RecordEntry[] = [];
     const trackBuy = (id: string, playerId: string) => {
       const buy = buys.get(playerId) ?? { id, reversed: 0 };
       buys.set(playerId, buy);
@@ -672,8 +695,21 @@ export function gameRecord(events: readonly LedgerEvent[]): RecordEntry[] {
       }
 
       const { id } = event;
-      const { playerId, chips } = target;
       const undoing = event.type === "reversal";
+      if (isSeatPause(target)) {
+        if (!changedPause.has(target.id)) continue;
+        const resume = target.type === "seat_resume";
+        const kind = undoing
+          ? resume
+            ? "resume_undo"
+            : "pause_undo"
+          : resume
+            ? "resume"
+            : "pause";
+        pauses.push({ id, kind, playerId: target.playerId, chips: 0, occurredAt });
+        continue;
+      }
+      const { playerId, chips } = target;
       if (target.type === "insurance_buy" || target.type === "insurance_settle") {
         const settled = target.type === "insurance_settle";
         const result = settled && target.hit ? "insurance_hit" : "insurance_miss";
@@ -711,6 +747,28 @@ export function gameRecord(events: readonly LedgerEvent[]): RecordEntry[] {
         entries.push({ id, kind, playerId, chips: reversed - addedChips, occurredAt });
       }
     }
+    entries.push(...pauses);
   }
   return entries;
+}
+
+/**
+ * The pauses and resumes that changed whether their player was paused when they were written: read
+ * from the ledger up to each, with the seat changes written at the same time, which count first.
+ */
+function pauseChanges(events: readonly LedgerEvent[]): Set<string> {
+  const pauseIds = new Set(events.flatMap((e) => (isSeatPause(e) ? [e.id] : [])));
+  const changed = new Set<string>();
+  if (pauseIds.size === 0) return changed;
+  const touchesPause = (e: LedgerEvent) =>
+    isSeatPause(e) || (e.type === "reversal" && pauseIds.has(e.reversedEventId));
+  events.forEach((event, index) => {
+    if (!isSeatPause(event)) return;
+    const upTo = (last: number) =>
+      events.filter((e, i) => i <= last || (e.occurredAt === event.occurredAt && !touchesPause(e)));
+    const before = pausedSince(upTo(index - 1), event.playerId) !== undefined;
+    const after = pausedSince(upTo(index), event.playerId) !== undefined;
+    if (before !== after) changed.add(event.id);
+  });
+  return changed;
 }

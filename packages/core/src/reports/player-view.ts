@@ -127,10 +127,21 @@ function addsUp(
   );
 }
 
+/**
+ * Kinds of the record a player's copy leaves out for now: pauses and resumes (ADR 0062), which an
+ * older app could not read in a copy.
+ */
+const NOT_IN_COPIES: ReadonlySet<RecordEntry["kind"]> = new Set([
+  "pause",
+  "resume",
+  "pause_undo",
+  "resume_undo",
+]);
+
 /** The player's own entries of the game's record, oldest first, without whose they are. */
 function recordOf(record: readonly RecordEntry[], playerId: string): PlayerRecordEntry[] {
   return record
-    .filter((entry) => entry.playerId === playerId)
+    .filter((entry) => entry.playerId === playerId && !NOT_IN_COPIES.has(entry.kind))
     .map(({ id, kind, chips, occurredAt }) => ({ id, kind, chips, occurredAt }));
 }
 

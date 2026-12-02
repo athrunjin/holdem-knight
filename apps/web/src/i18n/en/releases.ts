@@ -2,6 +2,7 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.02.5": ["Pause one player’s time during a game."],
   "2026.12.02.4": [
     "Records written by a newer version now ask for an update; everything else keeps working.",
   ],

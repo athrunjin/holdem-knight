@@ -690,13 +690,48 @@ describe("backup file", () => {
     expect(parseBackup(text)).toEqual({ ok: false, issue: "invalid" });
   });
 
-  it("writes version 16, which an app that knows only version 15 calls newer", () => {
-    expect(JSON.parse(serializeBackup(data, 1)).version).toBe(16);
+  it("keeps a player's pauses and resumes, and their reversals", () => {
+    const [first] = data.ledgerEvents;
+    if (!first || first.type === "reversal") throw new Error("expected a player's event");
+    const at = { organizerId: first.organizerId, gameId: first.gameId };
+    const paused = {
+      ...data,
+      ledgerEvents: [
+        ...data.ledgerEvents,
+        { ...at, id: "pause-1", occurredAt: 50, type: "seat_pause", playerId: first.playerId },
+        { ...at, id: "resume-1", occurredAt: 60, type: "seat_resume", playerId: first.playerId },
+        { ...at, id: "undo-1", occurredAt: 70, type: "reversal", reversedEventId: "pause-1" },
+      ] as const,
+    };
+    expect(parseBackup(serializeBackup(paused, 1))).toEqual({ ok: true, data: paused });
+  });
+
+  it("reads a pause of a player in the backup, and rejects one of a player not in it", () => {
+    const [first] = data.ledgerEvents;
+    if (!first || first.type === "reversal") throw new Error("expected a player's event");
+    const pauseOf = (more: Record<string, unknown>) =>
+      edit((backup) => {
+        (backup.ledgerEvents as Record<string, unknown>[]).push({
+          id: "pause-1",
+          organizerId: first.organizerId,
+          gameId: first.gameId,
+          occurredAt: 50,
+          type: "seat_pause",
+          playerId: first.playerId,
+          ...more,
+        });
+      });
+    expect(parseBackup(pauseOf({})).ok).toBe(true);
+    expect(parseBackup(pauseOf({ playerId: "nobody" }))).toEqual({ ok: false, issue: "invalid" });
+  });
+
+  it("writes version 17, which an app that knows only version 16 calls newer", () => {
+    expect(JSON.parse(serializeBackup(data, 1)).version).toBe(17);
   });
 
   it("rejects backups from a newer version", () => {
     const text = edit((backup) => {
-      backup.version = 17;
+      backup.version = 18;
     });
     expect(parseBackup(text)).toEqual({ ok: false, issue: "newer-version" });
   });

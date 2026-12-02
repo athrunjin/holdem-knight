@@ -18,6 +18,10 @@ export const game = {
     timesBefore: "共",
     timesAfter: "次",
     boughtIn: "带入",
+    paused: "暂停",
+    resumed: "继续",
+    pauseUndone: "撤销暂停",
+    resumeUndone: "撤销继续",
   },
   chargeSettings: {
     enterAValidNumber: "请输入有效的数字",
@@ -218,6 +222,10 @@ export const game = {
     insuranceMissed: "保险未中",
     insuranceUndone: "撤销保险",
     rakeUndone: "撤销抽水",
+    paused: "暂停",
+    resumed: "继续",
+    pauseUndone: "撤销暂停",
+    resumeUndone: "撤销继续",
     gameLog: "牌局记录 (",
     showAPlayer: "查看玩家",
     allPlayers: "全部玩家",
@@ -226,6 +234,10 @@ export const game = {
   ledgerPlayers: {
     cashOutLeave: "结算并下桌",
     confirm: "确认结算",
+    pauseTime: "暂停计时",
+    resumeTime: "继续计时",
+    pauseShort: "暂停",
+    resumeShort: "继续",
     enterSBuyInsNow: (a: string | number, b: string | number) => `输入${a}的 Buy-in，现在 ${b} 个`,
     sChips: (a: string | number) => `${a}的筹码`,
     insure: "算保险",
@@ -297,6 +309,8 @@ export const game = {
     gameSummary: "对局总览",
     details: "明细",
     host: "组织者",
+    paused: "暂停",
+    nameWithTag: (a: string | number, b: string | number) => `${a}，${b}`,
   },
   saveGameConfigDialog: {
     saveGameSettings: "保存全局设置",
@@ -353,6 +367,7 @@ export const game = {
   chargeLines: {
     atTheTable: (a: string | number, b: string | number) => `在桌 ${a}${b}`,
     charged: (a: string | number) => ` · 计费 ${a}`,
+    paused: " · 暂停中",
     dealerWageHr: (a: string | number, b: string | number) => `工资 ${a}/时 × ${b}`,
     timeChargePlayer: (a: string | number) => `台费 ${a}/人`,
     timeChargePlayerMinShort: (a: string | number, b: string | number) =>
