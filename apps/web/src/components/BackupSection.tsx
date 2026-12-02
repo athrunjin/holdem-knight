@@ -159,7 +159,10 @@ export function BackupSection({
           />
         </span>
       </div>
-      {setAside && <p className="-mt-2 px-4 pb-3 text-xs text-muted">{text.leavesOut}</p>}
+      {/* Drawn up into the row above, it lets taps through to the export button under it */}
+      {setAside && (
+        <p className="pointer-events-none -mt-2 px-4 pb-3 text-xs text-muted">{text.leavesOut}</p>
+      )}
       <button
         type="button"
         disabled={busy}
