@@ -27,7 +27,6 @@ const kinds = ({
 
 export const me: Messages["me"] = {
   title: "Me",
-  version: (version) => `Hold’em Knight · dev ${version}`,
   header: {
     guest: "Guest",
     // Shorter than the Chinese, to keep the header on one row at 360px
@@ -59,6 +58,16 @@ export const me: Messages["me"] = {
   settings: {
     data: "Data",
     about: "About",
+  },
+  update: {
+    title: "Updates",
+    check: "Check",
+    checking: "Checking…",
+    latest: "Up to date",
+    available: "New version",
+    offline: "Needs a connection",
+    failed: "Couldn’t check",
+    whatsNew: "What’s new",
   },
   guestOnly: {
     body: "Records are kept on this device only. Signing in will keep your players and past games, and sync them across devices.",

@@ -6,9 +6,11 @@ import { CallTimeFloat } from "@/components/call-time/CallTimeFloat";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { isPlayedFromGames } from "@/lib/played-games";
+import { AppUpdateContext, useAppUpdateSource } from "./app-update";
 import { BooksGate } from "./BooksGate";
 import { NAV_ITEMS } from "./nav-items";
 import { UpdatePrompt } from "./UpdatePrompt";
+import { WhatsNewOnLoad } from "./WhatsNewOnLoad";
 
 const linkBase =
   "flex flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-muted transition-colors";
@@ -37,6 +39,8 @@ export function AppShell() {
   // out once here, so the dot and every page that tells it read one state
   const sync = useSyncViewSource();
   const unsent = sync !== undefined && sync.state !== "sent";
+  // The one service worker registration, read by the toast and the settings' 版本更新 row
+  const update = useAppUpdateSource();
 
   // Game details live under /games but still count as the Games tab
   const inGame = useLocation({ select: (location) => location.pathname.startsWith("/games") });
@@ -80,40 +84,43 @@ export function AppShell() {
 
   return (
     <SyncViewContext value={sync}>
-      <div className="min-h-dvh md:grid md:grid-cols-[96px_1fr]">
-        {/* Tablet and up: side navigation */}
-        <nav
-          aria-label={t.shell.nav.label}
-          className="sticky top-0 hidden h-dvh flex-col items-center gap-2 border-r border-line bg-surface pt-[max(1rem,env(safe-area-inset-top))] md:flex"
-        >
-          <img src="/favicon.svg" alt="" className="mb-4 size-10" />
-          {withStart(tabs("size-18 hover:bg-bg"), "size-18 hover:bg-bg")}
-        </nav>
+      <AppUpdateContext value={update}>
+        <div className="min-h-dvh md:grid md:grid-cols-[96px_1fr]">
+          {/* Tablet and up: side navigation */}
+          <nav
+            aria-label={t.shell.nav.label}
+            className="sticky top-0 hidden h-dvh flex-col items-center gap-2 border-r border-line bg-surface pt-[max(1rem,env(safe-area-inset-top))] md:flex"
+          >
+            <img src="/favicon.svg" alt="" className="mb-4 size-10" />
+            {withStart(tabs("size-18 hover:bg-bg"), "size-18 hover:bg-bg")}
+          </nav>
 
-        {/* Focus can rest on it, as where the refusal alert hands it on when it closes */}
-        <main
-          tabIndex={-1}
-          className="min-w-0 outline-none pt-[env(safe-area-inset-top)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-8"
-        >
-          <BooksGate>
-            <Outlet />
-          </BooksGate>
-        </main>
+          {/* Focus can rest on it, as where the refusal alert hands it on when it closes */}
+          <main
+            tabIndex={-1}
+            className="min-w-0 outline-none pt-[env(safe-area-inset-top)] pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-8"
+          >
+            <BooksGate>
+              <Outlet />
+            </BooksGate>
+          </main>
 
-        {/* Phone: bottom navigation */}
-        <nav
-          aria-label={t.shell.nav.label}
-          className={cn(
-            "fixed inset-x-0 bottom-0 z-10 grid border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
-            inGame ? "grid-cols-4" : "grid-cols-5",
-          )}
-        >
-          {withStart(tabs("h-16"), "h-16 justify-end gap-0.5 pb-2.5")}
-        </nav>
+          {/* Phone: bottom navigation */}
+          <nav
+            aria-label={t.shell.nav.label}
+            className={cn(
+              "fixed inset-x-0 bottom-0 z-10 grid border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden",
+              inGame ? "grid-cols-4" : "grid-cols-5",
+            )}
+          >
+            {withStart(tabs("h-16"), "h-16 justify-end gap-0.5 pb-2.5")}
+          </nav>
 
-        <CallTimeFloat />
-        <UpdatePrompt />
-      </div>
+          <CallTimeFloat />
+          <UpdatePrompt />
+          <WhatsNewOnLoad />
+        </div>
+      </AppUpdateContext>
     </SyncViewContext>
   );
 }

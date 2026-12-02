@@ -1,6 +1,7 @@
 {
   "name": "@holdem-knight/web",
   "version": "0.1.0",
+  "appVersion": "2026.12.02.2",
   "private": true,
   "license": "UNLICENSED",
   "type": "module",

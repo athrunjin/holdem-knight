@@ -8,6 +8,7 @@ import { legal } from "./legal";
 import { lib } from "./lib";
 import { me } from "./me";
 import { players } from "./players";
+import { releases } from "./releases";
 import { shell } from "./shell";
 import { tools } from "./tools";
 import { ui } from "./ui";
@@ -27,6 +28,7 @@ export const zh = {
   lib,
   me,
   players,
+  releases,
   shell,
   tools,
   ui,

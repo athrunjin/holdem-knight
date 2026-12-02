@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { AccountCard, GuestAccountCard, SignOutCard } from "@/components/account/AccountCard";
 import { MyRecords } from "@/components/account/MyRecords";
 import { SyncRow } from "@/components/account/SyncRow";
+import { UpdateRow, WhatsNewRow } from "@/components/account/UpdateRow";
 import { BackupSection } from "@/components/BackupSection";
 import { Page } from "@/components/Page";
 import { TextMenu } from "@/components/TextMenu";
@@ -80,8 +81,8 @@ function LinkRow({
 
 /**
  * What used to be at the foot of 我的, reached from the gear in its header: the account, the data
- * kept and its backups, the language, the terms, the way out and the version. The emblem leads
- * back to 我的, whose tab stays lit.
+ * kept and its backups, the language, the terms, updates and what they changed (the version shows
+ * under 版本更新), and the way out. The emblem leads back to 我的, whose tab stays lit.
  */
 function SettingsPage() {
   const session = useSession();
@@ -126,6 +127,8 @@ function SettingsPage() {
           <LinkRow to="/me/privacy" className="border-t border-line">
             {t.account.privacy}
           </LinkRow>
+          <UpdateRow className="border-t border-line" />
+          <WhatsNewRow className="border-t border-line" />
         </Group>
 
         {signedIn && (
@@ -133,8 +136,6 @@ function SettingsPage() {
             <SignOutCard />
           </div>
         )}
-
-        <p className="mt-6 text-center text-xs text-muted">{t.me.version(__APP_VERSION__)}</p>
       </div>
     </Page>
   );
