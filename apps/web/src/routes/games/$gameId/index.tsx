@@ -45,6 +45,7 @@ import { useLiveCharges } from "@/components/game/liveCharges";
 import { RakeDialog } from "@/components/game/RakeDialog";
 import { SettleDialog } from "@/components/game/SettleDialog";
 import { Modal } from "@/components/insurance/Modal";
+import { LockedGameLine, useGameLocked } from "@/components/layout/SetAsideNotice";
 import { Page } from "@/components/Page";
 import { useGame, useSaveGame } from "@/data/games";
 import { useInsuranceHands } from "@/data/insurance";
@@ -69,8 +70,9 @@ export const Route = createFileRoute("/games/$gameId/")({
 function GamePage() {
   const { gameId } = Route.useParams();
   const { data: game, isPending } = useGame(gameId);
+  const locked = useGameLocked(gameId);
 
-  if (isPending) return null;
+  if (isPending || locked === undefined) return null;
   if (!game) {
     return (
       <Page title={t.gamePages.ledger.game}>
@@ -81,7 +83,7 @@ function GamePage() {
       </Page>
     );
   }
-  return <GameLedger game={game} />;
+  return <GameLedger game={game} locked={locked} />;
 }
 
 /**
@@ -102,7 +104,11 @@ const settleClass =
 
 const HANDS_TITLE = { join: "Buy-in", edit: t.gamePages.ledger.adjustBuyIns } as const;
 
-function GameLedger({ game }: { game: Game }) {
+/**
+ * A game's table. One that holds records from a newer version (`locked`) shows its figures as this
+ * device has them, and nothing on it can be changed (ADR 0061).
+ */
+function GameLedger({ game, locked }: { game: Game; locked: boolean }) {
   const { id: gameId, currency, chipRatio, handChips, status } = game;
   const { data: events = [] } = useLedger(gameId);
   const { data: hands } = useInsuranceHands(gameId);
@@ -121,14 +127,17 @@ function GameLedger({ game }: { game: Game }) {
   // Off to begin with: folded cards already show what each player owes, behind 含费
   const [detailMode, setDetailMode] = useState(false);
 
-  const editable = status !== "settled";
+  const editable = status !== "settled" && !locked;
   // Set while the settle step saves and leaves, so the game is not taken straight back to the table
   const leavingToSettle = useRef(false);
   const resume = saveGame.mutate;
   // A game being settled goes back to the table by coming back to this page, however it got here
   useEffect(() => {
-    if (game.status === "settling" && !leavingToSettle.current) resume(resumeGame(game));
-  }, [game, resume]);
+    // Not a locked game, which takes no write here
+    if (game.status === "settling" && !leavingToSettle.current && !locked) {
+      resume(resumeGame(game));
+    }
+  }, [game, resume, locked]);
 
   const ledger = summarizeByPlayer(events);
   const seat = ledger.find((p) => p.playerId === INSURANCE_PLAYER_ID);
@@ -319,7 +328,9 @@ function GameLedger({ game }: { game: Game }) {
             saving={saveGame.isPending}
             onToggle={handleToggleTimer}
           />
+          {/* A locked game in play has no way to settle, and no results yet to view */}
           {people.length > 0 &&
+            !(locked && status === "open") &&
             (editable ? (
               <button type="button" onClick={handleSettle} className={settleClass}>
                 {t.gamePages.ledger.settle}
@@ -332,6 +343,7 @@ function GameLedger({ game }: { game: Game }) {
         </div>
       }
     >
+      {locked && <LockedGameLine className="mb-3" />}
       <GameHostLine game={game} />
       <GameTiles>
         <BuyInTile game={game} boughtChips={totals.boughtChips} />

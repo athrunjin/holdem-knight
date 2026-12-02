@@ -14,6 +14,7 @@ import {
 
 import type { BookList, Change } from "./account-database";
 import type { GameViews } from "./dexie-repository";
+import type { SetAsideRecord } from "./set-aside";
 import { StorageError } from "./supabase-repository";
 import type { Remote, Snapshot } from "./sync";
 
@@ -59,7 +60,7 @@ const BY_GAME = new Set<BookList>(["gameSummaries", "playerViews"]);
 export interface FakeServer extends Remote {
   readonly space: OrganizerId;
   /** What the space holds now, lists sorted by ID */
-  snapshot(): Required<Snapshot>;
+  snapshot(): Required<Omit<Snapshot, "setAside">>;
   /** Decides each call's fate, in the order calls come */
   fate: (call: Call) => Fate;
   /** Held before each call is done, so a test can let calls through one at a time */
@@ -70,6 +71,11 @@ export interface FakeServer extends Remote {
   readonly mostAtOnce: number;
   /** Set to have the players' copies fail to be read, as a pull then leaves them out */
   viewsUnreadable?: boolean;
+  /**
+   * Records a pull sets aside, as rows a newer version wrote would be (ADR 0061). They are kept
+   * out of what the pull returns: a test leaves them out of the space itself.
+   */
+  setAside?: SetAsideRecord[];
   /** Puts records in the space as another device would have */
   put(list: BookList, record: Identified): void;
 }
@@ -127,7 +133,7 @@ export function createFakeServer(space: OrganizerId): FakeServer {
     }
   }
 
-  function snapshot(): Required<Snapshot> {
+  function snapshot(): Required<Omit<Snapshot, "setAside">> {
     const sorted = (list: BookList) =>
       [...table(list).values()]
         .map((record) => structuredClone(record))
@@ -158,7 +164,8 @@ export function createFakeServer(space: OrganizerId): FakeServer {
     pull: () =>
       call({ kind: "pull" }, () => {
         const { playerViews, ...rest } = snapshot();
-        return server.viewsUnreadable ? rest : { ...rest, playerViews };
+        const read = server.viewsUnreadable ? rest : { ...rest, playerViews };
+        return server.setAside?.length ? { ...read, setAside: [...server.setAside] } : read;
       }),
     restore: (data) =>
       call({ kind: "restore" }, (): RestoreResult => {

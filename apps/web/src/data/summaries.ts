@@ -23,6 +23,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { chargeClock } from "@/lib/charges";
 import { gameDay } from "@/lib/game-day";
 import { repository } from ".";
+import { setAsideOf } from "./set-aside";
 
 const SUMMARIES_KEY = ["game-summaries"] as const;
 
@@ -167,16 +168,23 @@ export function useMarkTransfers() {
  * where they are missing, were cut from another summary or were written before copies held the
  * player's record, and gone with the summary. Copies are written again on their own, with the
  * summary left as it is.
+ *
+ * A game holding records this version cannot read is skipped whole (ADR 0061): its summary and
+ * copies are neither made nor removed, and a summary kept for it shows as it is, where the game
+ * itself can be read.
  */
 export async function currentSummaries(books: Repository = repository): Promise<GameSummary[]> {
-  const [games, kept, views] = await Promise.all([
+  const [games, kept, views, setAside] = await Promise.all([
     books.games.list(),
     books.gameSummaries.list(),
     // The copies are for players: reports never fail with them
     books.playerViews.list().catch(() => undefined),
+    setAsideOf(books),
   ]);
+  const { blocked, unreadable } = setAside;
   const byGame = new Map(kept.map((summary) => [summary.id, summary]));
-  const settled = games.filter((game) => game.status === "settled");
+  const settled = games.filter((game) => game.status === "settled" && !blocked.has(game.id));
+  const lockedKept = kept.filter(({ id }) => blocked.has(id) && !unreadable.has(id));
 
   // The clock each summary made here was made by, for its copies
   const clocks = new Map<string, ChargeClock>();
@@ -198,12 +206,15 @@ export async function currentSummaries(books: Repository = repository): Promise<
   const settledIds = new Set(settled.map(({ id }) => id));
   await Promise.all(
     kept
-      .filter(({ id }) => !settledIds.has(id))
+      .filter(({ id }) => !settledIds.has(id) && !blocked.has(id))
       .map(({ id }) => books.gameSummaries.remove(id).catch(() => undefined)),
   );
-  // The reports do not wait for the players' copies, which follow on their own
-  if (views) followViewsLater(books, { settled, summaries, views, clocks });
-  return summaries;
+  // The reports do not wait for the players' copies, which follow on their own. Where the last
+  // pull could not read the copies, none is written until one does (ADR 0061)
+  if (views && !setAside.copiesUnread) {
+    followViewsLater(books, { settled, summaries, views, clocks, blocked });
+  }
+  return lockedKept.length === 0 ? summaries : [...summaries, ...lockedKept];
 }
 
 interface Following {
@@ -212,6 +223,10 @@ interface Following {
   readonly summaries: readonly (GameSummary | undefined)[];
   readonly views: readonly PlayerGameView[];
   readonly clocks: ReadonlyMap<string, ChargeClock>;
+  /** Games holding records this version cannot read, whose copies are left as they are */
+  readonly blocked: ReadonlySet<string>;
+  /** The last pull could not read the copies: none is written */
+  readonly copiesUnread?: boolean;
 }
 
 /** The copies being brought up to date in a set of books, and whether to look again after. */
@@ -261,18 +276,19 @@ async function booksNow(
   books: Repository,
   clocks: ReadonlyMap<string, ChargeClock>,
 ): Promise<Following> {
-  const [games, kept, views] = await Promise.all([
+  const [games, kept, views, { blocked, copiesUnread }] = await Promise.all([
     books.games.list(),
     books.gameSummaries.list(),
     books.playerViews.list(),
+    setAsideOf(books),
   ]);
   const byGame = new Map(kept.map((summary) => [summary.id, summary]));
-  const settled = games.filter((game) => game.status === "settled");
+  const settled = games.filter((game) => game.status === "settled" && !blocked.has(game.id));
   const summaries = settled.map((game) => {
     const summary = byGame.get(game.id);
     return summary && isSummaryCurrent(game, summary) ? summary : undefined;
   });
-  return { settled, summaries, views, clocks };
+  return { settled, summaries, views, clocks, blocked, copiesUnread };
 }
 
 /** Waits until the players' copies of a set of books have been brought up to date. */
@@ -285,7 +301,11 @@ export async function viewsFollowed(books: Repository = repository) {
  * each game's ledger read when its turn comes and let go after, so that the first time after an
  * update does not hold every ledger at once, and removes those of games no longer settled.
  */
-async function followViews(books: Repository, { settled, summaries, views, clocks }: Following) {
+async function followViews(
+  books: Repository,
+  { settled, summaries, views, clocks, blocked, copiesUnread }: Following,
+) {
+  if (copiesUnread) return;
   const players = await books.players.list().catch(() => undefined);
   if (!players) return;
   const records = new Set(players.map(({ id }) => id));
@@ -301,7 +321,7 @@ async function followViews(books: Repository, { settled, summaries, views, clock
       : [];
   });
   const settledIds = new Set(settled.map(({ id }) => id));
-  const left = [...viewsByGame.keys()].filter((id) => !settledIds.has(id));
+  const left = [...viewsByGame.keys()].filter((id) => !settledIds.has(id) && !blocked.has(id));
 
   for (const { game, summary } of stale) {
     try {

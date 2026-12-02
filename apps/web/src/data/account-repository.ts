@@ -19,6 +19,17 @@ import {
 } from "./account-database";
 import { gameSummarySchema, playerGameViewSchema, recordSchemas } from "./backup";
 import { createDexieRepository, gameViews } from "./dexie-repository";
+import {
+  refuseBlocked,
+  refuseCopiesUnread,
+  refuseRestore,
+  refuseSetAsideRecord,
+  type SetAsideReader,
+  setAsideIds,
+  setAsideReader,
+  storedSetAside,
+  unreadableGames,
+} from "./set-aside";
 import { StorageError } from "./supabase-repository";
 
 type Collection = keyof typeof recordSchemas;
@@ -33,6 +44,15 @@ interface Hooks {
   restore(data: BackupData): Promise<RestoreResult>;
 }
 
+/** An account's books on this device, with what the last pull could not read (ADR 0061). */
+export interface AccountRepository extends Repository {
+  readonly setAside: SetAsideReader;
+}
+
+/** Whether a set of books is an account's on this device: a guest's never has records set aside. */
+export const isAccountRepository = (books: Repository): books is AccountRepository =>
+  "setAside" in books;
+
 /**
  * Account mode repository, written to the device first (ADR 0054). Pages read and write the
  * space's copy on this device, as a guest's books are; each write keeps, in the same transaction,
@@ -44,7 +64,7 @@ export function createAccountRepository(
   db: AccountDatabase,
   organizerId: OrganizerId,
   { changed, restore }: Hooks,
-): Repository {
+): AccountRepository {
   const local = createDexieRepository(db, organizerId);
 
   function assertOwned(entity: { readonly organizerId: OrganizerId }) {
@@ -83,9 +103,23 @@ export function createAccountRepository(
     return parsed.data as PlayerGameView;
   }
 
-  /** Writes to the copy and keeps the change to send, both or neither. */
-  async function write(tables: readonly Table[], change: Change, apply: () => Promise<unknown>) {
-    await db.transaction("rw", [...tables, db.outbox], async () => {
+  /**
+   * Writes to the copy and keeps the change to send, both or neither. A write to a game that holds
+   * records this version cannot read is refused in the same transaction, before anything is
+   * written (ADR 0061).
+   */
+  async function write(
+    tables: readonly Table[],
+    change: Change,
+    apply: () => Promise<unknown>,
+    gameIds: readonly string[] = [],
+  ) {
+    await db.transaction("rw", [...tables, db.outbox, db.meta], async () => {
+      await refuseBlocked(db, gameIds);
+      // The device's copy of a record set aside would replace the newer one
+      if (change.kind === "save") await refuseSetAsideRecord(db, change.list, change.record.id);
+      // Copies the last pull could not read may be newer than these
+      if (change.kind === "save" && change.list === "playerViews") await refuseCopiesUnread(db);
       await apply();
       await db.outbox.add({ keys: keysOf(change), change });
     });
@@ -100,8 +134,11 @@ export function createAccountRepository(
   async function remove(list: RemovableList, id: string) {
     const table = db[list] as unknown as Table<{ readonly organizerId: OrganizerId }, string>;
     let removed = false;
-    await db.transaction("rw", [table, db.outbox], async () => {
+    await db.transaction("rw", [table, db.outbox, db.meta], async () => {
       const there = await table.get(id);
+      await refuseBlocked(db, await gameOfRemoved(list, id, there));
+      await refuseSetAsideRecord(db, list, id);
+      if (list === "playerViews") await refuseCopiesUnread(db);
       const waiting = (await db.outbox.where("keys").equals(recordKey(list, id)).count()) > 0;
       if (there ? there.organizerId !== organizerId : !waiting) return;
       if (there) await table.delete(id);
@@ -112,11 +149,36 @@ export function createAccountRepository(
     if (removed) changed();
   }
 
+  /** The game a deletion is of: a summary's and a game's copies go by its ID, a hand names it. */
+  async function gameOfRemoved(list: RemovableList, id: string, there: unknown): Promise<string[]> {
+    if (list === "gameSummaries" || list === "playerViews") return [id];
+    if (list !== "insuranceHands") return [];
+    const gameId = (there as { gameId?: string } | undefined)?.gameId;
+    if (gameId !== undefined) return [gameId];
+    // One the device does not have may be one set aside, whose row names its game
+    const aside = (await storedSetAside(db)).find(
+      (r) => r.collection === "insuranceHands" && r.id === id,
+    );
+    return aside?.gameId === undefined ? [] : [aside.gameId];
+  }
+
+  /** Games whose own document the account holds in a form this version cannot read. */
+  async function unreadable(): Promise<Set<string>> {
+    return unreadableGames(await storedSetAside(db));
+  }
+
   /** A list of things saved under a name. */
   const saved = <C extends "insuranceRules" | "gameConfigs" | "oddsTables" | "chargeRules">(
     collection: C,
   ) => ({
-    list: local[collection].list as () => Promise<RecordOf<C>[]>,
+    // An older copy of one set aside is left out: the account holds a newer one (ADR 0061)
+    list: async () => {
+      const [records, hidden] = await Promise.all([
+        local[collection].list() as Promise<RecordOf<C>[]>,
+        setAsideIds(db, collection),
+      ]);
+      return hidden.size === 0 ? records : records.filter(({ id }) => !hidden.has(id));
+    },
     save: async (record: RecordOf<C>) => {
       const kept = checked(collection, record);
       const table = db[collection] as unknown as Table<RecordOf<C>, string>;
@@ -129,12 +191,20 @@ export function createAccountRepository(
 
   return {
     games: {
-      list: local.games.list,
-      get: local.games.get,
+      // A game the account holds in a form this version cannot read is on no list here, even
+      // where the device has an older copy of it (ADR 0061)
+      list: async () => {
+        const [games, hidden] = await Promise.all([local.games.list(), unreadable()]);
+        return hidden.size === 0 ? games : games.filter(({ id }) => !hidden.has(id));
+      },
+      get: async (id) => ((await unreadable()).has(id) ? undefined : local.games.get(id)),
       save: async (game) => {
         const record = checked("games", game);
-        await write([db.games], { kind: "save", list: "games", record }, () =>
-          db.games.put(record),
+        await write(
+          [db.games],
+          { kind: "save", list: "games", record },
+          () => db.games.put(record),
+          [record.id],
         );
       },
     },
@@ -151,7 +221,7 @@ export function createAccountRepository(
       ensure: async (player) => {
         const record = checked("players", player);
         let made = false;
-        const kept = await db.transaction("rw", db.players, db.outbox, async () => {
+        const kept = await db.transaction("rw", db.players, db.outbox, db.meta, async () => {
           const there = await db.players.get(record.id);
           if (there) {
             if (there.organizerId !== organizerId) {
@@ -159,6 +229,9 @@ export function createAccountRepository(
             }
             return there;
           }
+          // The account has it already, in a form this version cannot read: nothing is made or
+          // sent, as sending it could only find the newer one there (ADR 0061)
+          await refuseSetAsideRecord(db, "players", record.id);
           const change: Change = { kind: "ensure", record };
           await db.players.add(record);
           await db.outbox.add({ keys: keysOf(change), change });
@@ -173,14 +246,20 @@ export function createAccountRepository(
       listByGame: local.ledger.listByGame,
       append: async (event) => {
         const record = checked("ledgerEvents", event);
-        await write([db.ledgerEvents], { kind: "append", events: [record] }, () =>
-          db.ledgerEvents.add(record),
+        await write(
+          [db.ledgerEvents],
+          { kind: "append", events: [record] },
+          () => db.ledgerEvents.add(record),
+          [record.gameId],
         );
       },
       appendAll: async (events) => {
         const records = events.map((event) => checked("ledgerEvents", event));
-        await write([db.ledgerEvents], { kind: "append", events: records }, () =>
-          db.ledgerEvents.bulkAdd(records),
+        await write(
+          [db.ledgerEvents],
+          { kind: "append", events: records },
+          () => db.ledgerEvents.bulkAdd(records),
+          [...new Set(records.map(({ gameId }) => gameId))],
         );
       },
     },
@@ -189,8 +268,11 @@ export function createAccountRepository(
       listByGame: local.insuranceHands.listByGame,
       save: async (hand) => {
         const record = checked("insuranceHands", hand);
-        await write([db.insuranceHands], { kind: "save", list: "insuranceHands", record }, () =>
-          db.insuranceHands.put(record),
+        await write(
+          [db.insuranceHands],
+          { kind: "save", list: "insuranceHands", record },
+          () => db.insuranceHands.put(record),
+          [record.gameId],
         );
       },
       remove: (id) => remove("insuranceHands", id),
@@ -202,8 +284,11 @@ export function createAccountRepository(
       list: local.gameSummaries.list,
       save: async (summary) => {
         const record = checkedSummary(summary);
-        await write([db.gameSummaries], { kind: "save", list: "gameSummaries", record }, () =>
-          db.gameSummaries.put(record),
+        await write(
+          [db.gameSummaries],
+          { kind: "save", list: "gameSummaries", record },
+          () => db.gameSummaries.put(record),
+          [record.id],
         );
       },
       remove: (gameId) => remove("gameSummaries", gameId),
@@ -214,8 +299,11 @@ export function createAccountRepository(
       replace: async (gameId, views) => {
         const record = gameViews(organizerId, gameId, views.map(checkedView));
         if (record.views.length === 0) return remove("playerViews", gameId);
-        await write([db.playerViews], { kind: "save", list: "playerViews", record }, () =>
-          db.playerViews.put(record),
+        await write(
+          [db.playerViews],
+          { kind: "save", list: "playerViews", record },
+          () => db.playerViews.put(record),
+          [gameId],
         );
       },
       remove: (gameId) => remove("playerViews", gameId),
@@ -224,6 +312,8 @@ export function createAccountRepository(
       // What is on the device, sent or not
       exportAll: local.backup.exportAll,
       restore: async (data) => {
+        // Not while records are set aside: what it adds could belong to a locked game (ADR 0061)
+        await refuseRestore(db);
         // Checked here first, so a backup that is not this space's writes nothing at all
         const books = Object.fromEntries(
           COLLECTIONS.map((collection) => [
@@ -234,5 +324,6 @@ export function createAccountRepository(
         return restore(books);
       },
     },
+    setAside: setAsideReader(db),
   };
 }

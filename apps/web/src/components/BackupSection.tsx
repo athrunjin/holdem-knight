@@ -2,8 +2,9 @@ import { ForeignOrganizerError } from "@holdem-knight/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ChangeEvent, useCallback, useRef, useState } from "react";
 import { InfoButton } from "@/components/InfoButton";
-import { repository } from "@/data";
+import { repository, useSetAside } from "@/data";
 import { parseBackup, serializeBackup } from "@/data/backup";
+import { SetAsideRestoreError } from "@/data/set-aside";
 import { OnlineOnlyError } from "@/data/sync";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -80,6 +81,8 @@ export function BackupSection({
   const exporting = useBackupExport();
   const [importing, setImporting] = useState(false);
   const [imported, setStatus] = useState<Status>();
+  // Records a newer version wrote, which this device cannot read (ADR 0061)
+  const setAside = useSetAside().any;
   const busy = exporting.busy || importing;
   const status: Status | undefined = exporting.failed
     ? { tone: "error", text: exporting.failed }
@@ -122,17 +125,19 @@ export function BackupSection({
       setStatus({
         tone: "error",
         text:
-          error instanceof OnlineOnlyError
-            ? error.reason === "offline"
-              ? text.offline
-              : text.unsent(error.unsent)
-            : error instanceof ForeignOrganizerError
-              ? account
-                ? text.foreignAccount
-                : text.foreignGuest
-              : account
-                ? text.failedAccount
-                : text.failedGuest,
+          error instanceof SetAsideRestoreError
+            ? text.updateFirst
+            : error instanceof OnlineOnlyError
+              ? error.reason === "offline"
+                ? text.offline
+                : text.unsent(error.unsent)
+              : error instanceof ForeignOrganizerError
+                ? account
+                  ? text.foreignAccount
+                  : text.foreignGuest
+                : account
+                  ? text.failedAccount
+                  : text.failedGuest,
       });
     } finally {
       setImporting(false);
@@ -154,10 +159,22 @@ export function BackupSection({
           />
         </span>
       </div>
+      {/* Drawn up into the row above, it lets taps through to the export button under it */}
+      {setAside && (
+        <p className="pointer-events-none -mt-2 px-4 pb-3 text-xs text-muted">{text.leavesOut}</p>
+      )}
       <button
         type="button"
         disabled={busy}
-        onClick={() => fileInput.current?.click()}
+        onClick={() => {
+          // Refused before a file is chosen: what it adds could belong to a locked game
+          if (setAside) {
+            exporting.dismiss();
+            setStatus({ tone: "error", text: text.updateFirst });
+            return;
+          }
+          fileInput.current?.click();
+        }}
         className={cn(rowClass, "w-full border-t border-line")}
       >
         {text.restore}

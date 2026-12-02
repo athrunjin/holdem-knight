@@ -23,6 +23,7 @@ import {
 import { InsuranceSetup, ModeTitle } from "@/components/insurance/InsuranceHeader";
 import { InsuranceRecords } from "@/components/insurance/InsuranceRecords";
 import { configSourceOf, type InsuranceChoice } from "@/components/insurance/InsuranceSettings";
+import { LockedGameLine, useGameLocked } from "@/components/layout/SetAsideNotice";
 import { Page } from "@/components/Page";
 import { useGame, useSaveGame } from "@/data/games";
 import {
@@ -51,12 +52,17 @@ const chipText = (chips: number) => chips.toLocaleString("zh-CN");
 function InsurancePage() {
   const { gameId } = Route.useParams();
   const { data: game } = useGame(gameId);
+  const locked = useGameLocked(gameId);
 
-  if (!game) return null;
-  return <GameInsurance game={game} />;
+  if (!game || locked === undefined) return null;
+  return <GameInsurance game={game} locked={locked} />;
 }
 
-function GameInsurance({ game }: { game: Game }) {
+/**
+ * A game's insurance. One holding records from a newer version (`locked`) shows its records as
+ * this device has them, with no setup, calculator or step on them (ADR 0061).
+ */
+function GameInsurance({ game, locked }: { game: Game; locked: boolean }) {
   const { id: gameId, handChips, insurance, status } = game;
   const { data: events = [] } = useLedger(gameId);
   const { data: players = [] } = usePlayers();
@@ -65,7 +71,7 @@ function GameInsurance({ game }: { game: Game }) {
   const undoInsurance = useUndoInsurance(gameId);
 
   const navigate = Route.useNavigate();
-  const editable = status !== "settled";
+  const editable = status !== "settled" && !locked;
   const [mode, setMode] = useState<InsuranceMode>("cards");
   // A hand's insurance being worked out, while the settings above it must stay put
   const [underWay, setUnderWay] = useState(false);
@@ -183,6 +189,7 @@ function GameInsurance({ game }: { game: Game }) {
     >
       {/* Ends clear of the records line pinned below */}
       <div className="pb-11">
+        {locked && <LockedGameLine className="mb-3" />}
         {!insurance && (
           <p className="text-muted">{t.gamePages.insurance.insuranceIsOffForThisGame}</p>
         )}

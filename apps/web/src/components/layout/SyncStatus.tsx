@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { dayAndTime, useSyncView } from "@/components/account/SyncRow";
 import { useBackupExport } from "@/components/BackupSection";
 import { InfoButton } from "@/components/InfoButton";
-import { repository, retrySending } from "@/data";
+import { repository, retrySending, useSetAside } from "@/data";
 import type { SyncStatus as Status, StoppedAt } from "@/data/sync";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -49,6 +49,7 @@ function RefusedAlert({ status }: { status: Status }) {
   const backup = useBackupExport();
   const { reread } = backup;
   const code = status.stoppedAt?.code;
+  const setAside = useSetAside().any;
 
   // What is written meanwhile goes into the next export too. The first read is the hook's own
   const counted = useRef(status.pending);
@@ -80,6 +81,8 @@ function RefusedAlert({ status }: { status: Status }) {
         ))}
       </div>
       {backup.failed && <p className="mt-1 text-highlight">{backup.failed}</p>}
+      {/* The export reads the device's copy, which lacks what it set aside (ADR 0061) */}
+      {setAside && <p className="mt-1 text-xs text-muted">{t.me.backup.leavesOut}</p>}
       <div className="mt-4 flex justify-end gap-2">
         <button
           type="button"
@@ -104,26 +107,17 @@ function RefusedAlert({ status }: { status: Status }) {
 type Phase = "closed" | "opening" | "open" | "closing";
 
 /**
- * The refusal alert at the top of every page of an account's books (ADR 0054), once the account
- * has turned a change down, which stops the rest behind it. It opens in place and what is under it
- * moves with it; it stays put across pages, so it plays once on arrival. Nothing while records
- * only wait: the dot on 我的 says so. Nothing for a guest.
+ * A block at the top of every page of an account's books that opens in place by its grid row, so
+ * what is under it moves with it, and closes the same way backward; at once with motion turned
+ * down. It stays put across pages, so it plays once on arrival. Focus inside it as it closes is
+ * handed to the page rather than lost.
  */
-export function SyncStatus() {
-  // The one view the dot and 我的 read too, so the alert opens and closes with them
-  const view = useSyncView();
-  const refused = view?.state === "refused";
+export function TopAlert({ open, children }: { open: boolean; children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>("closed");
-  // The last status that was turned down, shown while the alert closes
-  const [shown, setShown] = useState<Status>();
   const alert = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (view?.refused) setShown(view);
-  }, [view]);
-
-  useEffect(() => {
-    if (refused) {
+    if (open) {
       setPhase((phase) =>
         phase === "open" || phase === "opening" ? phase : still() ? "open" : "opening",
       );
@@ -134,7 +128,7 @@ export function SyncStatus() {
       document.querySelector<HTMLElement>("main")?.focus({ preventScroll: true });
     }
     setPhase((phase) => (phase === "closed" ? phase : still() ? "closed" : "closing"));
-  }, [refused]);
+  }, [open]);
 
   // Opening starts folded and grows on the next frame, so the change can be seen
   useEffect(() => {
@@ -143,7 +137,7 @@ export function SyncStatus() {
     return () => cancelAnimationFrame(frame);
   }, [phase]);
 
-  if (phase === "closed" || !shown) return null;
+  if (phase === "closed") return null;
 
   return (
     <div
@@ -160,10 +154,34 @@ export function SyncStatus() {
       )}
     >
       <div className="min-h-0 overflow-hidden">
-        <div className="pt-3">
-          <RefusedAlert status={shown} />
-        </div>
+        <div className="pt-3">{children}</div>
       </div>
     </div>
+  );
+}
+
+/**
+ * The refusal alert at the top of every page of an account's books (ADR 0054), once the account
+ * has turned a change down, which stops the rest behind it. It opens in place and what is under it
+ * moves with it; it stays put across pages, so it plays once on arrival. Nothing while records
+ * only wait: the dot on 我的 says so. Nothing for a guest.
+ */
+export function SyncStatus() {
+  // The one view the dot and 我的 read too, so the alert opens and closes with them
+  const view = useSyncView();
+  const refused = view?.state === "refused";
+  // The last status that was turned down, shown while the alert closes
+  const [shown, setShown] = useState<Status>();
+
+  useEffect(() => {
+    if (view?.refused) setShown(view);
+  }, [view]);
+
+  if (!shown) return null;
+
+  return (
+    <TopAlert open={refused}>
+      <RefusedAlert status={shown} />
+    </TopAlert>
   );
 }

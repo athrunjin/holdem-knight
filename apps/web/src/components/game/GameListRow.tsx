@@ -6,9 +6,10 @@ import {
   playerResult,
 } from "@holdem-knight/core";
 import { Link } from "@tanstack/react-router";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Lock } from "lucide-react";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
+import { useSetAsideNow } from "@/components/layout/SetAsideNotice";
 import { useGameSummaries } from "@/data/summaries";
 import { localeTag, t } from "@/i18n";
 import { cn } from "@/lib/cn";
@@ -86,7 +87,17 @@ interface RowMark {
   readonly key: string;
   readonly label: string;
   readonly className: string;
+  /** Drawn in place of the word, which is then said to readers only */
+  readonly icon?: ReactNode;
 }
+
+/** The lock of a game that is read-only on this device (ADR 0061): muted, in the marks' form. */
+const LOCK_MARK: RowMark = {
+  key: "locked",
+  label: t.shell.setAside.lockMark,
+  className: "flex h-[13px] items-center bg-muted/15 px-1.5 text-muted",
+  icon: <Lock className="size-2.5" strokeWidth={2.25} aria-hidden />,
+};
 
 /** What a game's row shows, whichever face lists it. */
 interface RowFrameProps {
@@ -319,9 +330,16 @@ function GameRowFrame({
         // Small, in the corner over the line, the corner turning with the frame's: unsettled
         // first, then bad debts after it, or bad debts alone in its place
         <span className="absolute top-0 left-0 flex overflow-hidden rounded-tl-[0.6875rem] rounded-br-lg text-[9px] leading-[13px] font-medium">
-          {marks.map(({ key, label, className }) => (
+          {marks.map(({ key, label, className, icon }) => (
             <span key={key} className={className}>
-              {label}
+              {icon === undefined ? (
+                label
+              ) : (
+                <>
+                  {icon}
+                  <span className="sr-only">{label}</span>
+                </>
+              )}
             </span>
           ))}
         </span>
@@ -557,7 +575,10 @@ function GameRow({ game, fromIncome = false, playerId, back, deletable = false }
   const bad = hasBadDebt(summary);
   const revenue =
     summary && (playerId === undefined ? revenueOf(summary) : playerFigureOf(summary, playerId));
+  // A game holding records from a newer version is read-only here: marked, and not swiped aside
+  const locked = useSetAsideNow().locked.has(game.id);
   const marks: RowMark[] = [
+    ...(locked ? [LOCK_MARK] : []),
     ...(owed
       ? [{ key: "owed", label: t.gamePages.list.unsettled, className: UNSETTLED_MARK }]
       : []),
@@ -578,7 +599,7 @@ function GameRow({ game, fromIncome = false, playerId, back, deletable = false }
       showLabel={t.gamePages.list.showRevenue}
       hideLabel={t.gamePages.list.hideRevenue}
       pending={isPending && game.status === "settled"}
-      deletable={deletable ? game : undefined}
+      deletable={deletable && !locked ? game : undefined}
       link={(className, children) => (
         <Link
           // Only a game at the table opens on its table. The rest open on their results

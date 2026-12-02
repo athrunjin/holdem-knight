@@ -173,9 +173,11 @@ export function GuestImportCard() {
                   ? bring.error.reason === "offline"
                     ? text.offline
                     : text.unsent(bring.error.unsent)
-                  : failureOf(bring.error) === "refused"
-                    ? text.failedRefused
-                    : text.failedUnknown}
+                  : failureOf(bring.error) === "update"
+                    ? text.updateFirst
+                    : failureOf(bring.error) === "refused"
+                      ? text.failedRefused
+                      : text.failedUnknown}
               </p>
             )}
           </div>

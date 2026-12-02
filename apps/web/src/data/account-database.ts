@@ -18,6 +18,7 @@ import type {
 import Dexie, { type Table } from "dexie";
 
 import { BOOK_STORES, BOOK_STORES_8, type GameViews, type GuestDatabase } from "./dexie-repository";
+import type { SetAsideRecord } from "./set-aside";
 
 /** The records of each list that can be saved again under the same ID. */
 interface Saved {
@@ -70,12 +71,23 @@ export interface OutboxEntry {
   readonly refused?: Refusal;
 }
 
-/** What the device notes of its copy. */
-export interface MetaEntry {
-  readonly key: "pulled";
-  /** When the copy was last made to match the account */
-  readonly at: number;
-}
+/**
+ * What the device notes of its copy: when it was last made to match the account, and the records
+ * the account holds that this version could not read, as that pull found them (ADR 0061). The
+ * second is missing when there are none.
+ */
+export type MetaEntry =
+  | {
+      readonly key: "pulled";
+      /** When the copy was last made to match the account */
+      readonly at: number;
+    }
+  | { readonly key: "setAside"; readonly records: readonly SetAsideRecord[] }
+  /**
+   * The last pull could not read the players' copies at all, so which games have copies this
+   * version cannot read is not known: no copy is written until a pull reads them (ADR 0061)
+   */
+  | { readonly key: "copiesUnread" };
 
 export type AccountDatabase = GuestDatabase & {
   outbox: Table<OutboxEntry, number>;

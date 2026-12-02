@@ -20,6 +20,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toInitials } from "@/lib/pinyin";
 import { booksInUse, guestRepository, useBooks } from ".";
 import { isShown } from "./games";
+import { SetAsideRestoreError } from "./set-aside";
 import { StorageError } from "./supabase-repository";
 import { OnlineOnlyError } from "./sync";
 
@@ -303,9 +304,14 @@ async function copySummaries(
  * no answer came, so they were either all brought in or none were; trying again adds only what is
  * missing, so it never makes a second copy.
  */
-export type ImportFailure = "refused" | "unknown";
+export type ImportFailure = "refused" | "unknown" | "update";
 
+/**
+ * `update`: records a newer version wrote are set aside on this device, so nothing is brought in
+ * until it updates (ADR 0061): a game brought in before may be locked now.
+ */
 export function failureOf(error: unknown): ImportFailure {
+  if (error instanceof SetAsideRestoreError) return "update";
   // Never sent: no network, or records on the device still to send first (ADR 0054)
   if (error instanceof ForeignOrganizerError || error instanceof OnlineOnlyError) return "refused";
   if (!(error instanceof StorageError)) return "unknown";

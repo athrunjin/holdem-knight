@@ -22,6 +22,7 @@ import {
 } from "./accounts";
 import {
   C_RECORD_ID,
+  futureBooks,
   hostBooks,
   hostFigure,
   OTHER_HOST_GAMES,
@@ -314,5 +315,82 @@ export async function seed(clients: LocalClients, now = Date.now()): Promise<Sce
       ),
     ],
     counts: await countSeed(clients.admin),
+  };
+}
+
+export interface FutureScenario {
+  readonly note: string;
+  readonly seededAt: string;
+  readonly owner: "a";
+  /** Read-only on this version: a ledger event and an insurance hand it cannot read */
+  readonly locked: {
+    readonly id: string;
+    readonly link: string;
+    readonly name: string;
+    readonly options: readonly string[];
+    readonly events: readonly string[];
+    readonly futureEvent: string;
+    readonly futureHand: string;
+  };
+  /** Not on any list of this version: its status is one it does not know */
+  readonly unreadable: { readonly id: string; readonly link: string; readonly status: string };
+}
+
+/**
+ * Adds host A's records from a newer version, after the standard scenario (`seed`): `f1` through
+ * the app's repository, then its newer event and hand and the game `f2` as rows A's own client
+ * puts straight into the tables, past the app's checks, as a newer app would. Row-level security
+ * applies as it does in the app. Run again, it adds nothing twice.
+ */
+export async function seedFuture(clients: LocalClients, now = Date.now()): Promise<FutureScenario> {
+  const client = clients.app();
+  const signedIn = await client.auth.signInWithPassword({
+    email: HOST_A.email,
+    password: SEED_PASSWORD,
+  });
+  if (signedIn.error) {
+    throw new Error(`Host A cannot sign in (${signedIn.error.message}): run pnpm seed:local first`);
+  }
+  const owner = await client
+    .from("organizers")
+    .select("id")
+    .eq("owner_id", signedIn.data.user.id)
+    .single();
+  if (owner.error) throw new Error(`Host A's space: ${owner.error.message}`);
+  const space = owner.data.id as string;
+  const { f1, rows } = futureBooks(space, now);
+
+  const repository = createSupabaseRepository(client, space);
+  await repository.games.save(f1.game);
+  await repository.ledger.appendMissing(f1.events);
+  // f1 is there by now, so its rows can name it
+  for (const row of rows) {
+    const { error } = await client
+      .from(row.table)
+      .upsert(
+        { organizer_id: space, id: row.id, data: row.data },
+        { onConflict: "organizer_id,id", ignoreDuplicates: true },
+      );
+    if (error) throw new Error(`${row.table} ${row.id}: ${error.message}`);
+  }
+  await client.auth.signOut();
+
+  const [futureEvent, futureHand] = rows;
+  return {
+    note: "Local Supabase only. Made by `pnpm seed:local --future` after `pnpm seed:local`.",
+    seededAt: new Date(now).toISOString(),
+    owner: "a",
+    locked: {
+      id: f1.id,
+      link: `/games/${f1.id}`,
+      name: f1.name,
+      options: (["insurance", "wage", "tableFee", "rake"] as const).filter(
+        (option) => f1.game[option] !== undefined,
+      ),
+      events: f1.events.map(({ id }) => id),
+      futureEvent: futureEvent?.id ?? "",
+      futureHand: futureHand?.id ?? "",
+    },
+    unreadable: { id: "f2", link: "/games/f2", status: "future" },
   };
 }

@@ -7,6 +7,7 @@ import { Page } from "@/components/Page";
 import { retryBooks, useBooks } from "@/data";
 import type { UnreachableReason } from "@/data/books";
 import { t } from "@/i18n";
+import { SetAsideNotice, SetAsideProvider } from "./SetAsideNotice";
 import { SyncStatus } from "./SyncStatus";
 
 const buttonClass = "min-h-12 rounded-xl px-4 font-medium disabled:opacity-60";
@@ -141,7 +142,10 @@ export function BooksGate({ children }: { children: ReactNode }) {
     <Fragment key={books.key}>
       <ReadFailure account={books.mode === "account"} />
       {books.mode === "account" && <SyncStatus />}
-      {children}
+      <SetAsideProvider>
+        {books.mode === "account" && <SetAsideNotice />}
+        {children}
+      </SetAsideProvider>
     </Fragment>
   );
 }
