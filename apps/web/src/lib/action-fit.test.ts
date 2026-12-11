@@ -11,6 +11,10 @@ describe("the words on a seated player's 合计 line", () => {
     expect(nextActionFit(0, 160, 171, [])).toEqual({ fit: 0, needed: [] });
   });
 
+  it("counts buttons exactly as wide as the room as fitting", () => {
+    expect(nextActionFit(0, 171, 171, [])).toEqual({ fit: 0, needed: [] });
+  });
+
   it("takes the next step when the line is too short, and keeps the width it needed", () => {
     expect(nextActionFit(0, 228, 171, [])).toEqual({ fit: 1, needed: [228] });
     expect(nextActionFit(1, 202, 171, [228])).toEqual({ fit: 2, needed: [228, 202] });
