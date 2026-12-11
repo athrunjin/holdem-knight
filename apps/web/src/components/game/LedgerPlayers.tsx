@@ -17,6 +17,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import { Modal } from "@/components/insurance/Modal";
 import { MiniSwitch } from "@/components/MiniSwitch";
 import { t } from "@/i18n";
+import { ACTION_FITS, nextActionFit } from "@/lib/action-fit";
 import { type CardSort, DEFAULT_SORT, nextSort } from "@/lib/card-sort";
 import { breakable, formatSignedChips, netColor } from "@/lib/chips";
 import { cn } from "@/lib/cn";
@@ -105,9 +106,21 @@ const pillClass = "rounded-lg border px-2 py-1 text-xs font-medium";
  * 结算并下桌, which takes two taps. The first lights it: it lifts and grows a little, reads 确认结算
  * and fills with green that runs out from the right while it stays lit. The fill is a second copy
  * of the label, dark on green, cut back from the right, so the text changes color where the green
- * ends. The longer label holds the width, so lighting the button moves nothing beside it.
+ * ends. The label and 确认结算 both hold the width, so lighting the button moves nothing beside it.
+ * Where the line is short it reads its short label (Cash out).
  */
-function SettleButton({ armed, onClick }: { armed: boolean; onClick: () => void }) {
+function SettleButton({
+  armed,
+  short = false,
+  onClick,
+}: {
+  armed: boolean;
+  /** Only on a seated player's line, beside the pause button */
+  short?: boolean;
+  onClick: () => void;
+}) {
+  const words = t.game.ledgerPlayers;
+  const label = short ? words.cashOutShort : words.cashOutLeave;
   return (
     <button type="button" onClick={onClick} className="flex min-h-11 shrink-0 items-center">
       <span
@@ -118,18 +131,19 @@ function SettleButton({ armed, onClick }: { armed: boolean; onClick: () => void 
         )}
       >
         <span className="invisible col-start-1 row-start-1" aria-hidden>
-          {t.game.ledgerPlayers.cashOutLeave}
+          {label}
         </span>
-        <span className="col-start-1 row-start-1 text-center">
-          {armed ? t.game.ledgerPlayers.confirm : t.game.ledgerPlayers.cashOutLeave}
+        <span className="invisible col-start-1 row-start-1" aria-hidden>
+          {words.confirm}
         </span>
+        <span className="col-start-1 row-start-1 text-center">{armed ? words.confirm : label}</span>
         {armed && (
           <span
             aria-hidden
             style={{ animationDuration: `${ARMED_MS}ms` }}
             className="absolute -inset-px grid animate-drain place-items-center rounded-[inherit] bg-accent text-accent-text"
           >
-            {t.game.ledgerPlayers.confirm}
+            {words.confirm}
           </span>
         )}
       </span>
@@ -138,36 +152,28 @@ function SettleButton({ armed, onClick }: { armed: boolean; onClick: () => void 
 }
 
 /**
- * How much of the pause button's word there is room for: all of it, the short word (暂停, 继续), or
- * the icon alone, whose accessible name is still the full word.
- */
-type PauseFit = "full" | "short" | "icon";
-const PAUSE_FITS: readonly PauseFit[] = ["full", "short", "icon"];
-
-/**
  * 暂停计时, or 继续计时 in gold while the player's time is paused. It acts at once, with no
  * confirmation. While its write is being saved it keeps focus but takes no tap.
  */
 function PauseButton({
   paused,
   pending,
-  fit,
+  short,
   onClick,
 }: {
   paused: boolean;
   pending: boolean;
-  fit: PauseFit;
+  short: boolean;
   onClick: () => void;
 }) {
   const Icon = paused ? Play : Pause;
   const words = t.game.ledgerPlayers;
   const full = paused ? words.resumeTime : words.pauseTime;
-  const short = paused ? words.resumeShort : words.pauseShort;
+  const shortWord = paused ? words.resumeShort : words.pauseShort;
   return (
     <button
       type="button"
       aria-disabled={pending || undefined}
-      {...(fit === "icon" && { "aria-label": full })}
       onClick={() => {
         if (!pending) onClick();
       }}
@@ -177,14 +183,12 @@ function PauseButton({
         className={cn(
           pillClass,
           "flex items-center gap-1 whitespace-nowrap",
-          // As tall as the pill with a word in it
-          fit === "icon" && "min-h-[1.625rem]",
           paused ? "border-highlight text-highlight" : "border-line",
           pending && "opacity-60",
         )}
       >
         <Icon className="size-3 shrink-0" aria-hidden />
-        {fit === "full" ? full : fit === "short" ? short : null}
+        {short ? shortWord : full}
       </span>
     </button>
   );
@@ -194,8 +198,9 @@ function PauseButton({
  * The buttons on a seated player's 合计 line: 暂停计时 left of 结算并下桌, apart by more than the lit
  * button grows on each side, and clear of the amount by as much. Where the line cannot hold 合计,
  * both buttons and the amount, measured as laid out in the language in use, the pause button's
- * word shortens to 暂停 or 继续 before anything wraps, then to its icon alone where even that does
- * not fit. It takes the longer word back once the line is wide enough for it.
+ * word shortens to 暂停 or 继续 before anything wraps, then the settle button's label to its short
+ * one (`nextActionFit`). Both always keep a word. It takes the longer words back once the line is
+ * wide enough for them.
  */
 function PlayerActions({
   paused,
@@ -206,7 +211,8 @@ function PlayerActions({
   paused: boolean;
   pending: boolean;
   onPause: () => void;
-  settle: ReactNode;
+  /** The settle button, with its short label or not */
+  settle: (short: boolean) => ReactNode;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [fit, setFit] = useState(0);
@@ -227,27 +233,20 @@ function PlayerActions({
       const width =
         children.reduce((total, child) => total + child.offsetWidth, 0) +
         gap * Math.max(0, children.length - 1);
-      if (width > room && fit < PAUSE_FITS.length - 1) {
-        needed.current[fit] = width;
-        setFit(fit + 1);
-      } else if (fit > 0 && room >= (needed.current[fit - 1] ?? Number.POSITIVE_INFINITY)) {
-        setFit(fit - 1);
-      }
+      const next = nextActionFit(fit, width, room, needed.current);
+      needed.current = next.needed;
+      if (next.fit !== fit) setFit(next.fit);
     };
     check();
     const observer = new ResizeObserver(check);
     observer.observe(box);
     return () => observer.disconnect();
   }, [fit, paused]);
+  const step = ACTION_FITS[fit] ?? "full";
   return (
     <span ref={ref} className="flex min-w-0 flex-1 items-center justify-end gap-2 pr-1.5">
-      <PauseButton
-        paused={paused}
-        pending={pending}
-        fit={PAUSE_FITS[fit] ?? "full"}
-        onClick={onPause}
-      />
-      {settle}
+      <PauseButton paused={paused} pending={pending} short={step !== "full"} onClick={onPause} />
+      {settle(step === "shortBoth")}
     </span>
   );
 }
@@ -492,7 +491,13 @@ export function LedgerPlayers({
           paused={paused}
           pending={pausingId === playerId}
           onPause={() => onPause(playerId, !paused)}
-          settle={<SettleButton armed={playerId === armedId} onClick={() => settle(playerId)} />}
+          settle={(short) => (
+            <SettleButton
+              armed={playerId === armedId}
+              short={short}
+              onClick={() => settle(playerId)}
+            />
+          )}
         />
       ),
     };

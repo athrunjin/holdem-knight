@@ -233,6 +233,7 @@ export const game = {
   },
   ledgerPlayers: {
     cashOutLeave: "结算并下桌",
+    cashOutShort: "结算",
     confirm: "确认结算",
     pauseTime: "暂停计时",
     resumeTime: "继续计时",
