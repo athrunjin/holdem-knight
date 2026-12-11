@@ -218,10 +218,21 @@ function PlayerActions({
   const [fit, setFit] = useState(0);
   // The width each longer word took when it did not fit
   const needed = useRef<number[]>([]);
+  // The words the widths were measured with: pausing or resuming changes them
+  const measuredPaused = useRef(paused);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new word is measured again
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;
+    if (measuredPaused.current !== paused) {
+      // Widths taken with the other words say nothing about these: start again from the whole words
+      measuredPaused.current = paused;
+      needed.current = [];
+      if (fit !== 0) {
+        setFit(0);
+        return;
+      }
+    }
     const check = () => {
       const style = getComputedStyle(box);
       const room =
