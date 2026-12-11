@@ -72,15 +72,27 @@ The logo, icons and brand rules are in `docs/brand/README.md` (ADR 0021).
 - Every change to what the app shows goes through the visual review in `docs/design/review.md` after `pnpm check` and before it is handed over: in the preview at 360, 393 and 412px, then 768, 1024 and 1440px, dark, in Chinese and English, through its states and animations. Blockers are fixed first; the hand-over says what was reviewed, what was measured, what is left open and what was not looked at (ADR 0050).
 - A decision the organizer makes about how something looks that the guide does not have is added to the guide in the same pull request.
 
-## Review loop
+## Working with Superpowers
 
-`/gan-build "<what changed>" --max-iterations 3 --pass-threshold 8.0` runs the visual review as a loop of two agents (`.claude/agents`): a generator that builds from `gan-harness/spec.md` and an evaluator that reviews the running app through the Playwright MCP server of `.mcp.json`.
+Development sessions follow the Superpowers flow: brainstorming, a design, a plan, execution, verification before completion. Planning and coding happen in one session, which may hand tasks of its plan to subagents. Superpowers is a Claude Code plugin, enabled for this project on the organizer's machine in its local settings (not in git); its skills are named `superpowers:<name>`.
+
+- The whole flow is for anything that changes what the app shows, a rule in `core` or the database, and every new feature.
+  A typo or wording fix, a one- or two-line bug fix whose cause is clear, documents and dependency bumps skip brainstorming and the plan, but a bug is still traced to its cause first (`systematic-debugging`), `core` still gets its test first, and `pnpm check` still passes before the hand-over. When unsure, use the whole flow.
+- Designs go in `local/superpowers/specs/` and plans in `local/superpowers/plans/`, never in git: the repository is public.
+- Before starting any subagent, list how many, what each does and the model for each, and wait for the organizer's confirmation. Agreeing to a visual review covers its evaluator rounds.
+- Finishing a branch means pushing it and opening a pull request. Never merge to `main` and never delete a branch or a worktree; the organizer merges.
+- Brainstorming's visual companion starts with `SUPERPOWERS_DISABLE_TELEMETRY=1`, listens on 127.0.0.1 only and is started without `--open` unless asked.
+- Install or update nothing, and leave `.claude/settings.local.json` alone; `superpowers:diagnosing-superpowers` is denied there on purpose.
+
+## Visual review
+
+A change to what the app shows gets a browser review by a second agent that did not write it: `gan-evaluator` (`.claude/agents`) runs `docs/design/review.md` on the running app through the Playwright MCP server of `.mcp.json`, grades its findings and scores the change.
 
 - For changes to what the app shows only. Rules in `core`, the database and tooling are held by tests and review, not by a score.
-- The spec is written first, from the plan the organizer agreed to; the loop has no planner and does not invent scope.
-- It runs on a branch, never on `main`, one loop at a time on a machine: the preview port 5174 and the local Supabase are shared.
-- The evaluator's findings never change a figure or a rule of `core`; a conflict is reported, not settled by the loop.
-- The session that runs the loop starts the dev server, seeds the browser's data and runs `pnpm check` again at the end; the agents do neither.
+- The session that built the change does the setup: `gan-harness/spec.md` from the plan the organizer agreed to (what changed, the pages, states and widths to review, "Done when" lines; no spec, no review), the folders `gan-harness/feedback`, `screenshots` and `seed`, screenshots of the spec's pages at 393px before the first change (`gan-harness/screenshots/before-*.png`, or `pnpm capture:before` below), the dev server on 5174, and the data, seeded in the Playwright browser on `http://handflow.localhost:5174` only (a backup to restore is copied to `gan-harness/seed/` first). The evaluator does not invent scope, start the server or run `pnpm check`.
+- Each round the session starts the evaluator with the round number; it writes `gan-harness/feedback/feedback-NNN.md`, and the session fixes what it lists. At most 3 rounds; a pass is a weighted score of 8.0 or more with no Blocker open, and two rounds past stage 1 without a better score end it. After the last round the session runs `pnpm check` again and stops the dev server.
+- It runs on a branch, never on `main`, one review at a time on a machine: the preview port 5174 and the local Supabase are shared.
+- The evaluator's findings never change a figure or a rule of `core`; a conflict is reported to the organizer, not settled by the review.
 - A new worktree asks once whether to use the Playwright server of `.mcp.json`. A person answers that; a session started unattended waits on it.
 - A pass is not acceptance. The pull request still says what was reviewed and what was not, and the organizer reads the preview on a phone.
 

@@ -18,7 +18,7 @@ It sits beside `pnpm check`, which cannot see a page. `pnpm check` says the chan
 
 A change with nothing to see (rules in `core`, the database, tooling, documents) skips steps 4 to 7 and says so.
 
-Step 4 can be run as a loop by a second agent that did not write the code: `/gan-build` starts a generator and an evaluator, the evaluator runs this review on the running app through Playwright and grades its findings, and the generator fixes them until the score passes with no blocker open. The agents are in `.claude/agents`. Its report feeds step 5; it does not replace step 6.
+Step 4 can be run by a second agent that did not write the code: the session that built the change starts the evaluator in `.claude/agents`, which runs this review on the running app through Playwright, grades its findings and scores the change; the session fixes them and starts it again, for at most three rounds, until the score passes with no blocker open. How it is started is in the project's `CLAUDE.md`. Its feedback feeds step 5; it does not replace step 6.
 
 ## How to review
 
