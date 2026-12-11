@@ -1,8 +1,8 @@
 # Notice
 
-`.claude/agents/gan-generator.md`, `.claude/agents/gan-evaluator.md` and `.claude/commands/gan-build.md` are
-adapted from https://github.com/affaan-m/ECC at commit 4adeee6732a12d1540f49a4d50a38ce8c97f9a53, rewritten for
-this repository's rules and its visual review. The original files are under the MIT License:
+`.claude/agents/gan-evaluator.md` is adapted from https://github.com/affaan-m/ECC at commit
+4adeee6732a12d1540f49a4d50a38ce8c97f9a53, rewritten for this repository's rules and its visual review. The original
+file is under the MIT License:
 
 MIT License
 
