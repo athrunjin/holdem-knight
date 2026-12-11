@@ -240,6 +240,7 @@ export const game: Messages["game"] = {
   },
   ledgerPlayers: {
     cashOutLeave: "Cash out & leave",
+    cashOutShort: "Cash out",
     confirm: "Confirm",
     pauseTime: "Pause time",
     resumeTime: "Resume time",
