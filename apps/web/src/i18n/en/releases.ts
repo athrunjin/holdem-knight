@@ -3,7 +3,7 @@ import type { Messages } from "../zh";
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
   "2026.12.11.1": [
-    "On narrow screens in English, the pause button shows a word again, not only its icon.",
+    "On narrow screens in English, the pause button shows a word again, not only its icon; where that is tight, Cash out & leave reads Cash out.",
   ],
   "2026.12.02.6": ["Fixed: chips were counted wrong when the same record was taken back twice."],
   "2026.12.02.5": ["Pause one player’s time during a game."],
