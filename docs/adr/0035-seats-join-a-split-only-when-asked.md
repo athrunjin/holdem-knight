@@ -1,6 +1,6 @@
 # 0035. Seats join a split only when asked
 
-- Status: Accepted
+- Status: Superseded in part by [0064](0064-a-split-stops-at-zero-and-the-seats-take-the-rest.md)
 - Date: 2026-11-19
 
 ## Context

@@ -101,8 +101,9 @@ export function settleBooks(
 /**
  * Raised when the way summaries are worked out or kept changes, so the ones kept are made again.
  * 2: an account's summaries had been kept without when a transfer was made and its bad debt.
+ * 3: a split difference could move a player past 0 (ADR 0064).
  */
-const SUMMARY_VERSION = 2;
+const SUMMARY_VERSION = 3;
 
 /**
  * What of a settled game its summary depends on, besides the ledger, which a settled game no

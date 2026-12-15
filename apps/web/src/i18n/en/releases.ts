@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.16.2": [
+    "Fixed: splitting a difference by win or loss could take too much and leave a winner paying. It now stops at 0, and insurance or rake takes the rest.",
+  ],
   "2026.12.16.1": [
     "Fixed: a game went missing from its players’ own results once the host had marked a few transfers.",
   ],
