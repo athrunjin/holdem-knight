@@ -39,7 +39,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0032](0032-insurance-covers-priced-by-payout.md) | Insurance covers priced by what they pay, and a rule that keeps its odds table | Accepted |
 | [0033](0033-tie-cards-sold-as-their-own-cover.md) | Tie cards sold as a cover of their own | Accepted |
 | [0034](0034-rake-as-a-seat-with-no-buy-in.md) | Rake as a seat with no Buy-in | Accepted |
-| [0035](0035-seats-join-a-split-only-when-asked.md) | Seats join a split only when asked | Accepted |
+| [0035](0035-seats-join-a-split-only-when-asked.md) | Seats join a split only when asked | Superseded in part by 0064 |
 | [0036](0036-rake-rules-and-pot-records.md) | Rake rules with a cap and rounding, and the pot kept with each rake | Superseded in part by 0039 |
 | [0037](0037-insurance-prices-rounded-to-the-smallest-chip.md) | Insurance prices rounded to the smallest chip | Accepted |
 | [0038](0038-game-configs-follow-saved-configs.md) | Game configs follow the saved configs they are made of | Accepted |
@@ -68,6 +68,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0061](0061-records-from-a-newer-version-are-set-aside.md) | Records from a newer version are set aside: reads are tolerant, writes are strict | Accepted |
 | [0062](0062-a-players-pause-is-the-clock-paused-for-one-player.md) | A player's pause is the game clock paused for that one player | Accepted |
 | [0063](0063-a-players-copy-keeps-a-digest-of-its-basis.md) | A player's copy keeps a digest of its summary's basis | Accepted |
+| [0064](0064-a-split-stops-at-zero-and-the-seats-take-the-rest.md) | A split stops at 0, and the seats take the rest | Accepted |
 
 ## Template
 

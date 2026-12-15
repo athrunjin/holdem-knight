@@ -348,6 +348,102 @@ describe("settlementOutcome", () => {
     expect(netOf(nets, "b")).toBe(0);
   });
 
+  it("leaves the rest of a split to a seat on that side once the players are at 0", () => {
+    // Winners 10 and the rake 100, with 90 too much
+    const winning = [ledger("a", 100, 110), ledger("b", 100, 80), ledger(RAKE_PLAYER_ID, 0, 100)];
+    const won = settlementOutcome(winning, oneToOne, "split");
+    expect(won.difference).toBe(9000);
+    expect(won.unresolved).toBe(0);
+    expect(netOf(won.nets, "a")).toBe(0);
+    expect(netOf(won.nets, RAKE_PLAYER_ID)).toBe(2000);
+    expect(netOf(won.nets, "b")).toBe(-2000);
+    // Losers 10 and the insurance seat 100, with 90 too little
+    const losing = [
+      ledger("a", 100, 90),
+      ledger("b", 100, 120),
+      ledger(INSURANCE_PLAYER_ID, 100, 0),
+    ];
+    const lost = settlementOutcome(losing, oneToOne, "split");
+    expect(netOf(lost.nets, "a")).toBe(0);
+    expect(netOf(lost.nets, INSURANCE_PLAYER_ID)).toBe(-2000);
+    expect(netOf(lost.nets, "b")).toBe(2000);
+  });
+
+  it("goes to a seat left out only after the one asked in, and to both in proportion", () => {
+    // Winner 10, the rake 30 and the insurance 60, with 70 too much
+    const players = [
+      ledger("a", 100, 110),
+      ledger("b", 100, 70),
+      ledger(RAKE_PLAYER_ID, 0, 30),
+      ledger(INSURANCE_PLAYER_ID, 0, 60),
+    ];
+    const one = settlementOutcome(players, oneToOne, "split", { rakeInSplit: true }).nets;
+    expect(netOf(one, "a")).toBe(0);
+    expect(netOf(one, RAKE_PLAYER_ID)).toBe(0);
+    expect(netOf(one, INSURANCE_PLAYER_ID)).toBe(3000);
+    const neither = settlementOutcome(players, oneToOne, "split").nets;
+    expect(netOf(neither, "a")).toBe(0);
+    expect(netOf(neither, RAKE_PLAYER_ID)).toBe(1000);
+    expect(netOf(neither, INSURANCE_PLAYER_ID)).toBe(2000);
+  });
+
+  it("leaves a seat alone while the players can take the whole difference", () => {
+    // Winner 90 and the rake 100, with exactly 90 too much
+    const players = [ledger("a", 100, 190), ledger("b", 100, 0), ledger(RAKE_PLAYER_ID, 0, 100)];
+    const { nets } = settlementOutcome(players, oneToOne, "split");
+    expect(netOf(nets, "a")).toBe(0);
+    expect(netOf(nets, RAKE_PLAYER_ID)).toBe(10_000);
+  });
+
+  it("moves no one past 0 or further out, and a seat left out only when those asked are at 0", () => {
+    const chips = fc.integer({ min: 0, max: 5000 });
+    const rows = fc.array(fc.tuple(chips, chips), { minLength: 1, maxLength: 8 });
+    fc.assert(
+      fc.property(
+        rows,
+        fc.tuple(chips, chips),
+        chips,
+        ratios,
+        fc.boolean(),
+        fc.boolean(),
+        (people, [staked, returned], raked, ratio, insuranceInSplit, rakeInSplit) => {
+          const players = [
+            ...people.map(([bought, out], i) => ledger(`p${i}`, bought, out)),
+            ledger(INSURANCE_PLAYER_ID, staked, returned),
+            ledger(RAKE_PLAYER_ID, 0, raked),
+          ];
+          const before = settlementOutcome(players, ratio, undefined).nets;
+          const { nets, difference, unresolved } = settlementOutcome(players, ratio, "split", {
+            insuranceInSplit,
+            rakeInSplit,
+          });
+          expect(sum(nets.map((p) => p.net))).toBe(0);
+          expect(unresolved).toBe(0);
+          const leftOut = (id: string) =>
+            (id === INSURANCE_PLAYER_ID && !insuranceInSplit) ||
+            (id === RAKE_PLAYER_ID && !rakeInSplit);
+          for (const { playerId, net } of before) {
+            const after = netOf(nets, playerId) ?? Number.NaN;
+            // On the side they were on, or at 0, and no further from it
+            expect(after * net).toBeGreaterThanOrEqual(0);
+            expect(Math.abs(after)).toBeLessThanOrEqual(Math.abs(net));
+          }
+          const seatMoved = before.some(
+            ({ playerId, net }) => leftOut(playerId) && netOf(nets, playerId) !== net,
+          );
+          if (seatMoved) {
+            for (const { playerId, net } of before) {
+              if (net * difference > 0 && !leftOut(playerId)) {
+                expect(Math.abs(netOf(nets, playerId) ?? Number.NaN)).toBe(0);
+              }
+            }
+          }
+        },
+      ),
+      { numRuns: 500 },
+    );
+  });
+
   it("has the organizer pay an excess", () => {
     const { nets } = settlementOutcome(excess, oneToOne, "organizer");
     expect(netOf(nets, ORGANIZER_COLLECTOR)).toBe(-30_000);

@@ -180,6 +180,26 @@ describe("gameSummary", () => {
     ]);
   });
 
+  it("has the rake give up only what the players cannot of a split difference", () => {
+    const events = [
+      buy("a", 0, 1000),
+      buy("b", 0, 1000),
+      rake(1000),
+      leave("a", 60, 1100),
+      leave("b", 60, 800),
+    ];
+    const summary = gameSummary(game({ imbalanceHandling: "split" }), events, context);
+    expect(summary.difference).toBe(90_000);
+    expect(summary.income.rake).toBe(20_000);
+    expect(summary.players.map((p) => [p.playerId, p.share, p.total])).toEqual([
+      ["a", -10_000, 0],
+      ["b", 0, -20_000],
+    ]);
+    expect(summary.transfers).toEqual([
+      { from: "b", to: ORGANIZER_PLAYER_ID, amount: 20_000, done: false },
+    ]);
+  });
+
   it("lists the transfers of the game's plan with the ones marked as made", () => {
     const base = game({ wage: { hourly: cents(6000) } });
     const { transfers } = settleBooks(base, played(), clock);
@@ -217,8 +237,10 @@ describe("isSummaryCurrent", () => {
   });
 
   it("ends for a summary kept by an earlier version of how summaries are made", () => {
-    const earlier = { ...summary, basis: JSON.stringify([1, SETTLED_AT, null, []]) };
-    expect(isSummaryCurrent(game(), earlier)).toBe(false);
+    for (const version of [1, 2]) {
+      const earlier = { ...summary, basis: JSON.stringify([version, SETTLED_AT, null, []]) };
+      expect(isSummaryCurrent(game(), earlier)).toBe(false);
+    }
   });
 
   it("does not depend on the order the marks were made in", () => {

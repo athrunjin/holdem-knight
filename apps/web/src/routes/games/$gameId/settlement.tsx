@@ -301,7 +301,8 @@ function SettlementResult({
   /**
    * A seat's share of a split, which the organizer switches on. Off, it is struck through with no
    * amount, since the seat takes no share. Only a seat on the side being split has the line. A seat
-   * that has to share, with no player on its side, shows its share and cannot be switched off.
+   * that has to share, as the players on its side cannot take all of the difference, shows its
+   * share and cannot be switched.
    */
   function seatSplitLine(
     seatId: string,

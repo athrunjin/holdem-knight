@@ -77,7 +77,10 @@ export interface SettlementOutcome {
   readonly unresolved: Cents;
 }
 
-/** Which seats take a share of a difference split by win or loss. Both stay out unless set. */
+/**
+ * Which seats take a share of a difference split by win or loss beside the players. One not set
+ * stays out unless the others cannot take all of it.
+ */
 export interface SplitSeats {
   readonly insuranceInSplit?: boolean;
   readonly rakeInSplit?: boolean;
@@ -86,7 +89,9 @@ export interface SplitSeats {
 /**
  * Takes the difference off the side that is too large, in proportion to each player's result.
  * With 200 too much, winners of 3000 and 1000 give up 150 and 50. With too little, losers pay less.
- * The insurance and rake seats take a share only when asked to, or when no player is on their side.
+ * The insurance and rake seats take a share only when asked to, or for what is left once everyone
+ * asked is at 0, so no one is moved past 0 (ADR 0064). That always covers it: the difference is
+ * never more than its whole side.
  */
 function splitDifference(
   raw: readonly PlayerNet[],
@@ -97,16 +102,25 @@ function splitDifference(
   const onSide = raw.filter((p) => p.net * sign > 0);
   const left = (id: string) =>
     (id === INSURANCE_PLAYER_ID && !insuranceInSplit) || (id === RAKE_PLAYER_ID && !rakeInSplit);
-  const asked = onSide.filter((p) => !left(p.playerId));
-  const side = asked.length === 0 ? onSide : asked;
   const shares = new Map<string, Cents>();
-  allocate(
-    cents(Math.abs(difference)),
-    side.map((p) => Math.abs(p.net)),
-  ).forEach((share, i) => {
-    const player = side[i];
-    if (player) shares.set(player.playerId, share);
-  });
+  let rest = Math.abs(difference);
+  // Those asked first, then the seats left out
+  for (const side of [
+    onSide.filter((p) => !left(p.playerId)),
+    onSide.filter((p) => left(p.playerId)),
+  ]) {
+    const sizes = side.map((p) => Math.abs(p.net));
+    const taken = Math.min(
+      rest,
+      sizes.reduce((total, size) => total + size, 0),
+    );
+    if (taken === 0) continue;
+    allocate(cents(taken), sizes).forEach((share, i) => {
+      const player = side[i];
+      if (player) shares.set(player.playerId, share);
+    });
+    rest -= taken;
+  }
   return raw.map(({ playerId, net }) => ({
     playerId,
     net: cents(net - sign * (shares.get(playerId) ?? ZERO)),
