@@ -59,7 +59,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0052](0052-sign-in-with-google-and-a-first-entry-agreement.md) | Sign-in with Google, and agreeing to the terms on first entry | Accepted |
 | [0053](0053-guest-records-brought-into-an-account.md) | A guest's records are brought into an account as a copy, when the person asks | Accepted |
 | [0054](0054-account-books-written-to-the-device-first.md) | An account's books are written to the device first and sent after | Accepted |
-| [0055](0055-a-copy-of-each-game-for-each-player.md) | A settled game keeps a copy for each player in it, read by the account linked to the record | Superseded in part by 0057 |
+| [0055](0055-a-copy-of-each-game-for-each-player.md) | A settled game keeps a copy for each player in it, read by the account linked to the record | Superseded in part by 0057 and 0063 |
 | [0056](0056-a-record-assigned-to-an-account-by-its-code.md) | A record is assigned to an account by the account's code, and linked once the account confirms | Accepted |
 | [0057](0057-a-players-copy-carries-their-card.md) | A player's copy of a game carries their card from the settlement page | Accepted |
 | [0058](0058-a-players-games-from-other-hosts-are-read-online.md) | A player's games from other hosts are read online, outside the books | Accepted |
@@ -67,6 +67,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0060](0060-a-deleted-game-is-a-status-kept-and-not-shown.md) | A deleted game is a status of its document, kept and not shown | Accepted |
 | [0061](0061-records-from-a-newer-version-are-set-aside.md) | Records from a newer version are set aside: reads are tolerant, writes are strict | Accepted |
 | [0062](0062-a-players-pause-is-the-clock-paused-for-one-player.md) | A player's pause is the game clock paused for that one player | Accepted |
+| [0063](0063-a-players-copy-keeps-a-digest-of-its-basis.md) | A player's copy keeps a digest of its summary's basis | Accepted |
 
 ## Template
 

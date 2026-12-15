@@ -1,6 +1,15 @@
 /** @vitest-environment jsdom */
 
-import { cents, type PlayerGameView } from "@holdem-knight/core";
+import {
+  cents,
+  type Game,
+  gameSummary,
+  type LedgerEvent,
+  markTransfers,
+  ORGANIZER_COLLECTOR,
+  type PlayerGameView,
+  playerGameViews,
+} from "@holdem-knight/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
@@ -286,6 +295,43 @@ describe("what is taken in of the copies read", () => {
     const copies = await fresh().fetchQuery(playerGamesQuery("u1", ["space-a"]));
     expect(copies).toHaveLength(COPY_LIMITS.rows);
     expect(world.reads.at(-1)?.range).toEqual([4000, 4999]);
+  });
+});
+
+describe("a game whose transfers are marked as made", () => {
+  it("is still read by every player in it, whoever collects", () => {
+    const ids = Array.from({ length: 8 }, () => crypto.randomUUID());
+    const events = ids.flatMap((playerId, i): LedgerEvent[] => {
+      const base = { organizerId: "space-a", gameId: "g1", playerId, occurredAt: i };
+      return [
+        { ...base, id: crypto.randomUUID(), type: "buy_in", chips: 1000 },
+        { ...base, id: crypto.randomUUID(), type: "cash_out", chips: i % 2 === 0 ? 1500 : 500 },
+      ];
+    });
+    const names = new Map(ids.map((id, i) => [id, `P${i}`]));
+    const context = { clock: { now: 100, minuteOfDay: () => 0 }, day: "2026-11-21" };
+    for (const collectorId of [ORGANIZER_COLLECTOR, ids[0] as string]) {
+      const game: Game = {
+        id: "g1",
+        organizerId: "space-a",
+        currency: "CNY",
+        smallBlindChips: 5,
+        bigBlindChips: 10,
+        chipRatio: { chips: 1, amount: cents(100) },
+        status: "settled",
+        createdAt: 0,
+        settledAt: 100,
+        collectorId,
+      };
+      const { transfers } = gameSummary(game, events, context);
+      for (let marked = 0; marked <= transfers.length; marked++) {
+        const settled = markTransfers(game, transfers.slice(0, marked), true, 100);
+        const summary = gameSummary(settled, events, context);
+        const views = playerGameViews(settled, summary, { events, clock: context.clock }, names);
+        expect(parsedCopies(views.map(rowOf), ["space-a"])).toEqual(views);
+        expect(views).toHaveLength(ids.length);
+      }
+    }
   });
 });
 

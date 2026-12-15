@@ -10,6 +10,7 @@ import {
   ORGANIZER_PLAYER_ID,
   type Repository,
   reviseGame,
+  viewBasis,
 } from "@holdem-knight/core";
 import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -176,7 +177,7 @@ describe("currentSummaries", () => {
     const views = await books.playerViews.list();
     expect(views.map((v) => v.playerId).toSorted()).toEqual(["a", "b"]);
     for (const view of views) {
-      expect(view.basis).toBe(summary?.basis);
+      expect(view.basis).toBe(summary && viewBasis(summary));
       expect(view.result).toEqual(summary?.players.find((p) => p.playerId === view.playerId));
     }
     // A table fee goes through the host, named as their own record is
@@ -195,6 +196,22 @@ describe("currentSummaries", () => {
     expect(save).not.toHaveBeenCalled();
     expect(listByGame).toHaveBeenCalledTimes(1);
     expect(await books.playerViews.list()).toHaveLength(2);
+  });
+
+  it("writes copies that hold their summary's basis as it stands again, once, and not the summary", async () => {
+    const [summary] = await refreshed(books);
+    const written = await books.playerViews.list();
+    await books.playerViews.replace(
+      "g",
+      written.map((view) => ({ ...view, basis: summary?.basis ?? "" })),
+    );
+    const save = vi.spyOn(books.gameSummaries, "save");
+    const replace = vi.spyOn(books.playerViews, "replace");
+    await refreshed(books);
+    await refreshed(books);
+    expect(save).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(await books.playerViews.list()).toEqual(written);
   });
 
   it("holds each player's record and charges in their copy", async () => {

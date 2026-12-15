@@ -31,6 +31,7 @@ import {
   playerGameViews,
   recordBoughtChips,
   tableChips,
+  viewBasis,
 } from "./player-view";
 import { gameSummary, settleBooks } from "./summary";
 
@@ -98,7 +99,7 @@ describe("playerGameView", () => {
       gameId: "g",
       organizerId: "me",
       playerId: "b",
-      basis: summary.basis,
+      basis: viewBasis(summary),
       name: "小白",
       startedAt: 0,
       day: "2026-11-21",
@@ -637,6 +638,67 @@ describe("playerGameView", () => {
   });
 });
 
+describe("the basis of a copy", () => {
+  // As the app makes IDs, and enough players for a game with many transfers
+  const ids = Array.from({ length: 9 }, (_, i) => `${i}0000000-0000-4000-8000-00000000000${i}`);
+  // Four win 100, 200, 300 and 400 and five lose 200 each
+  const events = ids.flatMap((id, i) => [
+    buy(id, 0, 1000),
+    leave(id, 60, i < 4 ? 1100 + i * 100 : 800),
+  ]);
+  const copiesOf = (settled: Game) => {
+    const summary = gameSummary(settled, events, context);
+    return { summary, views: playerGameViews(settled, summary, { events, clock }, new Map()) };
+  };
+
+  it.each([
+    ["the host", ORGANIZER_PLAYER_ID],
+    ["a player", ids[0]],
+  ])("is as short, and names no one, however many transfers through %s are marked", (_, to) => {
+    const settled = game({ collectorId: to as string });
+    const { transfers } = copiesOf(settled).summary;
+    expect(transfers.length).toBeGreaterThanOrEqual(8);
+    for (let marked = 0; marked <= transfers.length; marked++) {
+      const { views } = copiesOf(markTransfers(settled, transfers.slice(0, marked), true, 5));
+      expect(views).toHaveLength(ids.length);
+      for (const view of views) {
+        expect(view.basis).toMatch(/^[0-9a-f]{16}$/);
+        const written = JSON.stringify(view);
+        for (const other of ids.filter((id) => id !== view.playerId)) {
+          expect(written).not.toContain(other);
+        }
+      }
+    }
+  });
+
+  it("is the 64-bit FNV-1a hash", () => {
+    // The published values of the hash
+    expect(viewBasis({ basis: "" })).toBe("cbf29ce484222325");
+    expect(viewBasis({ basis: "a" })).toBe("af63dc4c8601ec8c");
+    expect(viewBasis({ basis: "foobar" })).toBe("85944171f73967e8");
+  });
+
+  it("is another once a transfer is marked or taken back, set down as a bad debt, or the plan changes", () => {
+    const settled = game({ collectorId: ORGANIZER_PLAYER_ID });
+    const { summary, views } = copiesOf(settled);
+    const owed = summary.transfers.filter((t) => t.to === ORGANIZER_PLAYER_ID).slice(0, 1);
+    const marked = markTransfers(settled, owed, true, 5);
+    const others = [
+      marked,
+      markBadDebts(settled, owed, true, 5),
+      game({ collectorId: ids[0] as string }),
+    ];
+    for (const other of others) {
+      const now = copiesOf(other);
+      expect(areViewsCurrent(now.summary, now.views)).toBe(true);
+      expect(areViewsCurrent(now.summary, views)).toBe(false);
+      expect(areViewsCurrent(summary, now.views)).toBe(false);
+    }
+    // Taken back, it is the one it was
+    expect(areViewsCurrent(copiesOf(markTransfers(marked, owed, false)).summary, views)).toBe(true);
+  });
+});
+
 describe("areViewsCurrent", () => {
   const events = [buy(ORGANIZER_PLAYER_ID, 0, 100), ...played()];
   const summary = gameSummary(game(), events, context);
@@ -649,9 +711,9 @@ describe("areViewsCurrent", () => {
 
   it("ends with a copy missing, one too many, or one cut from another basis", () => {
     expect(areViewsCurrent(summary, views.slice(1))).toBe(false);
-    expect(areViewsCurrent(summary, [...views, { playerId: "d", basis: summary.basis }])).toBe(
-      false,
-    );
+    expect(
+      areViewsCurrent(summary, [...views, { playerId: "d", basis: views[0]?.basis ?? "" }]),
+    ).toBe(false);
     expect(areViewsCurrent(summary, [...views.slice(1), views[1] as PlayerGameView])).toBe(false);
     expect(
       areViewsCurrent(
@@ -659,6 +721,11 @@ describe("areViewsCurrent", () => {
         views.map((v) => ({ ...v, basis: "old" })),
       ),
     ).toBe(false);
+  });
+
+  it("ends with a copy holding its summary's basis as it stands, as copies once did", () => {
+    const old = views.map((v) => ({ ...v, basis: summary.basis }));
+    expect(areViewsCurrent(summary, old)).toBe(false);
   });
 
   it("expects copies only of the players asked for", () => {
@@ -813,7 +880,7 @@ describe("the copies of a game", () => {
         expect(views.map((v) => v.playerId)).toEqual(players.map((p) => p.playerId));
         for (const view of views) {
           expect(view.result).toEqual(players.find((p) => p.playerId === view.playerId));
-          expect(view.basis).toBe(summary.basis);
+          expect(view.basis).toBe(viewBasis(summary));
         }
 
         // Each transfer once from the side that pays, and once from the side that receives
