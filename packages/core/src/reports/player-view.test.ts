@@ -671,6 +671,13 @@ describe("the basis of a copy", () => {
     }
   });
 
+  it("is the 64-bit FNV-1a hash", () => {
+    // The published values of the hash
+    expect(viewBasis({ basis: "" })).toBe("cbf29ce484222325");
+    expect(viewBasis({ basis: "a" })).toBe("af63dc4c8601ec8c");
+    expect(viewBasis({ basis: "foobar" })).toBe("85944171f73967e8");
+  });
+
   it("is another once a transfer is marked or taken back, set down as a bad debt, or the plan changes", () => {
     const settled = game({ collectorId: ORGANIZER_PLAYER_ID });
     const { summary, views } = copiesOf(settled);

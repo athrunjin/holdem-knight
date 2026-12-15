@@ -150,9 +150,9 @@ const FNV_PRIME = 0x100000001b3n;
 
 /**
  * The basis a copy keeps: a digest of its summary's, 16 characters whatever the summary's holds
- * (64-bit FNV-1a). The summary's own names the collector and every transfer marked, with its
- * amount, which are the other players' and grow with each mark (ADR 0063). It only tells one basis
- * from another and keeps no secret.
+ * (64-bit FNV-1a, over UTF-16 code units). The summary's own lists every transfer marked, with the
+ * IDs on both sides and the amount: the other players' business, and longer with each mark (ADR
+ * 0063). The digest only tells one basis from another; it is not encryption.
  */
 export function viewBasis({ basis }: Pick<GameSummary, "basis">): string {
   let hash = FNV_OFFSET;

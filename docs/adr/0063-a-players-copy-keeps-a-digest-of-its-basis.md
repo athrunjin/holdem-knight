@@ -5,9 +5,9 @@
 
 ## Context
 
-A player's copy of a settled game kept the basis of the summary it was cut from, so the host's app could tell a copy that is out of date ([ADR 0055](0055-a-copy-of-each-game-for-each-player.md)). A summary's basis ([ADR 0049](0049-settled-games-keep-a-summary.md)) names who collects and lists every transfer marked as made or as a bad debt, as `from>to:amount`. In every player's copy that did two things:
+A player's copy of a settled game kept the basis of the summary it was cut from, so the host's app could tell a copy that is out of date ([ADR 0055](0055-a-copy-of-each-game-for-each-player.md)). A summary's basis ([ADR 0049](0049-settled-games-keep-a-summary.md)) holds the collector saved on the game and lists every transfer marked as made or as a bad debt, as `from>to:amount`. In every player's copy that did two things:
 
-- It grew by 55 to 80 characters with each transfer marked. The reading side leaves out a copy with any text over 200 characters (`COPY_LIMITS`), so after three or four marks every copy of the game was left out, and the game went missing from the results of every player linked to it, with nothing said.
+- It grew with each transfer marked, by some 55 characters where the host collects and 80 where a player does. The reading side leaves out a copy with any text over 200 characters (`COPY_LIMITS`), so after two to four marks every copy of the game was left out, and the game went missing from the results of every player linked to it, with nothing said.
 - It gave each player the record IDs and amounts of transfers they are no part of, which ADR 0055 itself keeps out of a copy.
 
 ## Options considered
@@ -18,10 +18,10 @@ A player's copy of a settled game kept the basis of the summary it was cut from,
 
 ## Decision
 
-- A copy's `basis` is `viewBasis(summary)`: the 64-bit FNV-1a hash of the summary's basis, written as 16 hexadecimal digits. Its length does not depend on the game.
-- A copy is current while its `basis` is the digest of its summary's (`areViewsCurrent`). It is out of date exactly when its summary is, as before.
+- A copy's `basis` is `viewBasis(summary)`: the 64-bit FNV-1a hash of the summary's basis, taken over its UTF-16 code units, written as 16 hexadecimal digits. Its length does not depend on the game.
+- A copy is current while its `basis` is the digest of its summary's (`areViewsCurrent`). A change to what the summary's basis holds puts the copy out of date, as before; what that basis leaves out, such as when a transfer was marked, still does not.
 - The summary's own basis, and how a summary is found to be out of date, do not change.
-- The digest tells one basis from another; it is not encryption. A transfer in it can be confirmed only by someone who already knows the IDs on both sides and guesses the amount. Record IDs are random, so in practice that is only a transfer between two seats with fixed IDs, the insurance seat and the host. That is accepted.
+- The digest tells one basis from another; it is not encryption. Someone who knows the record IDs in it can guess amounts and check a guess against it, the more easily the fewer transfers are marked. Record IDs are random and no copy states another player's, but the insurance seat and the host have fixed IDs, and a copy written before this did state the others'. That is accepted: it takes a deliberate attempt, and gives an amount with an ID, never a name.
 
 ## Consequences
 

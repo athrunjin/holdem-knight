@@ -198,6 +198,22 @@ describe("currentSummaries", () => {
     expect(await books.playerViews.list()).toHaveLength(2);
   });
 
+  it("writes copies that hold their summary's basis as it stands again, once, and not the summary", async () => {
+    const [summary] = await refreshed(books);
+    const written = await books.playerViews.list();
+    await books.playerViews.replace(
+      "g",
+      written.map((view) => ({ ...view, basis: summary?.basis ?? "" })),
+    );
+    const save = vi.spyOn(books.gameSummaries, "save");
+    const replace = vi.spyOn(books.playerViews, "replace");
+    await refreshed(books);
+    await refreshed(books);
+    expect(save).not.toHaveBeenCalled();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(await books.playerViews.list()).toEqual(written);
+  });
+
   it("holds each player's record and charges in their copy", async () => {
     await refreshed(books);
     const a = (await books.playerViews.list()).find((v) => v.playerId === "a");

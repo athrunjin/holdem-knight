@@ -659,8 +659,8 @@ export interface PlayerGameView {
   readonly organizerId: OrganizerId;
   readonly playerId: string;
   /**
-   * A digest of the basis of the summary it was cut from (`viewBasis`): it is out of date exactly
-   * when that is.
+   * A digest of the basis of the summary it was cut from (`viewBasis`). A copy whose digest is not
+   * that of the game's summary is out of date.
    */
   readonly basis: string;
   /** What the host's books call the player. Missing for a record with no name. */
