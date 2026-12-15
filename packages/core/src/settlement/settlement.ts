@@ -109,17 +109,16 @@ function splitDifference(
     onSide.filter((p) => !left(p.playerId)),
     onSide.filter((p) => left(p.playerId)),
   ]) {
-    const sizes = side.map((p) => Math.abs(p.net));
-    const taken = Math.min(
-      rest,
-      sizes.reduce((total, size) => total + size, 0),
-    );
-    if (taken === 0) continue;
-    allocate(cents(taken), sizes).forEach((share, i) => {
+    if (rest === 0 || side.length === 0) continue;
+    const sizes = side.map((p) => cents(Math.abs(p.net)));
+    const whole = sum(sizes);
+    // Where it takes everything there is nothing to work out, or to round
+    const taken = rest < whole ? allocate(cents(rest), sizes) : sizes;
+    taken.forEach((share, i) => {
       const player = side[i];
       if (player) shares.set(player.playerId, share);
     });
-    rest -= taken;
+    rest -= Math.min(rest, whole);
   }
   return raw.map(({ playerId, net }) => ({
     playerId,
@@ -129,7 +128,7 @@ function splitDifference(
 
 /**
  * Works out results for any books. Unbalanced books with no handling chosen stay unhandled. A split
- * leaves the insurance and rake seats out unless `seats` asks them in.
+ * leaves the insurance and rake seats out unless `seats` asks them in or the others cannot take it all.
  */
 export function settlementOutcome(
   players: readonly PlayerLedger[],

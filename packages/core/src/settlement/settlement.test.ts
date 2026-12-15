@@ -395,6 +395,15 @@ describe("settlementOutcome", () => {
     expect(netOf(nets, RAKE_PLAYER_ID)).toBe(10_000);
   });
 
+  it("takes no more than everything from a result too large to share out by proportion", () => {
+    const huge = 64_000_000_000_003;
+    const players = [ledger("a", 0, huge), ledger("b", 1, 0), ledger(RAKE_PLAYER_ID, 0, 2)];
+    const { nets } = settlementOutcome(players, oneToOne, "split");
+    expect(netOf(nets, "a")).toBe(0);
+    expect(netOf(nets, RAKE_PLAYER_ID)).toBe(100);
+    expect(sum(nets.map((p) => p.net))).toBe(0);
+  });
+
   it("moves no one past 0 or further out, and a seat left out only when those asked are at 0", () => {
     const chips = fc.integer({ min: 0, max: 5000 });
     const rows = fc.array(fc.tuple(chips, chips), { minLength: 1, maxLength: 8 });

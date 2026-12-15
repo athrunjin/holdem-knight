@@ -26,6 +26,7 @@ The code then took the whole difference off the players. With A winning 10, B lo
 ## Consequences
 
 - A seat that is switched off can still take part of a difference, but only what the players cannot.
-- The settlement page shows such a seat as it shows one with no player on its side: its share, with the switch locked. So the organizer cannot switch it on there to have it share from the start. An organizer who wants the winners to keep their results can take on the difference instead.
+- The settlement page shows such a seat as it shows one with no player on its side: its share, with the switch locked. So the organizer cannot switch it on there to have it share from the start, nor switch it on again after switching it off. The host's card stays where a split takes all a seat on it had, so the share and the switch still show. An organizer who wants the winners to keep their results can take on the difference instead.
 - Where the insurance result goes to a player, the part its seat takes is that player's.
-- `SUMMARY_VERSION` is 3, so every summary is made again the next time the host's app brings them up to date, and the players' copies with them. Only the figures of a game whose split moved someone past 0 change. A transfer of such a game whose amount changes is no longer marked as made.
+- `SUMMARY_VERSION` is 3, so every summary is made again the next time the host's app brings them up to date, and the players' copies with them. This rule changes the figures only of a game whose split moved someone past 0. A transfer of such a game whose amount changes is no longer marked as made.
+- A host's device not yet updated finds the new summaries out of date and writes them, and the copies, by the old rule again, until it updates, as with any change of `SUMMARY_VERSION` ([ADR 0049](0049-settled-games-keep-a-summary.md)).

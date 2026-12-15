@@ -106,12 +106,15 @@ vi.mock("@tanstack/react-router", async (original) => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
 }));
 vi.mock("@/data", () => ({ organizerNameOf: () => "老王" }));
+/** The game and ledger the page is given, which a test may swap. */
+let shown = { game, events };
+
 vi.mock("@/data/games", () => ({
-  useGame: () => ({ data: game }),
+  useGame: () => ({ data: shown.game }),
   useSaveGame: () => ({ isPending: false, isError: false, mutate: () => undefined }),
   useDeleteGame: () => ({ mutateAsync: async () => undefined }),
 }));
-vi.mock("@/data/ledger", () => ({ useLedger: () => ({ data: events }) }));
+vi.mock("@/data/ledger", () => ({ useLedger: () => ({ data: shown.events }) }));
 vi.mock("@/data/players", () => ({ usePlayers: () => ({ data: players }) }));
 vi.mock("@/data/summaries", () => ({
   useSaveSettlement: () => ({ isPending: false, isError: false, mutate: () => undefined }),
@@ -120,7 +123,24 @@ vi.mock("@/data/summaries", () => ({
 const { Route } = await import("@/routes/games/$gameId/settlement");
 const Page = (Route as unknown as { options: { component: () => ReactNode } }).options.component;
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  shown = { game, events };
+});
+
+/** The page drawn with every card open. */
+async function openPage() {
+  // Loaded first, as the router does before it draws the page
+  await (Page as { preload?: () => Promise<void> }).preload?.();
+  await act(async () => {
+    render(
+      <Suspense>
+        <Page />
+      </Suspense>,
+    );
+  });
+  fireEvent.click(await screen.findByRole("switch", { name: t.game.resultCards.details }));
+}
 
 /** Each line under a card's row, as drawn: its words, its figure and its box, if it has one. */
 function linesOf(name: string) {
@@ -144,17 +164,7 @@ describe("the settlement page's lines", () => {
   const shareOf = (id: string) => netOf(books.outcome.nets, id) - netOf(books.chipNets, id);
 
   it("are the charges, the split and the insurance, as the settled books have them", async () => {
-    // Loaded first, as the router does before it draws the page
-    await (Page as { preload?: () => Promise<void> }).preload?.();
-    await act(async () => {
-      render(
-        <Suspense>
-          <Page />
-        </Suspense>,
-      );
-    });
-    // Every card open
-    fireEvent.click(await screen.findByRole("switch", { name: t.game.resultCards.details }));
+    await openPage();
 
     expect(books.outcome.difference).not.toBe(0);
     const seated = (id: string) => books.statuses.find((s) => s.playerId === id)?.seatedMs ?? 0;
@@ -188,6 +198,75 @@ describe("the settlement page's lines", () => {
       label: t.gamePages.settlement.splitTheDifferenceRake,
       amount: money(shareOf(RAKE_PLAYER_ID)),
       on: true,
+    });
+  });
+
+  /** The box of a line of the host's card, with the line's figure. */
+  const seatLine = (label: string) => {
+    const line = linesOf("老王").find((l) => l.label === label);
+    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: new RegExp(label) });
+    return { amount: line?.amount, on: line?.on, disabled: box.disabled };
+  };
+  const { insurance: _, insuranceOwner: __, insuranceInSplit: ___, ...uninsured } = game;
+  const { rakeInSplit: ____, tableFee: _____, waivedCharges: ______, ...raked } = uninsured;
+  const settling: Game = { ...raked, status: "settling" };
+
+  it("have a seat left out take what the players cannot, its switch locked", async () => {
+    shown = {
+      game: settling,
+      events: [
+        ev("buy_in", "a", 1000, 0),
+        ev("buy_in", "b", 1000, 0),
+        ev("rake", RAKE_PLAYER_ID, 1000, 60),
+        ev("cash_out", "a", 1100, 170),
+        ev("cash_out", "b", 800, 171),
+      ],
+    };
+    await openPage();
+    expect(seatLine(t.gamePages.settlement.splitTheDifferenceRake)).toEqual({
+      amount: money(-80_000),
+      on: true,
+      disabled: true,
+    });
+  });
+
+  it("stay on the host's card where the split leaves the host with nothing", async () => {
+    // No one lost, so the whole of what was won goes
+    shown = {
+      game: settling,
+      events: [
+        ev("buy_in", "a", 1000, 0),
+        ev("rake", RAKE_PLAYER_ID, 1000, 60),
+        ev("cash_out", "a", 1100, 170),
+      ],
+    };
+    await openPage();
+    expect(seatLine(t.gamePages.settlement.splitTheDifferenceRake)).toEqual({
+      amount: money(-100_000),
+      on: true,
+      disabled: true,
+    });
+    cleanup();
+
+    // The rake, switched on, is at 0 before the insurance A takes gives up the rest
+    shown = {
+      game: { ...settling, rakeInSplit: true, insuranceOwner: "a" },
+      events: [
+        ev("buy_in", "a", 1000, 0),
+        ev("buy_in", "b", 1000, 0),
+        ev("buy_in", INSURANCE_PLAYER_ID, 1000, 0),
+        ev("rake", RAKE_PLAYER_ID, 300, 60),
+        ev("cash_out", "a", 1100, 170),
+        ev("cash_out", "b", 800, 171),
+        ev("cash_out", INSURANCE_PLAYER_ID, 2000, 172),
+      ],
+    };
+    await openPage();
+    // Still there to be switched off
+    expect(seatLine(t.gamePages.settlement.splitTheDifferenceRake)).toEqual({
+      amount: money(-30_000),
+      on: true,
+      disabled: false,
     });
   });
 });

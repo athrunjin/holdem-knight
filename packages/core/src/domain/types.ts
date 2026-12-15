@@ -488,9 +488,12 @@ export interface Game {
   readonly wage?: WageRule;
   /** This game's rake. Missing means none. Recorded in chips on the rake seat. */
   readonly rake?: RakeRule;
-  /** Set when the rake takes its share of a difference split by win or loss. Missing leaves it out. */
+  /**
+   * Set when the rake takes its share of a difference split by win or loss. Missing leaves it only
+   * what the others cannot take (ADR 0064).
+   */
   readonly rakeInSplit?: true;
-  /** Set when the insurance seat takes its share of such a split. Missing leaves it out. */
+  /** Set when the insurance seat takes its share of such a split. Missing is as for the rake. */
   readonly insuranceInSplit?: true;
   /** Charges let off at settlement. Missing means none. */
   readonly waivedCharges?: readonly ChargeWaiver[];

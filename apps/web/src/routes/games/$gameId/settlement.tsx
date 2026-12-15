@@ -291,7 +291,6 @@ function SettlementResult({
     ? t.gamePages.settlement.collector(nameOf(collectorId))
     : t.gamePages.settlement.fewestTransfers;
 
-  const organizerNet = nets.find((p) => p.playerId === ORGANIZER_COLLECTOR)?.net;
   // The insurance result before any split. Its share of a split is a line of its own
   const insuranceBefore = netOf(chipNets, INSURANCE_PLAYER_ID);
   const insuranceLine = (id: string): ResultLine[] =>
@@ -429,12 +428,17 @@ function SettlementResult({
   const rakeRow = rakeTaken && <RakeRow {...rakeTaken} currency={currency} />;
   // What an organizer can receive besides insurance, always in this order
   // then the shares of a split: their own as a player, the insurance seat's and the rake's
+  const seatShares = [...(ownerId === ORGANIZER_COLLECTOR ? insuranceSplit : []), ...rakeSplit];
   const organizerLines: ResultLine[] = [
     ...organizerIncomeLines(game, charges, receivesCharges),
     ...(covered === 0 ? [] : [coveredLine]),
-    ...(ownerId === ORGANIZER_COLLECTOR ? insuranceSplit : []),
-    ...rakeSplit,
+    ...seatShares,
   ];
+  // With no result there is no card, but for a seat a split took to 0: it shows what went, and
+  // has its switch
+  const organizerNet =
+    nets.find((p) => p.playerId === ORGANIZER_COLLECTOR)?.net ??
+    (seatShares.length > 0 ? cents(0) : undefined);
   const organizerCard: ResultCard[] =
     organizerNet === undefined
       ? []
