@@ -10,6 +10,7 @@ import {
   ORGANIZER_PLAYER_ID,
   type Repository,
   reviseGame,
+  viewBasis,
 } from "@holdem-knight/core";
 import Dexie from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -176,7 +177,7 @@ describe("currentSummaries", () => {
     const views = await books.playerViews.list();
     expect(views.map((v) => v.playerId).toSorted()).toEqual(["a", "b"]);
     for (const view of views) {
-      expect(view.basis).toBe(summary?.basis);
+      expect(view.basis).toBe(summary && viewBasis(summary));
       expect(view.result).toEqual(summary?.players.find((p) => p.playerId === view.playerId));
     }
     // A table fee goes through the host, named as their own record is

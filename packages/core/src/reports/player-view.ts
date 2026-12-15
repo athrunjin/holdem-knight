@@ -145,6 +145,23 @@ function recordOf(record: readonly RecordEntry[], playerId: string): PlayerRecor
     .map(({ id, kind, chips, occurredAt }) => ({ id, kind, chips, occurredAt }));
 }
 
+const FNV_OFFSET = 0xcbf29ce484222325n;
+const FNV_PRIME = 0x100000001b3n;
+
+/**
+ * The basis a copy keeps: a digest of its summary's, 16 characters whatever the summary's holds
+ * (64-bit FNV-1a). The summary's own names the collector and every transfer marked, with its
+ * amount, which are the other players' and grow with each mark (ADR 0063). It only tells one basis
+ * from another and keeps no secret.
+ */
+export function viewBasis({ basis }: Pick<GameSummary, "basis">): string {
+  let hash = FNV_OFFSET;
+  for (let i = 0; i < basis.length; i++) {
+    hash = BigInt.asUintN(64, (hash ^ BigInt(basis.charCodeAt(i))) * FNV_PRIME);
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
 /**
  * A player's copy of a settled game, cut from the game's summary and its ledger, or `undefined`
  * for a record with no row in it and for the host's own record, whose host reads the books
@@ -240,7 +257,7 @@ function cutView(
     gameId: game.id,
     organizerId: game.organizerId,
     playerId,
-    basis: summary.basis,
+    basis: viewBasis(summary),
     ...(name !== undefined && { name }),
     startedAt: summary.startedAt,
     day: summary.day,
@@ -315,13 +332,14 @@ export function areViewsCurrent(
     .map(({ playerId }) => playerId)
     .filter((id) => id !== ORGANIZER_PLAYER_ID && kept(id));
   const there = new Set(views.map(({ playerId }) => playerId));
+  const current = viewBasis(summary);
   return (
     views.length === expected.length &&
     there.size === expected.length &&
     expected.every((id) => there.has(id)) &&
     views.every(
       ({ basis, record, charges, linesLeftOut, tableBoughtChips, differenceChips }) =>
-        basis === summary.basis &&
+        basis === current &&
         tableBoughtChips !== undefined &&
         differenceChips !== undefined &&
         (linesLeftOut === true || (record !== undefined && charges !== undefined)),
