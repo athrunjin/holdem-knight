@@ -114,42 +114,50 @@ export function useSaveSettlement(events: readonly LedgerEvent[]) {
   });
 }
 
+interface TransferMarks {
+  readonly gameId: string;
+  readonly transfers: readonly Transfer[];
+  /** Made, set down as bad debts, or back among the ones still to make */
+  readonly to: TransferState;
+}
+
 /**
- * Moves transfers of a settled game between made, bad debt and still to make, from a page that
- * lists them across games. The
- * game is saved as its settlement page would save it: complete while every transfer of its plan
- * is in, with its summary made again.
+ * Moves transfers of a settled game between made, bad debt and still to make, from the game and
+ * ledger as stored, not as a page last read them: a page that lists games confirms one line after
+ * another faster than it reads them again, and would write its older copy over the mark before.
+ * The game is saved as its settlement page would save it: complete while every transfer of its
+ * plan is in, with its summary made again. Nothing is written where the game is missing or no
+ * longer settled, whose transfers are gone.
  */
+export async function writeTransferMarks(
+  books: Repository,
+  { gameId, transfers, to }: TransferMarks,
+  now = Date.now(),
+): Promise<void> {
+  const game = await books.games.get(gameId);
+  if (game?.status !== "settled") return;
+  const events = await books.ledger.listByGame(gameId);
+  const marked =
+    to === "done"
+      ? markTransfers(game, transfers, true, now)
+      : to === "bad"
+        ? markBadDebts(game, transfers, true, now)
+        : markBadDebts(markTransfers(game, transfers, false), transfers, false);
+  const next = markReceived(
+    marked,
+    summarize(marked, events).transfers.every((transfer) => isTransferDone(marked, transfer)),
+  );
+  await books.games.save(next);
+  await followGame(next, events, books);
+}
+
+/** Marks transfers from a page that lists them across games (`writeTransferMarks`), in a queue. */
 export function useMarkTransfers() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      game,
-      summary,
-      transfers,
-      to,
-    }: {
-      game: Game;
-      /** The game's summary, whose transfers are those of its plan */
-      summary: GameSummary;
-      transfers: readonly Transfer[];
-      /** Made, set down as bad debts, or back among the ones still to make */
-      to: TransferState;
-    }) => {
-      const now = Date.now();
-      const marked =
-        to === "done"
-          ? markTransfers(game, transfers, true, now)
-          : to === "bad"
-            ? markBadDebts(game, transfers, true, now)
-            : markBadDebts(markTransfers(game, transfers, false), transfers, false);
-      const next = markReceived(
-        marked,
-        summary.transfers.every((transfer) => isTransferDone(marked, transfer)),
-      );
-      await repository.games.save(next);
-      await followGame(next, await repository.ledger.listByGame(game.id));
-    },
+    // One queue for every game, so each confirmation builds on the one before
+    scope: { id: "transfer-marks" },
+    mutationFn: (marks: TransferMarks) => writeTransferMarks(repository, marks),
     onSuccess: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: ["games"] }),

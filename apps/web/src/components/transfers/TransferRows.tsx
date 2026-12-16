@@ -2,8 +2,6 @@ import {
   type Cents,
   cents,
   daysBetween,
-  type Game,
-  type GameSummary,
   ORGANIZER_COLLECTOR,
   type PartyTransfers,
   type TransferLine,
@@ -91,7 +89,7 @@ const leaveStyle = { transitionDuration: `${LEAVE_MS}ms` };
  * confirmed, and the confirmed lines are given time to leave first. Saved to each game the lines
  * belong to, as that game's settlement page would save it.
  */
-export function useTransferDraft(games: readonly Game[], summaries: readonly GameSummary[]) {
+export function useTransferDraft() {
   const markTransfers = useMarkTransfers();
   const { blocked: locked } = useSetAside();
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
@@ -102,13 +100,11 @@ export function useTransferDraft(games: readonly Game[], summaries: readonly Gam
   // Saved to each game the lines belong to, as that game's settlement page would save it
   const save = (lines: readonly TransferLine[], to: TransferState) => {
     for (const gameId of new Set(lines.map((line) => line.gameId))) {
-      const game = games.find(({ id }) => id === gameId);
-      const summary = summaries.find(({ id }) => id === gameId);
       const own = lines.filter((line) => line.gameId === gameId);
-      // Whether saved or not, the lines are read again by then and stand where they belong
+      // Whether saved or not, the lines are read again by then and stand where they belong. Each
+      // save is waited for on its own: callbacks given to `mutate` run for the last one only
       const settle = () => setLeaving(without(own.map(keyOf)));
-      if (!game || !summary) settle();
-      else markTransfers.mutate({ game, summary, transfers: own, to }, { onSettled: settle });
+      markTransfers.mutateAsync({ gameId, transfers: own, to }).then(settle, settle);
     }
   };
 

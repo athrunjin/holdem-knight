@@ -1,7 +1,6 @@
 import {
   type Currency,
   cents,
-  type Game,
   type GameSummary,
   type PartyTransfers,
   PERIOD_CHOICES,
@@ -28,7 +27,6 @@ import {
   PartyRow,
   useTransferDraft,
 } from "@/components/transfers/TransferRows";
-import { useGames } from "@/data/games";
 import { usePlayers } from "@/data/players";
 import { useGameSummaries } from "@/data/summaries";
 import { t } from "@/i18n";
@@ -57,7 +55,6 @@ const cardClass = "rounded-2xl border border-line bg-surface";
 
 function TransfersPage() {
   const { data: summaries, isError, refetch } = useGameSummaries();
-  const { data: games } = useGames();
   const { data: players } = usePlayers();
 
   return (
@@ -96,7 +93,7 @@ function TransfersPage() {
       ) : summaries.length === 0 ? (
         <p className={cn(cardClass, "p-5 text-sm text-muted")}>{t.me.transfers.noneYet}</p>
       ) : (
-        <Transfers summaries={summaries} games={games ?? []} players={players ?? []} />
+        <Transfers summaries={summaries} players={players ?? []} />
       )}
     </Page>
   );
@@ -104,11 +101,9 @@ function TransfersPage() {
 
 function Transfers({
   summaries,
-  games,
   players,
 }: {
   summaries: readonly GameSummary[];
-  games: readonly Game[];
   players: readonly Player[];
 }) {
   const today = dayOf(Date.now());
@@ -144,7 +139,7 @@ function Transfers({
   // Across games there is no order of sitting down: namesakes read with their numbers (ADR 0043)
   const nameOf = libraryNameOf(players, newest);
   const playKey = [done, period, currency].join();
-  const { draft, disabled } = useTransferDraft(games, summaries);
+  const { draft, disabled } = useTransferDraft();
 
   const partyRows = (parties: readonly PartyTransfers[], of: TransferState) =>
     parties.map((party, index) => (
