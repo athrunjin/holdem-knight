@@ -168,6 +168,8 @@ export const me: Messages["me"] = {
       `Restored: ${records(added)} added, ${skipped} already in the account skipped.`,
     restoredSkippingGuest: (added, skipped) =>
       `Restored: ${records(added)} added, ${skipped} already on this device skipped.`,
+    leftOut: (count) =>
+      ` ${counted(count, "more record", "more records")} didn’t match the rest of the file and ${count === 1 ? "was" : "were"} left out.`,
     foreignAccount: "This backup wasn’t exported from this account, so it can’t be restored here.",
     foreignGuest: "This backup belongs to another account and can’t be restored.",
     failedAccount: "Restore failed. Nothing in the account was changed.",

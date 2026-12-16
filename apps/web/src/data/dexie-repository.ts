@@ -168,6 +168,18 @@ export function createDexieRepository(db: GuestDatabase, organizerId: OrganizerI
     return missing.length;
   }
 
+  /** The tables of a backup, read and written together */
+  const backedUp = [
+    db.games,
+    db.players,
+    db.ledgerEvents,
+    db.insuranceRules,
+    db.insuranceHands,
+    db.gameConfigs,
+    db.oddsTables,
+    db.chargeRules,
+  ];
+
   const ofOrganizer = [
     [organizerId, Dexie.minKey],
     [organizerId, Dexie.maxKey],
@@ -348,36 +360,40 @@ export function createDexieRepository(db: GuestDatabase, organizerId: OrganizerI
       },
     },
     backup: {
-      exportAll: async () => ({
-        games: await db.games
-          .where("[organizerId+createdAt]")
-          .between(...ofOrganizer)
-          .toArray(),
-        players: await db.players
-          .where("[organizerId+name]")
-          .between(...ofOrganizer)
-          .toArray(),
-        ledgerEvents: await db.ledgerEvents.filter((e) => e.organizerId === organizerId).toArray(),
-        insuranceRules: await db.insuranceRules
-          .where("[organizerId+createdAt]")
-          .between(...ofOrganizer)
-          .toArray(),
-        insuranceHands: await db.insuranceHands
-          .filter((hand) => hand.organizerId === organizerId)
-          .toArray(),
-        gameConfigs: await db.gameConfigs
-          .where("[organizerId+createdAt]")
-          .between(...ofOrganizer)
-          .toArray(),
-        oddsTables: await db.oddsTables
-          .where("[organizerId+createdAt]")
-          .between(...ofOrganizer)
-          .toArray(),
-        chargeRules: await db.chargeRules
-          .where("[organizerId+createdAt]")
-          .between(...ofOrganizer)
-          .toArray(),
-      }),
+      // In one transaction, so a pull or another tab's write is in it whole or not at all
+      exportAll: () =>
+        db.transaction("r", backedUp, async () => ({
+          games: await db.games
+            .where("[organizerId+createdAt]")
+            .between(...ofOrganizer)
+            .toArray(),
+          players: await db.players
+            .where("[organizerId+name]")
+            .between(...ofOrganizer)
+            .toArray(),
+          ledgerEvents: await db.ledgerEvents
+            .filter((e) => e.organizerId === organizerId)
+            .toArray(),
+          insuranceRules: await db.insuranceRules
+            .where("[organizerId+createdAt]")
+            .between(...ofOrganizer)
+            .toArray(),
+          insuranceHands: await db.insuranceHands
+            .filter((hand) => hand.organizerId === organizerId)
+            .toArray(),
+          gameConfigs: await db.gameConfigs
+            .where("[organizerId+createdAt]")
+            .between(...ofOrganizer)
+            .toArray(),
+          oddsTables: await db.oddsTables
+            .where("[organizerId+createdAt]")
+            .between(...ofOrganizer)
+            .toArray(),
+          chargeRules: await db.chargeRules
+            .where("[organizerId+createdAt]")
+            .between(...ofOrganizer)
+            .toArray(),
+        })),
       restore: async ({
         games,
         players,
@@ -402,16 +418,7 @@ export function createDexieRepository(db: GuestDatabase, organizerId: OrganizerI
         const total = rows.length;
         const added = await db.transaction(
           "rw",
-          [
-            db.games,
-            db.players,
-            db.ledgerEvents,
-            db.insuranceRules,
-            db.insuranceHands,
-            db.gameConfigs,
-            db.oddsTables,
-            db.chargeRules,
-          ],
+          backedUp,
           async () =>
             (await addMissing(db.games, games)) +
             (await addMissing(db.players, players)) +

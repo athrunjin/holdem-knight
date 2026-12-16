@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAccountDatabase } from "./account-database";
 import { createAccountRepository, isAccountRepository } from "./account-repository";
+import { parseBackup, serializeBackup } from "./backup";
 import { createDexieRepository, createGuestDatabase, type GameViews } from "./dexie-repository";
 import { createFakeServer } from "./fake-remote";
 import { bringGuestBooks, failureOf } from "./guest-import";
@@ -345,6 +346,43 @@ describe("the guards of an account's books", () => {
       repository.backup.restore({ ...data, games: [game("from-backup")] }),
     ).rejects.toBeInstanceOf(SetAsideRestoreError);
     expect(server.snapshot().books.games).toEqual([]);
+  });
+
+  it("exports what it can read as a backup that restores, whatever is set aside", async () => {
+    const { server, sync, repository } = device();
+    const event = { organizerId: SPACE, occurredAt: 2 } as const;
+    const kept = [buyIn("e1", "read"), buyIn("e2", "part")];
+    const loose: LedgerEvent[] = [
+      // Its game is set aside, and this device never held it
+      buyIn("e3", "unread"),
+      // What it takes back is set aside
+      { ...event, id: "e4", gameId: "part", type: "reversal", reversedEventId: "e9" },
+    ];
+    const snapshot = server.snapshot();
+    server.pull = async () => ({
+      ...snapshot,
+      books: {
+        ...snapshot.books,
+        games: [game("part"), game("read")],
+        players: [player("p", "Amy")],
+        ledgerEvents: [...kept, ...loose],
+        insuranceHands: [hand("h1", "unread")],
+      },
+      setAside: [
+        { collection: "games", id: "unread" },
+        { collection: "ledgerEvents", id: "e9", gameId: "part" },
+      ],
+    });
+    await sync.pull();
+
+    const parsed = parseBackup(serializeBackup(await repository.backup.exportAll(), 1));
+    if (!parsed.ok) throw new Error(parsed.issue);
+    const updated = device();
+    expect(await updated.repository.backup.restore(parsed.data)).toEqual({ added: 5, skipped: 0 });
+    const books = await updated.repository.backup.exportAll();
+    expect(books.games.map(({ id }) => id).sort()).toEqual(["part", "read"]);
+    expect(books.ledgerEvents).toEqual(kept);
+    expect(books.insuranceHands).toEqual([]);
   });
 
   it("refuses a restore when the read made just before it finds records set aside", async () => {

@@ -13,9 +13,10 @@ import {
   RAKE_PLAYER_ID,
   RULE_30,
 } from "@holdem-knight/core";
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { parseBackup, playerGameViewSchema, serializeBackup } from "./backup";
+import { parseBackup, playerGameViewSchema, serializeBackup, withoutLooseRecords } from "./backup";
 
 const data: BackupData = {
   games: [
@@ -65,24 +66,6 @@ const edit = (change: (backup: Record<string, unknown>) => void) => {
 };
 
 describe("backup file", () => {
-  it("rejects a hand from a game outside the backup", () => {
-    const hand = {
-      id: "h",
-      organizerId: "guest",
-      gameId: "missing",
-      status: "open",
-      step: "players",
-      players: [],
-      pools: [],
-      board: [],
-      purchases: [],
-      declined: [],
-      createdAt: 1,
-    } as const;
-    const text = serializeBackup({ ...data, insuranceHands: [hand] }, 1);
-    expect(parseBackup(text)).toEqual({ ok: false, issue: "invalid" });
-  });
-
   it("keeps the game clock", () => {
     const game = data.games[0];
     if (!game) throw new Error("expected a game");
@@ -374,27 +357,6 @@ describe("backup file", () => {
       insuranceRules: [{ id: "r", organizerId: "guest", name: "周五局", rule, createdAt: 1 }],
     };
     expect(parseBackup(serializeBackup(full, 1))).toEqual({ ok: true, data: full });
-  });
-
-  it("rejects a result pointing at a purchase that is not in the backup", () => {
-    const orphan = {
-      ...data,
-      ledgerEvents: [
-        ...data.ledgerEvents,
-        {
-          organizerId: "guest",
-          gameId: "g",
-          occurredAt: 3,
-          id: "h",
-          type: "insurance_settle",
-          purchaseId: "nope",
-          playerId: "p",
-          hit: false,
-          chips: 0,
-        } satisfies LedgerEvent,
-      ],
-    };
-    expect(parseBackup(serializeBackup(orphan, 1))).toEqual({ ok: false, issue: "invalid" });
   });
 
   it("upgrades version 1 backups with money blinds", () => {
@@ -743,15 +705,126 @@ describe("backup file", () => {
     expect(parseBackup(text)).toEqual({ ok: false, issue: "invalid" });
   });
 
-  it("rejects references to missing players or events", () => {
+  it("rejects an event of a player who is not in the backup", () => {
     const missingPlayer = edit((backup) => {
       backup.players = [];
     });
     expect(parseBackup(missingPlayer)).toEqual({ ok: false, issue: "invalid" });
-    const missingEvent = edit((backup) => {
-      (backup.ledgerEvents as [unknown, { reversedEventId: string }])[1].reversedEventId = "nope";
+  });
+});
+
+/** Records that point at nothing in the file (ADR 0009), as a device that set records aside has. */
+describe("loose records in a backup", () => {
+  const event = { organizerId: "guest", gameId: "g", occurredAt: 3 } as const;
+  const buyIn = (id: string, gameId: string, playerId = "p"): LedgerEvent => ({
+    ...event,
+    id,
+    gameId,
+    type: "buy_in",
+    playerId,
+    chips: 500,
+  });
+  const reversal = (id: string, reversedEventId: string): LedgerEvent => ({
+    ...event,
+    id,
+    type: "reversal",
+    reversedEventId,
+  });
+  const result = (id: string, purchaseId: string): LedgerEvent => ({
+    ...event,
+    id,
+    type: "insurance_settle",
+    purchaseId,
+    playerId: "p",
+    hit: false,
+    chips: 0,
+  });
+  const hand = (id: string, gameId: string): BackupData["insuranceHands"][number] => ({
+    id,
+    organizerId: "guest",
+    gameId,
+    status: "open",
+    step: "players",
+    players: [],
+    pools: [],
+    board: [],
+    purchases: [],
+    declined: [],
+    createdAt: 1,
+  });
+  const withEvents = (...events: LedgerEvent[]): BackupData => ({
+    ...data,
+    ledgerEvents: [...data.ledgerEvents, ...events],
+  });
+  /** A file written before loose records were left out of it */
+  const oldFile = (books: BackupData) =>
+    edit((backup) => {
+      Object.assign(backup, books);
     });
-    expect(parseBackup(missingEvent)).toEqual({ ok: false, issue: "invalid" });
+
+  it.each<[string, BackupData, number]>([
+    ["an event of a game not in it", withEvents(buyIn("x", "gone")), 1],
+    ["a hand of a game not in it", { ...data, insuranceHands: [hand("h", "gone")] }, 1],
+    ["a reversal of an event not in it", withEvents(reversal("x", "gone")), 1],
+    ["a result of a purchase not in it", withEvents(result("x", "gone")), 1],
+    [
+      "a result of a purchase not in it, and what undoes that result",
+      withEvents(reversal("z", "x"), result("x", "gone")),
+      2,
+    ],
+    [
+      "an event whose game and player are both not in it",
+      withEvents(buyIn("x", "gone", "nobody")),
+      1,
+    ],
+  ])("leaves out %s, when written and when read", (_, books, leftOut) => {
+    expect(parseBackup(oldFile(books))).toEqual({ ok: true, data, leftOut });
+    expect(parseBackup(serializeBackup(books, 1))).toEqual({ ok: true, data });
+  });
+
+  it("reads a backup with nothing but loose records as empty, and counts them", () => {
+    const books = { ...data, games: [] };
+    expect(parseBackup(oldFile(books))).toEqual({
+      ok: true,
+      data: { ...books, ledgerEvents: [] },
+      leftOut: 2,
+    });
+  });
+
+  it("still rejects a kept event of a missing player, whose chips the game would lack", () => {
+    const books = withEvents(buyIn("x", "gone"), buyIn("y", "g", "nobody"));
+    expect(parseBackup(oldFile(books))).toEqual({ ok: false, issue: "invalid" });
+  });
+
+  it("says nothing of loose records where there are none", () => {
+    expect(parseBackup(serializeBackup(data, 1))).not.toHaveProperty("leftOut");
+  });
+
+  it("keeps every record that points at something kept, in order, and no other", () => {
+    const ids = fc.constantFrom("a", "b", "c", "d", "e", "gone");
+    const games = fc.constantFrom("g", "gone");
+    const any = fc.oneof(
+      games.map((gameId) => (id: string) => buyIn(id, gameId)),
+      ids.map((target) => (id: string) => reversal(id, target)),
+      ids.map((target) => (id: string) => result(id, target)),
+    );
+    fc.assert(
+      fc.property(fc.array(any, { maxLength: 5 }), (made) => {
+        const events = made.map((make, index) => make("abcde"[index] as string));
+        const books = { ...data, ledgerEvents: events };
+        const { data: kept, leftOut } = withoutLooseRecords(books);
+
+        const keptIds = new Set(kept.ledgerEvents.map(({ id }) => id));
+        const holds = (e: LedgerEvent) =>
+          e.gameId === "g" &&
+          (e.type !== "reversal" || keptIds.has(e.reversedEventId)) &&
+          (e.type !== "insurance_settle" || keptIds.has(e.purchaseId));
+        expect(kept.ledgerEvents).toEqual(events.filter(({ id }) => keptIds.has(id)));
+        expect(kept.ledgerEvents.every(holds)).toBe(true);
+        expect(events.filter((e) => !keptIds.has(e.id)).some(holds)).toBe(false);
+        expect(leftOut).toBe(events.length - kept.ledgerEvents.length);
+      }),
+    );
   });
 });
 

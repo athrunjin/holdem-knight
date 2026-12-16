@@ -170,6 +170,8 @@ export const me = {
       `恢复完成：新增 ${added} 条，跳过 ${skipped} 条账户里已有的记录。`,
     restoredSkippingGuest: (added: number, skipped: number) =>
       `恢复完成：新增 ${added} 条，跳过 ${skipped} 条本机已有的记录。`,
+    // Follows what was restored: records that point at nothing in the file (ADR 0009)
+    leftOut: (count: number) => `另有 ${count} 条对不上的记录没有恢复。`,
     foreignAccount: "这个备份不是这个账户导出的，不能恢复到账户里。",
     foreignGuest: "这个备份属于其他账户，不能恢复。",
     failedAccount: "恢复失败，账户里的数据没有改动。",

@@ -78,7 +78,10 @@ do the same to every device not yet updated.
   reconciler (`currentSummaries`) skips those games whole: it neither makes nor removes their summaries or
   copies, and shows a summary the device kept for a locked game as it is.
 - **Backups.** Export stays allowed, as the refusal alert's 导出备份 is how unsent changes are saved; it
-  reads the device's copy, so it lacks the records set aside, and says so where it is offered. Restore is
+  reads the device's copy, so it lacks the records set aside, and says so where it is offered. Records it
+  did read that point at one set aside are left out too, so the file restores (ADR 0009): the account has
+  them, as what this device wrote itself is never among them. A game that lacks only a buy-in, say, is
+  exported with the rest of its ledger, and comes right as it is merged into the account. Restore is
   refused while anything is set aside (`SetAsideRestoreError`), as `restore_books` adds what is missing and
   could add to a locked game. **Bringing a guest's records in** goes through the same restore and is refused
   the same way (rework 1, overruling the spec's "not refused"): a guest game brought in before may be locked

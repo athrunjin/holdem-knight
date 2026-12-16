@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.4": [
+    "Fixed: a backup exported from a device holding records from a newer version could be refused whole when restored. It now restores, and so do such files exported before; records that don’t match the rest of the file are left out, and you are told how many.",
+  ],
   "2026.12.17.3": [
     "Fixed: after giving up some tie cards, or selling them as two covers, the most a cover pays now goes by the cards it is on, not by the cards given up.",
     "A custom premium is now rounded to the smallest chip, as your insurance settings say. The number stays as you type it, and shows the premium sold once you leave the box.",

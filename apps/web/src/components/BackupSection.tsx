@@ -112,14 +112,15 @@ export function BackupSection({
       const result = await repository.backup.restore(parsed.data);
       await queryClient.invalidateQueries();
       exporting.reread();
+      const restored =
+        result.skipped === 0
+          ? text.restored(result.added)
+          : account
+            ? text.restoredSkippingAccount(result.added, result.skipped)
+            : text.restoredSkippingGuest(result.added, result.skipped);
       setStatus({
         tone: "ok",
-        text:
-          result.skipped === 0
-            ? text.restored(result.added)
-            : account
-              ? text.restoredSkippingAccount(result.added, result.skipped)
-              : text.restoredSkippingGuest(result.added, result.skipped),
+        text: parsed.leftOut ? restored + text.leftOut(parsed.leftOut) : restored,
       });
     } catch (error) {
       setStatus({
