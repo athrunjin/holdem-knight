@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.2": [
+    "Fixed: when a paused clock was resumed on a device whose time is behind, some minutes counted twice. The clock now goes on from the last pause.",
+    "Fixed: undoing a cash-out on a device whose time is behind could leave the player's time stopped at the cash-out, so the table fee and wages came out low. Settled games are worked out again.",
+  ],
   "2026.12.17.1": [
     "Fixed: at a few chip ratios and hourly rates, an exact half cent was dropped. Half a cent now always rounds up, and settled games are worked out again.",
     "Fixed: a rake cap or smallest chip set in blinds with decimals could come out slightly low. A cap of 1.15 BB at a big blind of 100, for example, is now 115 and not 114.",

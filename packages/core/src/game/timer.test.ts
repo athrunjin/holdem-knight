@@ -32,6 +32,45 @@ describe("toggleTimer", () => {
   });
 });
 
+describe("a clock used on a device whose time is behind", () => {
+  // Paused at 60 on one device, resumed on another that reads 55
+  const resumed = toggleTimer({ elapsedMs: 60, runs: [{ from: 0, to: 60 }] }, 55);
+
+  it("goes on from the last pause, so nothing is counted twice", () => {
+    expect(resumed).toEqual({ elapsedMs: 60, runningSince: 60, runs: [{ from: 0, to: 60 }] });
+    expect(timerElapsedMs(resumed, 58)).toBe(60);
+    expect(pauseTimer(resumed, 90)).toEqual({
+      elapsedMs: 90,
+      runs: [
+        { from: 0, to: 60 },
+        { from: 60, to: 90 },
+      ],
+    });
+  });
+
+  it("counts nothing when paused again before its time passes the last pause", () => {
+    const paused = pauseTimer(resumed, 58);
+    expect(paused.elapsedMs).toBe(60);
+    expect(toggleTimer(paused, 59).runningSince).toBe(60);
+  });
+
+  it("property: never shows more time than went by from the first start to the latest time", () => {
+    fc.assert(
+      fc.property(fc.array(fc.nat(1_000), { minLength: 1 }), (times) => {
+        let timer = toggleTimer(undefined, times[0] ?? 0);
+        for (const at of times.slice(1)) timer = toggleTimer(timer, at);
+        const latest = Math.max(...times);
+        expect(timerElapsedMs(timer, latest)).toBeLessThanOrEqual(latest - (times[0] ?? 0));
+        // The clock and the runs charges go by agree
+        const runs = timerRuns(timer, latest) ?? [];
+        expect(runs.reduce((all, { from, to }) => all + to - from, 0)).toBe(
+          timerElapsedMs(timer, latest),
+        );
+      }),
+    );
+  });
+});
+
 describe("timerElapsedMs", () => {
   it("does not move while paused", () => {
     expect(timerElapsedMs({ elapsedMs: 80 }, 9_999)).toBe(80);
@@ -71,6 +110,25 @@ describe("timerRuns", () => {
     expect(timerRuns(timer, 260)).toEqual([
       { from: 100, to: 130 },
       { from: 200, to: 260 },
+    ]);
+  });
+
+  it("starts no run before the ones before it ended, where they were kept overlapping", () => {
+    const overlapping = [
+      { from: 0, to: 60 },
+      { from: 55, to: 90 },
+      { from: 70, to: 80 },
+    ];
+    expect(timerRuns({ elapsedMs: 105, runs: overlapping }, 200)).toEqual([
+      { from: 0, to: 60 },
+      { from: 60, to: 90 },
+      { from: 90, to: 90 },
+    ]);
+    expect(timerRuns({ elapsedMs: 95, runningSince: 85, runs: overlapping }, 88)).toEqual([
+      { from: 0, to: 60 },
+      { from: 60, to: 90 },
+      { from: 90, to: 90 },
+      { from: 90, to: 90 },
     ]);
   });
 

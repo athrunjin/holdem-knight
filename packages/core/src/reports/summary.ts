@@ -107,8 +107,9 @@ export function settleBooks(
  * 4: a table fee with no minimum was charged though the clock never started (ADR 0023).
  * 5: the basis said nothing of the ledger, nor of when a transfer was marked.
  * 6: an exact half cent could round down (ADR 0004).
+ * 7: with a device whose time was behind, time at the table was counted twice or cut short (ADR 0023).
  */
-const SUMMARY_VERSION = 6;
+const SUMMARY_VERSION = 7;
 
 /**
  * Tells one ledger from another by its events' IDs, in any order: how many there are, and a 32-bit
