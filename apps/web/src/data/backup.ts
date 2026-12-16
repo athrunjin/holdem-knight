@@ -531,21 +531,59 @@ const legacyBackupSchema = z.object({ games: z.array(legacyGameSchema), ...colle
 
 const envelopeSchema = z.looseObject({ format: z.literal(FORMAT), version: z.number() });
 
+/**
+ * The books without their loose records, the ones that point at nothing in them: events and hands
+ * of a game that is not there, and reversals and insurance results of an event that is not, or is
+ * loose itself. A device holds such ones where a newer version wrote what they point at (ADR 0061).
+ */
+export function withoutLooseRecords(data: BackupData): {
+  readonly data: BackupData;
+  readonly leftOut: number;
+} {
+  const gameIds = new Set(data.games.map((g) => g.id));
+  const insuranceHands = data.insuranceHands.filter((hand) => gameIds.has(hand.gameId));
+  let ledgerEvents = data.ledgerEvents.filter((e) => gameIds.has(e.gameId));
+  for (let before = -1; before !== ledgerEvents.length; ) {
+    before = ledgerEvents.length;
+    const eventIds = new Set(ledgerEvents.map((e) => e.id));
+    ledgerEvents = ledgerEvents.filter(
+      (e) =>
+        (e.type !== "reversal" || eventIds.has(e.reversedEventId)) &&
+        (e.type !== "insurance_settle" || eventIds.has(e.purchaseId)),
+    );
+  }
+  return {
+    data: { ...data, ledgerEvents, insuranceHands },
+    leftOut:
+      data.ledgerEvents.length -
+      ledgerEvents.length +
+      (data.insuranceHands.length - insuranceHands.length),
+  };
+}
+
 export function serializeBackup(data: BackupData, exportedAt: number): string {
-  return JSON.stringify({ format: FORMAT, version: VERSION, exportedAt, ...data });
+  return JSON.stringify({
+    format: FORMAT,
+    version: VERSION,
+    exportedAt,
+    ...withoutLooseRecords(data).data,
+  });
 }
 
 export type BackupIssue = "invalid" | "newer-version";
 
 export type ParsedBackup =
-  | { readonly ok: true; readonly data: BackupData }
+  | {
+      readonly ok: true;
+      readonly data: BackupData;
+      /** How many loose records the file had, which are not in `data`. Missing where it had none */
+      readonly leftOut?: number;
+    }
   | { readonly ok: false; readonly issue: BackupIssue };
 
-/** Ledger events must point to games and players in the backup, or the books will not balance after a restore. */
-function linksAreValid({ games, players, ledgerEvents, insuranceHands }: BackupData): boolean {
-  const gameIds = new Set(games.map((g) => g.id));
+/** Every player in the ledger must be in the backup, or the books will not balance after a restore. */
+function playersAreThere({ players, ledgerEvents }: BackupData): boolean {
   const playerIds = new Set(players.map((p) => p.id));
-  const eventIds = new Set(ledgerEvents.map((e) => e.id));
   // Version 11 lets the organizer play under their own ID, with no player record, and version 13
   // adds the rake seat
   const isPlayer = (id: string) =>
@@ -553,13 +591,7 @@ function linksAreValid({ games, players, ledgerEvents, insuranceHands }: BackupD
     id === ORGANIZER_PLAYER_ID ||
     id === RAKE_PLAYER_ID ||
     playerIds.has(id);
-  if (!insuranceHands.every((hand) => gameIds.has(hand.gameId))) return false;
-  return ledgerEvents.every(
-    (e) =>
-      gameIds.has(e.gameId) &&
-      (e.type === "reversal" ? eventIds.has(e.reversedEventId) : isPlayer(e.playerId)) &&
-      (e.type !== "insurance_settle" || eventIds.has(e.purchaseId)),
-  );
+  return ledgerEvents.every((e) => e.type === "reversal" || isPlayer(e.playerId));
 }
 
 function parseCurrent(json: unknown): BackupData | null {
@@ -587,7 +619,10 @@ export function parseBackup(text: string): ParsedBackup {
   if (!envelope.success) return { ok: false, issue: "invalid" };
   if (envelope.data.version > VERSION) return { ok: false, issue: "newer-version" };
 
-  const data = envelope.data.version < 2 ? parseLegacy(json) : parseCurrent(json);
-  if (!data) return { ok: false, issue: "invalid" };
-  return linksAreValid(data) ? { ok: true, data } : { ok: false, issue: "invalid" };
+  const read = envelope.data.version < 2 ? parseLegacy(json) : parseCurrent(json);
+  if (!read) return { ok: false, issue: "invalid" };
+  // Files written before they were left out of one still have them
+  const { data, leftOut } = withoutLooseRecords(read);
+  if (!playersAreThere(data)) return { ok: false, issue: "invalid" };
+  return { ok: true, data, ...(leftOut > 0 && { leftOut }) };
 }

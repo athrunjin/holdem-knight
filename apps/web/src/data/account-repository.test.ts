@@ -133,6 +133,38 @@ describe("an account's books written to the device first", () => {
     expect(await books.db.outbox.count()).toBe(0);
   });
 
+  it("export the books as they were at one moment, whatever is written meanwhile", async () => {
+    const books = deviceBooks("me");
+    books.sync.stop();
+    await books.repository.games.save(game("me"));
+    const late = {
+      id: "late",
+      organizerId: "me",
+      gameId: "g2",
+      occurredAt: 1,
+      type: "buy_in" as const,
+      playerId: "p",
+      chips: 100,
+    };
+    // As a pull would: a game and its ledger together, once the export has read the games
+    let written: PromiseLike<unknown> | undefined;
+    books.db.games.hook("reading", (read) => {
+      written ??= Dexie.ignoreTransaction(() =>
+        books.db.transaction("rw", books.db.games, books.db.ledgerEvents, async () => {
+          await books.db.games.put({ ...game("me"), id: "g2" });
+          await books.db.ledgerEvents.put(late);
+        }),
+      );
+      return read;
+    });
+
+    const exported = await books.repository.backup.exportAll();
+    await written;
+    expect(exported.games).toEqual([game("me")]);
+    expect(exported.ledgerEvents).toEqual([]);
+    expect((await books.repository.backup.exportAll()).ledgerEvents).toEqual([late]);
+  });
+
   it("read what is on the device with no network", async () => {
     const books = deviceBooks("me");
     books.server.fate = () => "unanswered";
