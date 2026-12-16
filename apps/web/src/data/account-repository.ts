@@ -244,6 +244,7 @@ export function createAccountRepository(
     },
     ledger: {
       listByGame: local.ledger.listByGame,
+      listIds: local.ledger.listIds,
       append: async (event) => {
         const record = checked("ledgerEvents", event);
         await write(

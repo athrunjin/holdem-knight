@@ -447,6 +447,11 @@ export function createSupabaseRepository(
     },
     ledger: {
       listByGame: (gameId) => all("ledgerEvents", (query) => byTime(query.eq("game_id", gameId))),
+      // From the events read whole, so that one set aside is in neither list
+      listIds: async (gameId) =>
+        (await all("ledgerEvents", (query) => byTime(query.eq("game_id", gameId)))).map(
+          ({ id }) => id,
+        ),
       append: (event) => add("ledgerEvents", [event]),
       appendAll: (events) => add("ledgerEvents", events),
       appendMissing: (events) => addMissing("ledgerEvents", events),

@@ -11,8 +11,8 @@ import {
   ORGANIZER_PLAYER_ID,
   RAKE_PLAYER_ID,
 } from "../domain";
-import { cents, sum } from "../money";
 import { summarizeByPlayer } from "../ledger";
+import { cents, sum } from "../money";
 import { markBadDebts, markTransfers } from "../settlement";
 import {
   gameSummary,
@@ -269,9 +269,9 @@ describe("isSummaryCurrent", () => {
       expect(isSummaryCurrent(game(), earlier, ids)).toBe(false);
     }
     const [, ...rest] = JSON.parse(summary.basis) as unknown[];
-    expect(
-      isSummaryCurrent(game(), { ...summary, basis: JSON.stringify([4, ...rest]) }, ids),
-    ).toBe(false);
+    expect(isSummaryCurrent(game(), { ...summary, basis: JSON.stringify([4, ...rest]) }, ids)).toBe(
+      false,
+    );
   });
 
   it("does not depend on the order the marks were made in", () => {

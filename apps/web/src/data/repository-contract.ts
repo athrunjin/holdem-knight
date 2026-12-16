@@ -414,6 +414,16 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect(events[2]).toEqual(buyIn("later", me, "g1", 2));
     });
 
+    it("lists the IDs of a game's ledger events, and only this game's", async () => {
+      await repository.games.save(game("g1", me, 1));
+      await repository.games.save(game("g2", me, 2));
+      expect(await repository.ledger.listIds("g1")).toEqual([]);
+      await repository.ledger.appendAll([buyIn("e2", me, "g1", 2), buyIn("e1", me, "g1", 1)]);
+      await repository.ledger.append(buyIn("elsewhere", me, "g2", 1));
+
+      expect((await repository.ledger.listIds("g1")).toSorted()).toEqual(["e1", "e2"]);
+    });
+
     it("does not let the same ID overwrite a ledger event", async () => {
       await repository.games.save(game("g1", me, 1));
       await repository.ledger.append(buyIn("e1", me, "g1", 1));
@@ -712,6 +722,7 @@ export function describeRepository(name: string, open: () => Promise<Storage>) {
       expect(await repository.players.list()).toEqual([]);
       expect(await repository.players.get("p")).toBeUndefined();
       expect(await repository.ledger.listByGame("g")).toEqual([]);
+      expect(await repository.ledger.listIds("g")).toEqual([]);
       expect(await repository.oddsTables.list()).toEqual([]);
 
       // Deleting by an ID of theirs deletes nothing
