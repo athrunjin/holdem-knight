@@ -469,6 +469,12 @@ describe("quoteInsurance with rounding to the smallest chip", () => {
     const half: InsuranceRule = { ...RULE_30, rounding: { mode: "down", smallBlinds: 0.5 } };
     expect(ruleAtStakes(half, 25).rounding?.chips).toBe(13);
     expect(ruleAtStakes(half, 1).rounding?.chips).toBe(1);
+    // 28.5 chips, which floating point takes for a little less
+    const decimals: InsuranceRule = {
+      ...RULE_30,
+      rounding: { mode: "down", smallBlinds: 0.57 },
+    };
+    expect(ruleAtStakes(decimals, 50).rounding?.chips).toBe(29);
     expect(ruleAtStakes(RULE_30, undefined)).toBe(RULE_30);
     const { rounding: _, ...wholeChips } = RULE_30;
     expect(ruleAtStakes(wholeChips, 5)).toBe(wholeChips);

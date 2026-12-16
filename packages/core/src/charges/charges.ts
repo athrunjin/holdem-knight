@@ -145,7 +145,7 @@ export function wageParts(
   return rates.flatMap(([part, hourly]) => {
     const minutes = Math.floor(ms[part] / MINUTE);
     if (hourly === undefined || minutes === 0) return [];
-    return [{ part, hourly, minutes, amount: multiply(hourly, minutes / 60, "half-up") }];
+    return [{ part, hourly, minutes, amount: multiply(hourly, minutes, 60, "half-up") }];
   });
 }
 
@@ -383,7 +383,7 @@ export function unitWageParts(
       part,
       hourly,
       minutes,
-      amount: multiply(hourly, minutes / 60, "half-up"),
+      amount: multiply(hourly, minutes, 60, "half-up"),
     }))
     .sort(baseFirst);
 }
@@ -440,7 +440,7 @@ export function segmentedWageParts(
       part,
       hourly,
       minutes,
-      amount: multiply(hourly, minutes / 60, "half-up"),
+      amount: multiply(hourly, minutes, 60, "half-up"),
     }));
 }
 

@@ -71,6 +71,33 @@ describe("rakeFromPot", () => {
     expect(rakeFromPot(1000, byBlinds)).toBe(50);
   });
 
+  it("takes a cap in blinds with decimals as the exact chips it comes to", () => {
+    const rule = (amount: number): RakeRule => ({ ...BY_CHIP, cap: { unit: "bigBlinds", amount } });
+    const blinds = { smallBlindChips: 50, bigBlindChips: 100 };
+    // 1.15 × 100 is 114.99999999999999 in floating point
+    expect(rakeFromPot(100_000, rule(1.15), blinds)).toBe(115);
+    expect(rakeBlindsToChips(1.15, 100, "cap")).toBe(115);
+    expect(rakeBlindsToChips(0.57, 50, "smallestChip")).toBe(29);
+  });
+
+  it("works every amount up to 5 blinds out from its hundredths, at the usual blinds", () => {
+    const wrong: string[] = [];
+    for (const blind of [1, 2, 5, 10, 25, 50, 100, 200, 400, 500, 1000]) {
+      for (let hundredths = 1; hundredths <= 500; hundredths++) {
+        const product = hundredths * blind;
+        const down = (product - (product % 100)) / 100;
+        const nearest = Math.max(1, product % 100 >= 50 ? down + 1 : down);
+        const blinds = hundredths / 100;
+        if (rakeBlindsToChips(blinds, blind, "cap") !== down)
+          wrong.push(`cap ${blinds} × ${blind}`);
+        if (rakeBlindsToChips(blinds, blind, "smallestChip") !== nearest) {
+          wrong.push(`chip ${blinds} × ${blind}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
   it("works out the pot whose rake before rounding is the cap, so it comes back as typed", () => {
     const rule: RakeRule = { ...DEFAULT_RAKE_RULE, cap: { unit: "bigBlinds", amount: 51 } };
     // 51 big blinds of 5 are 255 chips, 5% of a 5,100 pot

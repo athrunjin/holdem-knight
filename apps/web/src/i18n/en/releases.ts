@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.1": [
+    "Fixed: at a few chip ratios and hourly rates, an exact half cent was dropped. Half a cent now always rounds up, and settled games are worked out again.",
+    "Fixed: a rake cap or smallest chip set in blinds with decimals could come out slightly low. A cap of 1.15 BB at a big blind of 100, for example, is now 115 and not 114.",
+  ],
   "2026.12.16.7": [
     "Fixed: when a settled game gained records later, from another backup or a second device, income, transfers and results kept the old figures. They now follow the ledger.",
     "New: if such a game no longer balances or has someone at the table again, its settlement page says so and lets you edit the result. Until you do, income, transfers and results keep the figures you last confirmed.",

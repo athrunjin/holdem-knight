@@ -42,7 +42,7 @@ pnpm capture:before   # Screenshots and row text of the pages that list games (n
 
 ## Rules
 
-- Money always uses `Cents` (integer cents) from `@holdem-knight/core`. Multiply with `multiply` and an explicit rounding mode,
+- Money always uses `Cents` (integer cents) from `@holdem-knight/core`. Multiply by a fraction with `multiply` and an explicit rounding mode,
   and split with `allocate`. Never use floating-point arithmetic for money (ADR 0004).
 - Timers record timestamps and compute differences. They never rely on a running interval (ADR 0001).
 - The ledger is append-only events. To undo, append a reversal event; never change old records (ADR 0005).

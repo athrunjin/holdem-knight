@@ -54,28 +54,77 @@ describe("addition, subtraction and sums", () => {
 });
 
 describe("multiply", () => {
-  it("removes floating-point error: 1000 × 0.3 = 300, not rounded up to 301", () => {
-    expect(multiply(cents(1000), 0.3, "ceil")).toBe(300);
-    expect(multiply(cents(1000), 0.1 * 3, "ceil")).toBe(300);
+  it("takes a whole result as it is, whatever the rounding", () => {
+    for (const mode of ["half-up", "floor", "ceil"] as const) {
+      expect(multiply(cents(1000), 3, 10, mode)).toBe(300);
+      expect(multiply(cents(10_000), 35, 10, mode)).toBe(35_000);
+    }
   });
 
   it("supports three rounding modes", () => {
     // 1005 × 5% = 50.25
-    expect(multiply(cents(1005), 0.05, "floor")).toBe(50);
-    expect(multiply(cents(1005), 0.05, "ceil")).toBe(51);
-    expect(multiply(cents(1005), 0.05, "half-up")).toBe(50);
-    // 1010 × 5% = 50.5
-    expect(multiply(cents(1010), 0.05, "half-up")).toBe(51);
-    // Negative numbers round away from 0
-    expect(multiply(cents(-1010), 0.05, "half-up")).toBe(-51);
+    expect(multiply(cents(1005), 5, 100, "floor")).toBe(50);
+    expect(multiply(cents(1005), 5, 100, "ceil")).toBe(51);
+    expect(multiply(cents(1005), 5, 100, "half-up")).toBe(50);
   });
 
-  it("insurance odds example: $100 cover × 3.5 = $350", () => {
-    expect(multiply(cents(10_000), 3.5)).toBe(35_000);
+  it("rounds an exact half cent away from 0, where the fraction has no exact decimal too", () => {
+    // 50.5, 57.5 and 467.5
+    expect(multiply(cents(1010), 5, 100, "half-up")).toBe(51);
+    expect(multiply(cents(-1010), 5, 100, "half-up")).toBe(-51);
+    expect(multiply(cents(100), 23, 40, "half-up")).toBe(58);
+    expect(multiply(cents(100), -23, 40, "half-up")).toBe(-58);
+    expect(multiply(cents(2550), 11, 60, "half-up")).toBe(468);
   });
 
-  it("rejects non-finite factors", () => {
-    expect(() => multiply(cents(100), Number.NaN)).toThrow(InvalidMoneyError);
+  it("rounds down and up by where 0 is for a negative amount, as Math.floor and Math.ceil do", () => {
+    expect(multiply(cents(-1005), 5, 100, "floor")).toBe(-51);
+    expect(multiply(cents(-1005), 5, 100, "ceil")).toBe(-50);
+  });
+
+  it("is exact for large amounts", () => {
+    expect(multiply(cents(1_000_000_001), 1, 2, "floor")).toBe(500_000_000);
+    expect(multiply(cents(9_000_000_000_000_001), 3, 6, "half-up")).toBe(4_500_000_000_000_001);
+  });
+
+  it("rejects a fraction that is not of whole numbers, or is over 0", () => {
+    for (const [numerator, denominator] of [
+      [0.5, 1],
+      [Number.NaN, 1],
+      [1, 0],
+      [1, -2],
+      [1, 1.5],
+    ] as const) {
+      expect(() => multiply(cents(100), numerator, denominator, "floor")).toThrow(
+        InvalidMoneyError,
+      );
+    }
+  });
+
+  it("property: is the fraction worked out in whole numbers, then rounded", () => {
+    fc.assert(
+      fc.property(
+        arbCents,
+        fc.integer({ min: -10_000_000, max: 10_000_000 }),
+        fc.integer({ min: 1, max: 1_000_000 }),
+        (amount, numerator, denominator) => {
+          const product = BigInt(amount) * BigInt(numerator);
+          const size = product < 0n ? -product : product;
+          const of = BigInt(denominator);
+          const sign = product < 0n ? -1 : 1;
+          const [down, up] = [size / of, (size + of - 1n) / of].map(Number) as [number, number];
+          expect(multiply(amount, numerator, denominator, "half-up")).toBe(
+            cents(sign * Number((2n * size + of) / (2n * of))),
+          );
+          expect(multiply(amount, numerator, denominator, "floor")).toBe(
+            cents(sign < 0 ? -up : down),
+          );
+          expect(multiply(amount, numerator, denominator, "ceil")).toBe(
+            cents(sign < 0 ? -down : up),
+          );
+        },
+      ),
+    );
   });
 });
 

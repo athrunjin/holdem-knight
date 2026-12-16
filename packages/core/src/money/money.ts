@@ -57,32 +57,30 @@ export function compare(a: Cents, b: Cents): -1 | 0 | 1 {
  */
 export type RoundingMode = "half-up" | "floor" | "ceil";
 
-/** Tolerance for floating-point math, removing errors like 0.1 * 3 = 0.30000000000000004. */
-const EPSILON = 1e-9;
-
-function roundNumber(raw: number, mode: RoundingMode): number {
-  const nearest = Math.round(raw);
-  if (Math.abs(raw - nearest) < EPSILON * Math.max(1, Math.abs(raw))) {
-    return nearest;
-  }
-  switch (mode) {
-    case "floor":
-      return Math.floor(raw);
-    case "ceil":
-      return Math.ceil(raw);
-    case "half-up":
-      return Math.sign(raw) * Math.round(Math.abs(raw));
-  }
-}
-
 /**
- * Multiplies money by a factor (such as a 0.05 rake or 3.5 insurance odds), rounding to the cent as specified.
+ * Multiplies money by a fraction of whole numbers (such as 5 / 100 for a 5% rake, or 40 / 60 for 40
+ * minutes of an hourly rate), rounding to the cent as specified. The fraction is never worked out
+ * on its own: 23 / 40 has no exact decimal, and ¥1 times it would come to just under 57.5 cents.
  */
-export function multiply(a: Cents, factor: number, mode: RoundingMode = "half-up"): Cents {
-  if (!Number.isFinite(factor)) {
-    throw new InvalidMoneyError(`Factor must be a finite number, got: ${factor}`);
+export function multiply(
+  a: Cents,
+  numerator: number,
+  denominator: number,
+  mode: RoundingMode,
+): Cents {
+  if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || denominator <= 0) {
+    throw new InvalidMoneyError(
+      `A fraction must be whole numbers over more than 0, got: ${numerator} / ${denominator}`,
+    );
   }
-  return cents(roundNumber(a * factor, mode));
+  const product = BigInt(a) * BigInt(numerator);
+  const of = BigInt(denominator);
+  const size = product < 0n ? -product : product;
+  const whole = size / of;
+  const rest = size % of;
+  const up = mode === "half-up" ? rest * 2n >= of : rest > 0n && (mode === "ceil") === product > 0n;
+  const rounded = Number(up ? whole + 1n : whole);
+  return cents(product < 0n ? -rounded : rounded);
 }
 
 /**

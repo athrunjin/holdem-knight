@@ -654,7 +654,7 @@ export function insuranceTopUp(stackChips: number, payoutChips: number, handChip
 
 /** Converts chips to cash at the game's ratio, rounded half up to the cent. */
 export function chipsToCents(chips: number, ratio: ChipRatio): Cents {
-  return multiply(ratio.amount, chips / ratio.chips, "half-up");
+  return multiply(ratio.amount, chips, ratio.chips, "half-up");
 }
 
 export type RecordKind =

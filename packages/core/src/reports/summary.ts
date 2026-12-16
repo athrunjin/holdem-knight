@@ -106,8 +106,9 @@ export function settleBooks(
  * 3: a split difference could move a player past 0 (ADR 0064).
  * 4: a table fee with no minimum was charged though the clock never started (ADR 0023).
  * 5: the basis said nothing of the ledger, nor of when a transfer was marked.
+ * 6: an exact half cent could round down (ADR 0004).
  */
-const SUMMARY_VERSION = 5;
+const SUMMARY_VERSION = 6;
 
 /**
  * Tells one ledger from another by its events' IDs, in any order: how many there are, and a 32-bit

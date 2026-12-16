@@ -264,12 +264,12 @@ describe("isSummaryCurrent", () => {
   });
 
   it("ends for a summary kept by an earlier version of how summaries are made", () => {
-    for (const version of [1, 2, 3, 4]) {
+    for (const version of [1, 2, 3, 4, 5]) {
       const earlier = { ...summary, basis: JSON.stringify([version, SETTLED_AT, null, []]) };
       expect(isSummaryCurrent(game(), earlier, ids)).toBe(false);
     }
     const [, ...rest] = JSON.parse(summary.basis) as unknown[];
-    expect(isSummaryCurrent(game(), { ...summary, basis: JSON.stringify([4, ...rest]) }, ids)).toBe(
+    expect(isSummaryCurrent(game(), { ...summary, basis: JSON.stringify([5, ...rest]) }, ids)).toBe(
       false,
     );
   });
