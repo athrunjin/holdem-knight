@@ -33,11 +33,8 @@ export interface PotLeader {
   readonly outs: readonly Card[];
   /** Cards that make this leader split with more players than now. */
   readonly tieCards: readonly Card[];
-  /**
-   * What this leader still wins of the pot on a tie card: the smallest share any of them leaves,
-   * rounded down. Zero when there are no tie cards.
-   */
-  readonly tieShareChips: number;
+  /** What this leader still wins of the pot on each tie card, rounded down. */
+  readonly tieShares: ReadonlyMap<Card, number>;
   /** Who overtakes on which cards. A card can appear under several opponents. */
   readonly byOpponent: readonly OpponentOuts[];
 }
@@ -98,7 +95,7 @@ function leaderOf(
 ): PotLeader {
   const outs: Card[] = [];
   const tieCards: Card[] = [];
-  let tieShareChips: number | undefined;
+  const tieShares = new Map<Card, number>();
   const opponents = new Map<string, Card[]>();
   for (const card of unseen) {
     const winners = winnersOf(pot.playerIds, cardsOf, [...board, card]);
@@ -109,8 +106,7 @@ function leaderOf(
       }
     } else if (winners.length > tiedLeaders) {
       tieCards.push(card);
-      const share = Math.floor(pot.amountChips / winners.length);
-      tieShareChips = Math.min(tieShareChips ?? share, share);
+      tieShares.set(card, Math.floor(pot.amountChips / winners.length));
     }
   }
   return {
@@ -119,7 +115,7 @@ function leaderOf(
     shareChips: Math.floor(pot.amountChips / tiedLeaders),
     outs,
     tieCards,
-    tieShareChips: tieShareChips ?? 0,
+    tieShares,
     byOpponent: [...opponents].map(([opponent, cards]) => ({ playerId: opponent, cards })),
   };
 }

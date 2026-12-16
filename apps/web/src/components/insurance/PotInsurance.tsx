@@ -1,4 +1,5 @@
 import {
+  customPremium,
   formatOdds,
   type HandOffer,
   type InsuranceQuote,
@@ -9,6 +10,7 @@ import {
   type QuoteInput,
   type QuoteOption,
   quoteInsurance,
+  smallestPremium,
 } from "@holdem-knight/core";
 import { SquarePen } from "lucide-react";
 import { useId, useRef, useState } from "react";
@@ -284,12 +286,13 @@ function coverView(
   const boughtRow = bought && standard.find((r) => r.option.premiumChips === bought.premiumChips);
   const picked: Choice | undefined = bought ? (boughtRow?.id ?? "custom") : choice;
   const shown = locked && !bought ? undefined : picked;
-  // Typed premiums are held within what is on sale, so a custom one is priced as soon as it is typed
-  const customPremium = bought && !boughtRow ? bought.premiumChips : (parseChips(customText) ?? 0);
+  // Priced as soon as it is typed, at the premium it is sold for
+  const customChips =
+    bought && !boughtRow
+      ? bought.premiumChips
+      : customPremium(input.rule, parseChips(customText) ?? 0, maxPremiumChips);
   const customOption =
-    customPremium > 0 && customPremium <= maxPremiumChips
-      ? priceOption(input, oddsHundredths, customPremium)
-      : undefined;
+    customChips > 0 ? priceOption(input, oddsHundredths, customChips) : undefined;
   const chosen = shown === "custom" ? customOption : standard.find((r) => r.id === shown)?.option;
   const chosenLabel =
     shown === "custom" ? t.common.custom : standard.find((r) => r.id === shown)?.label;
@@ -300,8 +303,6 @@ function coverView(
     customOption,
     chosen,
     chosenLabel,
-    /** The premium to show in the custom cell */
-    customValue: bought && !boughtRow ? String(bought.premiumChips) : customText,
   };
 }
 
@@ -335,7 +336,7 @@ function CoverTable({
 
   const decision = decisions?.get(decisionKey);
   const { oddsHundredths, maxPremiumChips } = quote;
-  const { standard, locked, shown, customOption, chosen, customValue } = coverView(
+  const { standard, locked, shown, customOption, chosen } = coverView(
     kind,
     input,
     quote,
@@ -343,6 +344,8 @@ function CoverTable({
     decision,
   );
   const { customText } = pick;
+  // The premium the custom cell sells, or nothing while there is none
+  const customSold = customOption ? String(customOption.premiumChips) : "";
 
   const head = (
     <div className="mt-2 border-t border-line pt-2">
@@ -411,12 +414,16 @@ function CoverTable({
             enterKeyHint="done"
             // A dash while the row is not being typed in, like the cells after it
             placeholder={customFocused ? "" : "—"}
-            aria-label={t.insurance.potInsurance.customPremiumAWholeNumberFrom(maxPremiumChips)}
-            value={customValue}
+            aria-label={t.insurance.potInsurance.customPremiumFromTo(
+              smallestPremium(input.rule),
+              maxPremiumChips,
+            )}
+            // As typed while it is being typed, then the premium it is sold for
+            value={customFocused ? customText : customSold}
             onFocus={(event) => {
               setCustomFocused(true);
               // Opens on a selected 0 in place of the dash, so the first digit typed replaces it
-              onPick({ choice: "custom", customText: customText === "" ? "0" : customText });
+              onPick({ choice: "custom", customText: customSold === "" ? "0" : customSold });
               selectOnFocus(event.currentTarget);
             }}
             onBlur={() => {

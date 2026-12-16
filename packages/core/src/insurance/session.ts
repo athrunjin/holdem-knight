@@ -110,8 +110,8 @@ export interface HandOffer {
  * The offers for the card on sale, for each leader of each pot. Cards that take the pot from the
  * leader are one offer. Under a rule that sells tie cards, those are an offer of their own, priced
  * by their own count and listed after the first; a leader with tie cards only has just that one.
- * A cover on tie cards pays no more than a tie can cost: half the pot when two would split it, two
- * thirds when three would.
+ * A cover on tie cards pays no more than a tie on the cards it sells can cost: half the pot when
+ * two would split it, two thirds when three would, and the most any of them costs where they differ.
  *
  * The buyer may give up cards of a kind, and may have some of them sold as a second cover: each
  * cover is then priced on its own cards, and the second is listed straight after the first. At
@@ -126,12 +126,13 @@ export function handOffers(hand: InsuranceHand, rule: InsuranceRule): HandOffer[
       const offers = (
         kind: OfferKind,
         allOuts: readonly Card[],
-        tieShareChips?: number,
+        tieShares?: ReadonlyMap<Card, number>,
       ): HandOffer[] => {
         const base = `${street}-${potIndex}-${leader.playerId}`;
         const baseKey = kind === "tie" ? `${base}-tie` : base;
         const { first, second, skipped } = outsPlan(hand, baseKey, allOuts);
         const offer = (outs: readonly Card[], part?: 1 | 2): HandOffer => {
+          const keptChips = tieShares && Math.min(...outs.map((card) => tieShares.get(card) ?? 0));
           const input: QuoteInput = {
             rule,
             street,
@@ -140,9 +141,9 @@ export function handOffers(hand: InsuranceHand, rule: InsuranceRule): HandOffer[
             stakeChips: leader.stakeChips,
             outs: outs.length,
             // A tie leaves the buyer part of the pot, so a cover on tie cards pays no more than the rest
-            ...(tieShareChips !== undefined && {
-              keptChips: tieShareChips,
-              capChips: leader.shareChips - tieShareChips,
+            ...(keptChips !== undefined && {
+              keptChips,
+              capChips: leader.shareChips - keptChips,
             }),
             blockedTie,
           };
@@ -169,7 +170,7 @@ export function handOffers(hand: InsuranceHand, rule: InsuranceRule): HandOffer[
       if (rule.tieOuts !== "include" || blockedTie || leader.tieCards.length === 0) {
         return overtake;
       }
-      const tie = offers("tie", leader.tieCards, leader.tieShareChips);
+      const tie = offers("tie", leader.tieCards, leader.tieShares);
       return leader.outs.length > 0 ? [...overtake, ...tie] : tie;
     }),
   );
