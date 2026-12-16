@@ -129,7 +129,7 @@ export const insurance: Messages["insurance"] = {
     roundDownThePartIsDropped: "· Down: the part is dropped",
     roundUpAnyPartGoesUp: "· Up: any part goes up to a chip",
     thePremiumIsAtLeastOne:
-      "The premium is at least one smallest chip, and a custom premium is rounded the same way. After rounding, a stake-back payout may be a little under or over the stake, and a full-pot payout may slightly exceed the share of the pot.",
+      "The premium is at least one smallest chip, and a custom premium is rounded as above. After rounding, a stake-back payout may be a little under or over the stake, and a full-pot payout may slightly exceed the share of the pot.",
     withRoundingOffWholeChipsAre:
       "With rounding off, whole chips are used: stake-back and half-pot payouts are at least the amount, and a full-pot payout never exceeds the share of the pot.",
     rounding: "Round",

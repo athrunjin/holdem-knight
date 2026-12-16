@@ -141,7 +141,7 @@ export const insurance = {
     roundDownThePartIsDropped: "· 向下取整：零头舍去",
     roundUpAnyPartGoesUp: "· 向上取整：有零头就进一个",
     thePremiumIsAtLeastOne:
-      "保费至少一个最小筹码面值，自定义保费也这样取整。取整后，保本的赔付可能比本金略少或略多，满池的赔付也可能略超过底池份额。",
+      "保费至少一个最小筹码面值，自定义保费也按上面的方式取整。取整后，保本的赔付可能比本金略少或略多，满池的赔付也可能略超过底池份额。",
     withRoundingOffWholeChipsAre:
       "关闭取整时按整个筹码计：保本、半池的赔付至少够数，满池的赔付不超过底池份额。",
     rounding: "取整",
