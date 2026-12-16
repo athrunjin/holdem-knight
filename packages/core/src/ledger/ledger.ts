@@ -494,14 +494,16 @@ const NO_UNDO: InsuranceUndo = {
  * How the seat takes results back. After a settle attempt it has left and holds nothing, so its
  * cash-out is reversed in the same change. And where it holds less than the premiums it gives
  * back, it buys whole hands first, as it does to pay a hit: a stack stops at 0, and the rest
- * would be lost.
+ * would be lost. With no result to take back it stays as it is, unless its chips are `rewritten`:
+ * those count only at the table.
  */
 function seatUndo(
   events: readonly LedgerEvent[],
   settleIds: readonly string[],
   handChips: number | undefined,
+  rewritten = false,
 ): Pick<InsuranceUndo, "reversedEventIds" | "seatTopUpChips"> {
-  if (settleIds.length === 0) return { reversedEventIds: [], seatTopUpChips: 0 };
+  if (settleIds.length === 0 && !rewritten) return { reversedEventIds: [], seatTopUpChips: 0 };
   const byId = new Map(events.map((e) => [e.id, e]));
   // What the seat gained from these results, which it now gives back
   const gained = settleIds.reduce((total, id) => {
@@ -549,7 +551,9 @@ export function undoInsurance(
  * the count at the table and stay, whatever the hand is found to have got wrong.
  *
  * A change made after the hand and taken back again is no change: a later hand undone first, or a
- * player who left and came back, leaves this hand's stacks to be restored.
+ * player who left and came back, leaves this hand's stacks to be restored. Nor is the seat's
+ * cash-out in a settle attempt: it leaves with the chips it has, counted by no one, and the undo
+ * itself brings it back.
  *
  * The seat's chips, where the hand set them outright, go back to what they were before it. Buy-ins
  * the seat was given or gave back with the hand are a record of their own, and stay.
@@ -570,8 +574,9 @@ export function undoInsuranceHand(
   if (last < 0) return NO_UNDO;
 
   const indexOf = new Map(events.map((e, index) => [e.id, index]));
+  const seatLeft = latestCashOut(events, INSURANCE_PLAYER_ID)?.id;
   const movesStack = (e: LedgerEvent | undefined): e is ChipEvent | StackSetEvent =>
-    e !== undefined && (isChipEvent(e) || e.type === "stack_set");
+    e !== undefined && e.id !== seatLeft && (isChipEvent(e) || e.type === "stack_set");
   const changedSince = new Set(
     events.slice(last + 1).flatMap((e) => {
       if (e.type !== "reversal") return movesStack(e) && !reversed.has(e.id) ? [e.playerId] : [];
@@ -585,10 +590,12 @@ export function undoInsuranceHand(
   const handEvents = events.filter(ofHand);
   const kept = (e: LedgerEvent) => e.type === "stack_set" && changedSince.has(e.playerId);
   const undone = handEvents.filter((e) => !kept(e));
+  const seatChips = seatBeforeHand(events, handEvents, changedSince);
   const seat = seatUndo(
     events,
     undone.flatMap((e) => (e.type === "insurance_settle" ? [e.id] : [])),
     handChips,
+    seatChips !== undefined,
   );
 
   const ledger = summarizeByPlayer(events);
@@ -598,7 +605,6 @@ export function undoInsuranceHand(
     const player = ledger.find((p) => p.playerId === e.playerId);
     return player?.seated ? [{ playerId: player.playerId, chips: player.stackChips }] : [];
   });
-  const seatChips = seatBeforeHand(events, handEvents, changedSince);
   return {
     reversedEventIds: [...seat.reversedEventIds, ...undone.map((e) => e.id)],
     // Chips written outright need no hands bought to reach them
