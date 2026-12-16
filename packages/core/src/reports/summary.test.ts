@@ -12,8 +12,17 @@ import {
   RAKE_PLAYER_ID,
 } from "../domain";
 import { cents, sum } from "../money";
-import { markTransfers } from "../settlement";
-import { gameSummary, isSummaryCurrent, netOf, settleBooks, summaryBasis } from "./summary";
+import { summarizeByPlayer } from "../ledger";
+import { markBadDebts, markTransfers } from "../settlement";
+import {
+  gameSummary,
+  isSummaryCurrent,
+  netOf,
+  settleBooks,
+  settlementHurdle,
+  standingSummary,
+  summaryBasis,
+} from "./summary";
 
 const SETTLED_AT = 600 * MIN;
 const clock = { now: SETTLED_AT, minuteOfDay: () => 0 };
@@ -217,38 +226,126 @@ describe("gameSummary", () => {
 });
 
 describe("isSummaryCurrent", () => {
-  const summary = gameSummary(game(), played(), context);
+  const events = played();
+  const ids = events.map(({ id }) => id);
+  const summary = gameSummary(game(), events, context);
 
-  it("holds while the settled game stays as it was", () => {
-    expect(isSummaryCurrent(game(), summary)).toBe(true);
-    expect(isSummaryCurrent(game(), undefined)).toBe(false);
+  it("holds while the settled game and its ledger stay as they were", () => {
+    expect(isSummaryCurrent(game(), summary, ids)).toBe(true);
+    expect(isSummaryCurrent(game(), summary, ids.toReversed())).toBe(true);
+    expect(isSummaryCurrent(game(), undefined, ids)).toBe(false);
   });
 
   it("ends when the game is settled again, its plan changes or a transfer is marked", () => {
-    expect(isSummaryCurrent(game({ settledAt: SETTLED_AT + 1 }), summary)).toBe(false);
-    expect(isSummaryCurrent(game({ collectorId: "a" }), summary)).toBe(false);
+    expect(isSummaryCurrent(game({ settledAt: SETTLED_AT + 1 }), summary, ids)).toBe(false);
+    expect(isSummaryCurrent(game({ collectorId: "a" }), summary, ids)).toBe(false);
     const marked = markTransfers(game(), [{ from: "b", to: "a", amount: cents(100) }], true);
-    expect(isSummaryCurrent(marked, summary)).toBe(false);
+    expect(isSummaryCurrent(marked, summary, ids)).toBe(false);
+  });
+
+  it("ends when the ledger has an event more, one fewer, or another in place of one", () => {
+    expect(isSummaryCurrent(game(), summary, [...ids, "late"])).toBe(false);
+    expect(isSummaryCurrent(game(), summary, ids.slice(1))).toBe(false);
+    expect(isSummaryCurrent(game(), summary, ["late", ...ids.slice(1)])).toBe(false);
+  });
+
+  it("ends when a transfer is marked again at another time", () => {
+    const paid = [{ from: "b", to: ORGANIZER_PLAYER_ID, amount: cents(100) }];
+    for (const mark of [markTransfers, markBadDebts]) {
+      const first = gameSummary(mark(game(), paid, true, 1), events, context);
+      expect(isSummaryCurrent(mark(game(), paid, true, 1), first, ids)).toBe(true);
+      expect(isSummaryCurrent(mark(game(), paid, true, 2), first, ids)).toBe(false);
+    }
   });
 
   it("holds for a settled game that never kept its time", () => {
     const { settledAt: _, ...timeless } = game();
-    expect(isSummaryCurrent(timeless, gameSummary(timeless, played(), context))).toBe(true);
+    expect(isSummaryCurrent(timeless, gameSummary(timeless, events, context), ids)).toBe(true);
   });
 
   it("ends for a summary kept by an earlier version of how summaries are made", () => {
-    for (const version of [1, 2, 3]) {
+    for (const version of [1, 2, 3, 4]) {
       const earlier = { ...summary, basis: JSON.stringify([version, SETTLED_AT, null, []]) };
-      expect(isSummaryCurrent(game(), earlier)).toBe(false);
+      expect(isSummaryCurrent(game(), earlier, ids)).toBe(false);
     }
+    const [, ...rest] = JSON.parse(summary.basis) as unknown[];
+    expect(
+      isSummaryCurrent(game(), { ...summary, basis: JSON.stringify([4, ...rest]) }, ids),
+    ).toBe(false);
   });
 
   it("does not depend on the order the marks were made in", () => {
     const one = { from: "b", to: "a", amount: cents(100) };
     const two = { from: "c", to: "a", amount: cents(200) };
-    expect(summaryBasis({ doneTransfers: [one, two] })).toBe(
-      summaryBasis({ doneTransfers: [two, one] }),
+    expect(summaryBasis({ doneTransfers: [one, two] }, ids)).toBe(
+      summaryBasis({ doneTransfers: [two, one] }, ids),
     );
+  });
+
+  it("tells any two ledgers apart, whatever order their events are read in", () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.uuid(), { maxLength: 30 }),
+        fc.uniqueArray(fc.uuid(), { maxLength: 30 }),
+        (a, b) => {
+          const same = a.length === b.length && a.every((id) => b.includes(id));
+          expect(summaryBasis({}, a) === summaryBasis({}, b)).toBe(same);
+          expect(summaryBasis({}, a.toReversed())).toBe(summaryBasis({}, a));
+        },
+      ),
+    );
+  });
+});
+
+describe("settlementHurdle", () => {
+  const hurdle = (events: readonly LedgerEvent[], options: Partial<Game> = {}) =>
+    settlementHurdle(game(options), summarizeByPlayer(events));
+
+  it("is none where everyone has left and the chips balance", () => {
+    expect(hurdle(played())).toBeUndefined();
+  });
+
+  it("is the players still at the table, before any difference", () => {
+    expect(hurdle([...played(), buy("c", 130, 500), buy("d", 130, 500)])).toEqual({
+      kind: "seated",
+      playerIds: ["c", "d"],
+    });
+  });
+
+  it("does not count the insurance seat as a player at the table", () => {
+    expect(hurdle([...played(), buy(INSURANCE_PLAYER_ID, 0, 100)])).toEqual({
+      kind: "difference",
+      chips: -100,
+    });
+  });
+
+  it("is a difference nobody has chosen how to handle, and none once they have", () => {
+    const late = [...played(), leave("a", 125, 200)];
+    expect(hurdle(late)).toEqual({ kind: "difference", chips: 200 });
+    for (const imbalanceHandling of ["split", "organizer", "ignore"] as const) {
+      expect(hurdle(late, { imbalanceHandling })).toBeUndefined();
+    }
+  });
+});
+
+describe("standingSummary", () => {
+  it("keeps every figure and the basis, with the transfers marked as the game has them", () => {
+    const collected = game({ collectorId: ORGANIZER_PLAYER_ID });
+    const summary = gameSummary(collected, played(), context);
+    // The losers pay first, so this one is to the organizer and can be a bad debt
+    const [first, ...others] = settleBooks(collected, played(), clock).transfers;
+    if (!first) throw new Error("the game has a transfer");
+    const paid = standingSummary(markTransfers(collected, [first], true, 7), summary);
+    expect(paid).toEqual({
+      ...summary,
+      transfers: [
+        { ...first, done: true, doneAt: 7 },
+        ...others.map((transfer) => ({ ...transfer, done: false })),
+      ],
+    });
+    expect(standingSummary(collected, paid)).toEqual(summary);
+    const bad = standingSummary(markBadDebts(collected, [first], true, 8), summary);
+    expect(bad.transfers[0]).toEqual({ ...first, done: false, bad: true, badAt: 8 });
   });
 });
 

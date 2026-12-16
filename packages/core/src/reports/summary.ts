@@ -17,6 +17,7 @@ import {
   type LedgerEvent,
   RAKE_PLAYER_ID,
   type SummaryPlayer,
+  type Timestamp,
   type Transfer,
 } from "../domain";
 import { timerElapsedMs } from "../game";
@@ -26,6 +27,7 @@ import {
   attributeInsurance,
   attributeRake,
   badDebtAt,
+  chipDifference,
   isBadDebt,
   isTransferDone,
   ORGANIZER_COLLECTOR,
@@ -103,33 +105,104 @@ export function settleBooks(
  * 2: an account's summaries had been kept without when a transfer was made and its bad debt.
  * 3: a split difference could move a player past 0 (ADR 0064).
  * 4: a table fee with no minimum was charged though the clock never started (ADR 0023).
+ * 5: the basis said nothing of the ledger, nor of when a transfer was marked.
  */
-const SUMMARY_VERSION = 4;
+const SUMMARY_VERSION = 5;
 
 /**
- * What of a settled game its summary depends on, besides the ledger, which a settled game no
- * longer adds to: when it was settled, its transfer plan and the transfers marked as made.
- * Anything else can only change once the results are opened again, which clears the time.
+ * Tells one ledger from another by its events' IDs, in any order: how many there are, and a 32-bit
+ * FNV-1a hash of them. Events are never changed, so the same IDs are the same ledger (ADR 0005).
+ */
+function ledgerMark(eventIds: readonly string[]): string {
+  let hash = 0x811c9dc5;
+  for (const id of eventIds.toSorted()) {
+    for (let i = 0; i < id.length; i++) {
+      hash = Math.imul(hash ^ id.charCodeAt(i), 0x01000193);
+    }
+    // Between two IDs, so that no two lists of them run together the same way
+    hash = Math.imul(hash ^ 0xffff, 0x01000193);
+  }
+  return `${eventIds.length}:${(hash >>> 0).toString(16)}`;
+}
+
+/**
+ * What a settled game's summary depends on: when it was settled, its transfer plan, the transfers
+ * marked and when, and its ledger, which a backup brought in or another device can still add to
+ * (ADR 0049). Anything else can only change once the results are opened again, which clears the time.
  */
 export function summaryBasis(
   game: Pick<Game, "settledAt" | "collectorId" | "doneTransfers" | "badTransfers">,
+  eventIds: readonly string[],
 ): string {
-  const marks = (transfers: readonly Transfer[] = []) =>
-    transfers.map(({ from, to, amount }) => `${from}>${to}:${amount}`).toSorted();
-  const bad = marks(game.badTransfers);
+  const mark = ({ from, to, amount }: Transfer, at: Timestamp | undefined) =>
+    `${from}>${to}:${amount}${at === undefined ? "" : `@${at}`}`;
+  const done = (game.doneTransfers ?? []).map((t) => mark(t, t.doneAt)).toSorted();
+  const bad = (game.badTransfers ?? []).map((t) => mark(t, t.badAt)).toSorted();
   return JSON.stringify([
     SUMMARY_VERSION,
     game.settledAt ?? null,
     game.collectorId ?? null,
-    marks(game.doneTransfers),
-    // Only where there are any, so a game with none keeps the basis it had
-    ...(bad.length > 0 ? [bad] : []),
+    done,
+    bad,
+    ledgerMark(eventIds),
   ]);
 }
 
-/** Whether a game's kept summary still says what the game does. */
-export function isSummaryCurrent(game: Game, summary: GameSummary | undefined): boolean {
-  return summary !== undefined && summary.basis === summaryBasis(game);
+/** Whether a game's kept summary still says what the game and its ledger do. */
+export function isSummaryCurrent(
+  game: Game,
+  summary: GameSummary | undefined,
+  eventIds: readonly string[],
+): boolean {
+  return summary !== undefined && summary.basis === summaryBasis(game, eventIds);
+}
+
+/** What keeps a game's books from giving a result. */
+export type SettlementHurdle =
+  | { readonly kind: "seated"; readonly playerIds: readonly string[] }
+  /** Chips over (above 0) or short, with no way chosen to handle them */
+  | { readonly kind: "difference"; readonly chips: number };
+
+/**
+ * What keeps a game's books, as they stand, from giving a result: players still at the table, or a
+ * chip difference nobody has chosen how to handle. A settled game had neither when it was
+ * confirmed, and can have one again when its ledger is added to.
+ */
+export function settlementHurdle(
+  game: Pick<Game, "imbalanceHandling">,
+  ledger: readonly PlayerLedger[],
+): SettlementHurdle | undefined {
+  const playerIds = ledger
+    .filter((p) => p.seated && p.playerId !== INSURANCE_PLAYER_ID)
+    .map((p) => p.playerId);
+  if (playerIds.length > 0) return { kind: "seated", playerIds };
+  const chips = chipDifference(ledger);
+  return chips !== 0 && !game.imbalanceHandling ? { kind: "difference", chips } : undefined;
+}
+
+/** The transfers of a summary, each with its mark as the game has it. */
+function withMarks(game: Game, transfers: readonly Transfer[]): GameSummary["transfers"] {
+  return transfers.map(({ from, to, amount }) => {
+    const transfer = { from, to, amount };
+    const doneAt = transferDoneAt(game, transfer);
+    const badAt = badDebtAt(game, transfer);
+    return {
+      ...transfer,
+      done: isTransferDone(game, transfer),
+      ...(doneAt !== undefined && { doneAt }),
+      ...(isBadDebt(game, transfer) && { bad: true as const }),
+      ...(badAt !== undefined && { badAt }),
+    };
+  });
+}
+
+/**
+ * The summary a settled game keeps while its books give no result (`settlementHurdle`): the one
+ * last confirmed, every figure as it was, with the marks its transfers have now. It keeps its
+ * basis too, so it is looked at again until the results are opened and settled once more.
+ */
+export function standingSummary(game: Game, summary: GameSummary): GameSummary {
+  return { ...summary, transfers: withMarks(game, summary.transfers) };
 }
 
 export interface SummaryContext {
@@ -188,7 +261,10 @@ export function gameSummary(
     id: game.id,
     organizerId: game.organizerId,
     // The game's own, so a game that never kept its time is not made again on every read
-    basis: summaryBasis(game),
+    basis: summaryBasis(
+      game,
+      events.map(({ id }) => id),
+    ),
     startedAt: game.createdAt,
     day,
     settledAt,
@@ -210,16 +286,6 @@ export function gameSummary(
     absorbed: covering ? cents(-outcome.difference) : ZERO,
     players,
     ...(collectorId !== undefined && { collectorId }),
-    transfers: transfers.map((transfer) => {
-      const doneAt = transferDoneAt(game, transfer);
-      const badAt = badDebtAt(game, transfer);
-      return {
-        ...transfer,
-        done: isTransferDone(game, transfer),
-        ...(doneAt !== undefined && { doneAt }),
-        ...(isBadDebt(game, transfer) && { bad: true as const }),
-        ...(badAt !== undefined && { badAt }),
-      };
-    }),
+    transfers: withMarks(game, transfers),
   };
 }
