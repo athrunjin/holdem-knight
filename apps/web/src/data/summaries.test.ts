@@ -20,7 +20,9 @@ import { createDexieRepository, createGuestDatabase } from "./dexie-repository";
 // The books in use are not what is under test here
 vi.mock(".", () => ({ repository: {} }));
 
-const { currentSummaries, followGame, viewsFollowed } = await import("./summaries");
+const { currentSummaries, followGame, viewsFollowed, writeTransferMarks } = await import(
+  "./summaries"
+);
 
 /** The summaries, then the copies, which follow on their own, once they have. */
 const refreshed = async (books: Parameters<typeof currentSummaries>[0]) => {
@@ -459,5 +461,85 @@ describe("currentSummaries", () => {
     const deleted = deleteGame(game, game.createdAt + 86_400_000);
     await books.games.save({ ...deleted, status: "settled" });
     expect(await refreshed(books)).toHaveLength(1);
+  });
+});
+
+describe("writeTransferMarks", () => {
+  let db: ReturnType<typeof createGuestDatabase>;
+  let books: Repository;
+  // Both lose and pay the organizer, who keeps the table fees: 500 and 50, then 400 and 50
+  const fromA = { from: "a", to: ORGANIZER_COLLECTOR, amount: cents(55000) };
+  const fromB = { from: "b", to: ORGANIZER_COLLECTOR, amount: cents(45000) };
+  const won = { from: ORGANIZER_COLLECTOR, to: "c", amount: cents(85000) };
+
+  beforeEach(async () => {
+    db = createGuestDatabase(`marks-${crypto.randomUUID()}`);
+    books = createDexieRepository(db, "me");
+    await books.games.save(game);
+    await books.ledger.appendAll([
+      event("e1", "buy_in", "a", 1000),
+      event("e2", "buy_in", "b", 1000),
+      event("e3", "buy_in", "c", 1000),
+      event("e4", "cash_out", "a", 500),
+      event("e5", "cash_out", "b", 600),
+      event("e6", "cash_out", "c", 1900),
+    ]);
+    for (const id of ["a", "b", "c"]) await books.players.save(player(id, id));
+  });
+
+  afterEach(async () => {
+    db.close();
+    await Dexie.delete(db.name);
+  });
+
+  const marks = async () => {
+    const stored = await books.games.get("g");
+    const named = (list: Game["doneTransfers"] = []) => list.map(({ from, to }) => `${from}>${to}`);
+    return {
+      done: named(stored?.doneTransfers),
+      bad: named(stored?.badTransfers),
+      allReceived: stored?.allReceived === true,
+    };
+  };
+
+  it("adds each mark to those the stored game has, and is complete with the last", async () => {
+    await writeTransferMarks(books, { gameId: "g", transfers: [fromA], to: "done" }, 10);
+    await writeTransferMarks(books, { gameId: "g", transfers: [fromB], to: "done" }, 20);
+    expect(await marks()).toEqual({
+      done: ["a>organizer", "b>organizer"],
+      bad: [],
+      allReceived: false,
+    });
+    expect((await books.games.get("g"))?.doneTransfers?.map(({ doneAt }) => doneAt)).toEqual([
+      10, 20,
+    ]);
+
+    await writeTransferMarks(books, { gameId: "g", transfers: [won], to: "done" }, 30);
+    expect((await marks()).allReceived).toBe(true);
+    const [summary] = await books.gameSummaries.list();
+    expect(summary?.transfers.map(({ done }) => done)).toEqual([true, true, true]);
+  });
+
+  it("keeps a bad debt beside a transfer made, and takes one mark back on its own", async () => {
+    await writeTransferMarks(books, { gameId: "g", transfers: [fromA], to: "done" }, 10);
+    await writeTransferMarks(books, { gameId: "g", transfers: [fromB], to: "bad" }, 20);
+    expect(await marks()).toMatchObject({ done: ["a>organizer"], bad: ["b>organizer"] });
+
+    await writeTransferMarks(books, { gameId: "g", transfers: [fromA], to: "open" }, 30);
+    expect(await marks()).toMatchObject({ done: [], bad: ["b>organizer"] });
+  });
+
+  it("writes nothing for a game missing, opened again or deleted since the page read it", async () => {
+    const save = vi.spyOn(books.games, "save");
+    await writeTransferMarks(books, { gameId: "none", transfers: [fromA], to: "done" }, 10);
+    expect(save).not.toHaveBeenCalled();
+
+    for (const changed of [reviseGame(game), deleteGame(game, 5)]) {
+      await books.games.save(changed);
+      save.mockClear();
+      await writeTransferMarks(books, { gameId: "g", transfers: [fromA], to: "done" }, 10);
+      expect(save).not.toHaveBeenCalled();
+      expect(await books.games.get("g")).toEqual(changed);
+    }
   });
 });

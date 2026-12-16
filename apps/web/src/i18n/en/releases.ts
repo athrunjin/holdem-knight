@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.16.3": [
+    "Fixed: confirming several transfers of one game in a row on Transfers could lose the earlier mark, and after confirming transfers of several games some lines went missing for a while.",
+    "Fixed: cashing a player out twice in quick succession could count their chips twice.",
+  ],
   "2026.12.16.2": [
     "Fixed: splitting a difference by win or loss could take too much and leave a winner paying. It now stops at 0, and insurance or rake takes the rest.",
   ],

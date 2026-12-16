@@ -202,7 +202,6 @@ function History({
                   player={player}
                   payments={playerPayments(summaries, player.id, filter.currency)}
                   summaries={summaries}
-                  games={games}
                   currency={filter.currency}
                   today={today}
                 />
@@ -236,18 +235,16 @@ function Payments({
   player,
   payments,
   summaries,
-  games,
   currency,
   today,
 }: {
   player: Player;
   payments: PlayerPayments;
   summaries: readonly GameSummary[];
-  games: readonly Game[];
   currency: Currency;
   today: string;
 }) {
-  const { draft, disabled } = useTransferDraft(games, summaries);
+  const { draft, disabled } = useTransferDraft();
   const { timed, late, averageDays } = payments;
   const withPlayer = (state: "open" | "bad") =>
     transferReport(summaries, { currency, state }).parties.find(

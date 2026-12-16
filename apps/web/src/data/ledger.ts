@@ -97,13 +97,33 @@ export function useAdjustHands(gameId: string) {
   });
 }
 
-/** One player leaves now, with the chips the organizer saw on the page. */
+/**
+ * One player leaves now, with the chips the organizer saw on the page. The ledger is read as
+ * stored first: a player no longer at the table is not cashed out again, which would count their
+ * chips twice.
+ */
+export async function writeLeave(
+  books: Pick<Repository, "ledger">,
+  gameId: string,
+  { playerId, chips }: { readonly playerId: string; readonly chips: number },
+  leftAt = Date.now(),
+): Promise<void> {
+  const events = await books.ledger.listByGame(gameId);
+  if (!summarizeByPlayer(events).some((p) => p.playerId === playerId && p.seated)) return;
+  await books.ledger.append({
+    ...newEventMeta(gameId, leftAt),
+    type: "cash_out",
+    playerId,
+    chips,
+  });
+}
+
 export function useLeaveTable(gameId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     scope: ledgerScope(gameId),
-    mutationFn: ({ playerId, chips }: { readonly playerId: string; readonly chips: number }) =>
-      repository.ledger.append({ ...newEventMeta(gameId), type: "cash_out", playerId, chips }),
+    mutationFn: (input: { readonly playerId: string; readonly chips: number }) =>
+      writeLeave(repository, gameId, input),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ledger", gameId] }),
   });
 }

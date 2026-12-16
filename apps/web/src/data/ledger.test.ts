@@ -14,7 +14,7 @@ import { createSync, memoryLock } from "./sync";
 const SPACE = "space";
 vi.mock(".", () => ({ repository: {}, currentOrganizerId: () => SPACE }));
 
-const { writeEvent, writeReturns, writeSeatPause } = await import("./ledger");
+const { writeEvent, writeLeave, writeReturns, writeSeatPause } = await import("./ledger");
 
 const opened: Dexie[] = [];
 afterEach(async () => {
@@ -185,5 +185,38 @@ describe("taking a record back twice", () => {
     await writeEvent(books, reversal("r2"));
     await writeEvent(books, event("r3", 11, { type: "reversal", reversedEventId: "b2" }));
     expect(await reversals(books)).toEqual(["b1", "b2"]);
+  });
+});
+
+describe("writeLeave", () => {
+  const cashOuts = async (books: Repository) =>
+    (await books.ledger.listByGame("g")).flatMap((e) =>
+      e.type === "cash_out" ? [`${e.playerId}:${e.chips}`] : [],
+    );
+
+  it("cashes a seated player out once, however often it is asked", async () => {
+    const books = guest();
+    await seated(books);
+    await writeLeave(books, "g", { playerId: "xiaobai", chips: 1200 }, 10);
+    await writeLeave(books, "g", { playerId: "xiaobai", chips: 1200 }, 11);
+    expect(await cashOuts(books)).toEqual(["gone:900", "xiaobai:1200"]);
+  });
+
+  it("cashes a player out again once they are back at the table", async () => {
+    const books = guest();
+    await seated(books);
+    await writeLeave(books, "g", { playerId: "xiaobai", chips: 1200 }, 10);
+    await writeReturns(books, "g", ["xiaobai"], 11);
+    await writeLeave(books, "g", { playerId: "xiaobai", chips: 800 }, 12);
+    expect(await cashOuts(books)).toEqual(["gone:900", "xiaobai:1200", "xiaobai:800"]);
+  });
+
+  it("writes nothing for a player not at the table", async () => {
+    const books = guest();
+    await seated(books);
+    for (const playerId of ["gone", "nobody"]) {
+      await writeLeave(books, "g", { playerId, chips: 100 }, 10);
+    }
+    expect(await cashOuts(books)).toEqual(["gone:900"]);
   });
 });
