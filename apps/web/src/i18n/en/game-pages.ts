@@ -47,7 +47,7 @@ export const gamePages: Messages["gamePages"] = {
       short: (a) =>
         `The ledger changed after settling: chips are ${a} short. Edit the result, then settle again.`,
       seated: (a, b) =>
-        `The ledger changed after settling: ${a} still at the table: ${b}. Edit the result, then settle again.`,
+        `The ledger changed after settling. Still at the table (${a}): ${b}. Edit the result, then settle again.`,
     },
     collector: (a) => `Collector ${a}`,
     fewestTransfers: "Fewest transfers",
