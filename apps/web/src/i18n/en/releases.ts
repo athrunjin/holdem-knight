@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.16.5": [
+    "Fixed: in Quick outs, a river that ties can be recorded with no tie insurance sold, and the two split the pot.",
+  ],
   "2026.12.16.4": [
     "Fixed: undoing an insurance hand after going to settlement and back could leave insurance with too many chips.",
   ],

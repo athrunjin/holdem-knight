@@ -459,17 +459,20 @@ export function OutsQuickCalc({
   const sold = offers.some((o) => bought.has(o.decisionKey));
   // The pot itself: who is in it, their chips and the dead money
   const locked = sold || potFixed;
+  // The river can tie the two with no tie cards on sale, which splits the pot and pays no cover.
+  // On the turn such a tie changes nothing, as the river is still to come
+  const tieUnsold = street === "river" && !offers.some((o) => o.kind === "tie");
   // Every offer that can be sold is bought or turned down
   const decided = offers.every(
     (o) => decisions.get(o.decisionKey) !== undefined || !quoteInsurance(o.input).ok,
   );
 
   /**
-   * Whether the card came, for every cover on this street: at most one kind of card can have.
+   * What the card did, for every cover on this street: at most one kind of card can have come.
+   * A tie no cover was sold on is a kind with no offer, and every cover bought has missed.
    * After the turn the river follows, with whoever the turn left ahead; the river ends the hand.
    */
-  function record(came: PotCoverOffer | undefined) {
-    const hit = came?.kind;
+  function record(hit: OfferKind | undefined, came?: PotCoverOffer) {
     if (!leaderPlayer || !trailerPlayer) return;
     const purchases = offers.flatMap((offer): InsuranceHandPurchase[] => {
       const taken = bought.get(offer.decisionKey);
@@ -858,7 +861,7 @@ export function OutsQuickCalc({
               <button
                 key={offer.decisionKey}
                 type="button"
-                onClick={() => record(offer)}
+                onClick={() => record(offer.kind, offer)}
                 className="min-h-12 rounded-xl bg-accent font-semibold text-accent-text"
               >
                 {offers.length > 1
@@ -866,6 +869,15 @@ export function OutsQuickCalc({
                   : t.insurance.outsQuickCalc.hit2}
               </button>
             ))}
+            {tieUnsold && (
+              <button
+                type="button"
+                onClick={() => record("tie")}
+                className="min-h-12 rounded-xl border border-line font-medium"
+              >
+                {t.common.tie}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => record(undefined)}

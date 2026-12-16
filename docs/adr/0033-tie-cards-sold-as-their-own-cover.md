@@ -39,3 +39,4 @@ The platforms whose rules could be read do not sell tie cards at all: cards that
 - A tie never leaves the buyer more than the pot: what the split leaves and the most the cover pays add up to the pot share.
 - Between two players the cap is half the pot, so the tie cover has 保本 and 半池 and no row above them. With whole chips 半池 can be held a little under half, and says so.
 - Insurance already bought keeps what it was sold on. A purchase from before has no `tie` mark and reads as cards that overtake, tie cards included.
+- In a hand worked from a count of outs, the river can be recorded as a tie whether or not a tie cover is on sale (2026-12-16). With none, the two split the pot and every cover bought has missed.
