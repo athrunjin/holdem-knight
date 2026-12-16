@@ -60,7 +60,7 @@ export function playerReport<S extends PlayedSummary>(
     games,
     result,
     won: results.filter((value) => value > 0).length,
-    average: games.length > 0 ? multiply(result, 1 / games.length, "half-up") : cents(0),
+    average: games.length > 0 ? multiply(result, 1, games.length, "half-up") : cents(0),
     best: cents(Math.max(0, ...results)),
     worst: cents(Math.min(0, ...results)),
     wage: sum(games.map(({ row }) => row.wage)),

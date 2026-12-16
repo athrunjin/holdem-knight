@@ -329,7 +329,10 @@ function Breakdown({
                     <span className="block truncate text-[11px] leading-tight text-muted tabular-nums">
                       {count === 0
                         ? t.me.income.itemNone
-                        : t.me.income.itemGames(count, money(multiply(amount, 1 / count)))}
+                        : t.me.income.itemGames(
+                            count,
+                            money(multiply(amount, 1, count, "half-up")),
+                          )}
                     </span>
                   </span>
                 </button>

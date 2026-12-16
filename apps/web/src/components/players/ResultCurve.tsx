@@ -231,7 +231,7 @@ function CurveCard({
         shown={whole(resultShown, result)}
         games={shown.length}
         won={won}
-        average={shown.length > 0 ? multiply(result, 1 / shown.length, "half-up") : cents(0)}
+        average={shown.length > 0 ? multiply(result, 1, shown.length, "half-up") : cents(0)}
         wage={wage}
         tableFee={tableFee}
         money={money}

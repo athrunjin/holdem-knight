@@ -6,6 +6,7 @@ import type {
   RakeRounding,
   TieOuts,
 } from "../domain";
+import { rakeBlindsToChips } from "../rake";
 
 /** Rounded to the nearest small blind. */
 const DEFAULT_ROUNDING: InsuranceRounding = { mode: "nearest", smallBlinds: 1 };
@@ -119,7 +120,7 @@ export function ruleAtStakes(
 ): InsuranceRule {
   const { rounding } = rule;
   if (!rounding || !smallBlindChips || smallBlindChips <= 0) return rule;
-  const chips = Math.max(1, Math.round((rounding.smallBlinds ?? 1) * smallBlindChips));
+  const chips = rakeBlindsToChips(rounding.smallBlinds ?? 1, smallBlindChips, "smallestChip");
   return { ...rule, rounding: { ...rounding, chips } };
 }
 

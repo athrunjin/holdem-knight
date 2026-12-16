@@ -15,6 +15,13 @@ export interface RakeBlinds {
   readonly bigBlindChips?: number | undefined;
 }
 
+/**
+ * An amount in blinds, which has at most two decimals, in chips. Worked out from its hundredths:
+ * 1.15 × 100 is just under 115 in floating point.
+ */
+const blindsInChips = (blinds: number, blindChips: number) =>
+  (Math.round(blinds * 100) * blindChips) / 100;
+
 /** An amount in chips, from chips or blinds. Undefined for blinds with no blind to go by. */
 export function rakeAmountChips(
   { unit, amount }: RakeAmount,
@@ -22,7 +29,7 @@ export function rakeAmountChips(
 ): number | undefined {
   if (unit === "chips") return amount;
   const blind = unit === "smallBlinds" ? smallBlindChips : bigBlindChips;
-  return blind ? amount * blind : undefined;
+  return blind ? blindsInChips(amount, blind) : undefined;
 }
 
 /** The smallest chip the rake is rounded to: at least 1, and a whole number of chips. */
@@ -172,7 +179,7 @@ export type RakeAmountUse = "cap" | "smallestChip";
 
 /** The whole chips an amount in blinds comes to at a blind, as the rule uses it. */
 export function rakeBlindsToChips(blinds: number, blindChips: number, use: RakeAmountUse): number {
-  const chips = blinds * blindChips;
+  const chips = blindsInChips(blinds, blindChips);
   return use === "cap" ? Math.floor(chips) : Math.max(1, Math.round(chips));
 }
 

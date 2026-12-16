@@ -263,6 +263,14 @@ describe("unitWageParts", () => {
     { from: 23 * HOUR + fromMinute * MIN, to: 23 * HOUR + toMinute * MIN },
   ];
 
+  it("rounds an exact half cent of a wage up", () => {
+    // ¥25.50 an hour for 11 minutes is 467.5 cents
+    const rule: WageRule = { hourly: cents(2550), unitMinutes: 1, rounding: "nearest" };
+    expect(parts(rule, sat(0, 11))).toEqual([
+      { part: "base", hourly: 2550, minutes: 11, amount: 468 },
+    ]);
+  });
+
   it("charges a unit across two rates at the one with more of it", () => {
     // 23:16 to 0:13: 23:16–23:46 at ¥20, then the part unit runs on to 0:16, 16 minutes of it past midnight
     expect(parts(night, sat(16, 73))).toEqual([

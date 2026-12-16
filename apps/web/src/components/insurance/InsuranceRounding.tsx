@@ -1,4 +1,9 @@
-import { formatRakeNumber, type InsuranceRuleForm, RAKE_ROUNDINGS } from "@holdem-knight/core";
+import {
+  formatRakeNumber,
+  type InsuranceRuleForm,
+  RAKE_ROUNDINGS,
+  rakeBlindsToChips,
+} from "@holdem-knight/core";
 import { useState } from "react";
 import {
   chipsText,
@@ -163,7 +168,9 @@ function BlindFigures({
   const known = smallBlinds.trim() !== "" && Number.isFinite(typed) && typed > 0;
   // As the price works it out: whole chips, and at least 1
   const chips =
-    known && smallBlindChips ? String(Math.max(1, Math.round(typed * smallBlindChips))) : "";
+    known && smallBlindChips
+      ? String(rakeBlindsToChips(typed, smallBlindChips, "smallestChip"))
+      : "";
 
   function typeChips(text: string) {
     setDraft(text);

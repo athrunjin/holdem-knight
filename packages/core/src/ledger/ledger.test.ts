@@ -237,6 +237,13 @@ describe("chipsToCents", () => {
     expect(chipsToCents(1, { chips: 3, amount: cents(100) })).toBe(33);
     expect(chipsToCents(2, { chips: 3, amount: cents(100) })).toBe(67);
   });
+
+  it("rounds an exact half cent up, for a win and a loss alike", () => {
+    // 57.5 and 102.5 cents
+    expect(chipsToCents(23, { chips: 40, amount: cents(100) })).toBe(58);
+    expect(chipsToCents(-23, { chips: 40, amount: cents(100) })).toBe(-58);
+    expect(chipsToCents(41, { chips: 40, amount: cents(100) })).toBe(103);
+  });
 });
 
 describe("adjustHands", () => {
