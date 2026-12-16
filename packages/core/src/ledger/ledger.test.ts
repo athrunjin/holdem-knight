@@ -1200,6 +1200,66 @@ describe("insurance", () => {
         const counted = [...paid([], 150), later(set("c", seat, 400), 30)];
         expect(undoInsuranceHand(counted, "h1", 1000).keptStacks).toEqual([]);
       });
+
+      /** Everyone leaves in a settle attempt, each with the chips they have. */
+      const settling = (events: readonly LedgerEvent[], at = 30) => [
+        ...events,
+        ...summarizeByPlayer(events)
+          .filter((p) => p.seated)
+          .map((p) => later(chip(`o-${p.playerId}`, "cash_out", p.playerId, p.stackChips), at)),
+      ];
+
+      it("gives back what the seat had after a settle attempt, which it left with", () => {
+        const left = settling(paid([], 150));
+        const undo = undoInsuranceHand(left, "h1", 1000);
+        expect(undo.keptPlayerIds).toEqual([]);
+        expect(summarizeByPlayer(undone(left, undo)).find((p) => p.playerId === seat)).toEqual({
+          playerId: seat,
+          boughtChips: 3000,
+          cashedOutChips: 0,
+          seated: true,
+          stackChips: 100,
+          netChips: -2900,
+        });
+      });
+
+      it("brings the seat back for its chips alone, where the hand sold no insurance", () => {
+        const left = settling([...seatStart, ...players, later(set("hs", seat, 150, "h1"), 11)]);
+        expect(seatAfterUndo(left)).toBe(100);
+      });
+
+      it("leaves chips counted again before a settle attempt", () => {
+        const left = settling([...paid([], 150), later(set("c", seat, 400), 20)]);
+        const undo = undoInsuranceHand(left, "h1", 1000);
+        expect(undo.keptPlayerIds).toEqual([seat]);
+        expect(undo.keptStacks).toEqual([]);
+      });
+
+      it("leaves the seat the same whether or not everyone left first", () => {
+        fc.assert(
+          fc.property(
+            fc.integer({ min: 0, max: 5000 }),
+            fc.integer({ min: 0, max: 3 }),
+            fc.option(fc.record({ premium: fc.nat(500), payout: fc.nat(1500) })),
+            (counted, bought, second) => {
+              const extra = Array.from({ length: bought }, (_, i) =>
+                chip(`x${i}`, "rebuy", seat, 1000),
+              );
+              const events = [
+                ...paid(extra, counted),
+                ...(second
+                  ? [
+                      later({ ...buy("pb", "b", second.premium, 500), handId: "h2" }, 20),
+                      later({ ...settle("sb", "pb", "b", second.payout), handId: "h2" }, 20),
+                    ]
+                  : []),
+              ];
+              const left = settling(events);
+              expect(seatAfterUndo(left)).toBe(seatAfterUndo(events));
+            },
+          ),
+        );
+      });
     });
 
     it("does nothing more when asked a second time", () => {
