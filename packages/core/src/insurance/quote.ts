@@ -147,6 +147,25 @@ function payoutUnder(rule: InsuranceRule, premiumChips: number, oddsHundredths: 
   return rule.refundPremium ? payout + premiumChips : payout;
 }
 
+/** The smallest premium the rule sells: one smallest chip, or one chip where it has none. */
+export function smallestPremium(rule: InsuranceRule): number {
+  return chipRounding(rule)?.unit ?? 1;
+}
+
+/**
+ * A premium the organizer typed, as it is sold: rounded to the smallest chip as the rule rounds the
+ * others, at least one of them and no more than the most on sale. 0 where nothing was typed.
+ */
+export function customPremium(
+  rule: InsuranceRule,
+  typedChips: number,
+  maxPremiumChips: number,
+): number {
+  if (typedChips <= 0) return 0;
+  const { unit, mode } = chipRounding(rule) ?? { unit: 1, mode: "nearest" };
+  return Math.min(maxPremiumChips, Math.max(unit, roundToChip(typedChips, unit, mode)));
+}
+
 /** Prices any premium for a quote, for the amount the organizer actually sells. */
 export function priceOption(
   input: Pick<QuoteInput, "rule" | "shareChips" | "keptChips">,

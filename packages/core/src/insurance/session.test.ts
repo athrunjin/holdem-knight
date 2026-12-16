@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { InsuranceHand, InsuranceHandPlayer } from "../domain";
-import { type Card, DECK, makeCard } from "./cards";
+import { type Card, cardRank, DECK, makeCard } from "./cards";
 import { potTotals } from "./pots";
 import { RULE_30 } from "./rules";
 import {
@@ -419,6 +419,102 @@ describe("offers", () => {
       expect(dealCard(both, c("Th")).purchases.map((p) => p.hit)).toEqual([true, false]);
       expect(dealCard(both, c("Td")).purchases.map((p) => p.hit)).toEqual([false, true]);
       expect(dealCard(both, c("Ts")).purchases.map((p) => p.hit)).toEqual([false, false]);
+    });
+
+    describe("where tie cards leave the buyer different shares of the pot", () => {
+      // A five gives all three the same straight, and a ten only a and b: 800 left, or 1,200
+      const straights = hand({
+        players: [
+          player("a", 800, ["Js", "9d"]),
+          player("b", 800, ["Jh", "2c"]),
+          player("c", 800, ["As", "3d"]),
+        ],
+        board: ["9s", "8h", "7c", "6d"].map(c),
+      });
+      const of = (rank: string) => [..."shdc"].map((suit) => c(`${rank}${suit}`));
+      const tieOffers = (target: InsuranceHand) =>
+        handOffers(target, RULE_30).filter(({ kind }) => kind === "tie");
+      const limits = (target: InsuranceHand) =>
+        tieOffers(target).map(({ input }) => [input.outs, input.keptChips, input.capChips]);
+      const arrange = (skipped: readonly Card[], second: readonly Card[]) =>
+        arrangeOuts(straights, "river-0-a-tie", { skipped, second });
+
+      it("limits a cover by the cards left, once the others are given up", () => {
+        expect(limits(straights)).toEqual([[8, 800, 1600]]);
+        expect(limits(arrange(of("5"), []))).toEqual([[4, 1200, 1200]]);
+        expect(limits(arrange(of("T"), []))).toEqual([[4, 800, 1600]]);
+        // One five left is enough to go by what a five leaves
+        expect(limits(arrange(of("5").slice(1), []))).toEqual([[5, 800, 1600]]);
+      });
+
+      it("leaves the buyer no more than the pot share when a card sold comes", () => {
+        const [tens] = tieOffers(arrange(of("5"), []));
+        if (!tens?.quote.ok) throw new Error("Expected a quote");
+        expect(tens.quote.fullPot).toMatchObject({
+          premiumChips: 150,
+          payoutChips: 1200,
+          ifHitChips: 2250,
+        });
+      });
+
+      it("limits each of two covers by its own cards", () => {
+        expect(limits(arrange([], of("T")))).toEqual([
+          [4, 800, 1600],
+          [4, 1200, 1200],
+        ]);
+      });
+    });
+
+    it("property: a tie cover goes by the least its own cards leave the buyer", () => {
+      // Two jacks over a run of four, where the cards that tie often leave different shares
+      const run = fc
+        .tuple(
+          ...["9", "8", "7", "6"].map((rank) => fc.constantFrom(..."shdc").map((s) => rank + s)),
+        )
+        .map((board) => board.map(c));
+      const jacks = fc.shuffledSubarray(["Js", "Jh", "Jd", "Jc"].map(c), {
+        minLength: 2,
+        maxLength: 2,
+      });
+      const others = fc.shuffledSubarray(
+        DECK.filter((card) => !["6", "7", "8", "9", "J"].some((r) => cardRank(card) === r)),
+        { minLength: 4, maxLength: 4 },
+      );
+      const mask = fc.array(fc.constantFrom("sell", "skip", "apart"), {
+        minLength: 45,
+        maxLength: 45,
+      });
+      fc.assert(
+        fc.property(run, jacks, others, mask, (board, [j1 = 0, j2 = 0], rest, plan) => {
+          const start = hand({
+            players: [[j1, ...rest.slice(0, 1)], [j2, ...rest.slice(1, 2)], rest.slice(2)].map(
+              (cards, i) => ({ playerId: `p${i}`, chips: 900, cover: false, cards }),
+            ),
+            board,
+          });
+          for (const tie of handOffers(start, RULE_30).filter((o) => o.kind === "tie")) {
+            const pick = (what: string) => tie.allOuts.filter((_, i) => plan[i] === what);
+            const arranged = arrangeOuts(start, tie.baseKey, {
+              skipped: pick("skip"),
+              second: pick("apart"),
+            });
+            for (const offer of handOffers(arranged, RULE_30)) {
+              if (offer.baseKey !== tie.baseKey) continue;
+              // What the buyer holds once each card has come, from the pots dealt out again
+              const left = offer.outs.map((card) => {
+                const standing = handStandings({
+                  players: start.players,
+                  board: [...start.board, card],
+                });
+                const level = standing.players.filter((p) => p.leading).length;
+                return Math.floor(offer.pot.amountChips / level);
+              });
+              expect(offer.input.keptChips).toBe(Math.min(...left));
+              expect(offer.input.capChips).toBe(offer.input.shareChips - Math.min(...left));
+            }
+          }
+        }),
+      );
     });
 
     it("has one cover when the second would hold every card sold", () => {

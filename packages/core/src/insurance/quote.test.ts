@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import type { InsuranceRule } from "../domain";
 import {
+  customPremium,
   outsHitChance,
   payoutFor,
   premiumReaching,
@@ -11,6 +12,7 @@ import {
   type QuoteInput,
   quoteInsurance,
   roundToChip,
+  smallestPremium,
   unseenCards,
 } from "./quote";
 import {
@@ -478,6 +480,64 @@ describe("quoteInsurance with rounding to the smallest chip", () => {
     expect(ruleAtStakes(RULE_30, undefined)).toBe(RULE_30);
     const { rounding: _, ...wholeChips } = RULE_30;
     expect(ruleAtStakes(wholeChips, 5)).toBe(wholeChips);
+  });
+});
+
+describe("customPremium", () => {
+  const rounded = (mode: "nearest" | "down" | "up", chips = 5): InsuranceRule => ({
+    ...RULE_30,
+    rounding: { mode, smallBlinds: 1, chips },
+  });
+
+  it("rounds a typed premium to the smallest chip by the rule", () => {
+    expect([27, 28, 30].map((typed) => customPremium(rounded("nearest"), typed, 285))).toEqual([
+      25, 30, 30,
+    ]);
+    expect(customPremium(rounded("down"), 29, 285)).toBe(25);
+    expect(customPremium(rounded("up"), 26, 285)).toBe(30);
+  });
+
+  it("sells at least one smallest chip, and no more than the most on sale", () => {
+    expect(customPremium(rounded("nearest"), 1, 285)).toBe(5);
+    expect(customPremium(rounded("down"), 4, 285)).toBe(5);
+    expect(customPremium(rounded("up"), 999, 285)).toBe(285);
+  });
+
+  it("keeps whole chips where the rule has no smallest chip", () => {
+    expect(customPremium(RULE_30, 28, 285)).toBe(28);
+    expect(customPremium(RULE_30, 999, 285)).toBe(285);
+    expect(smallestPremium(RULE_30)).toBe(1);
+    expect(smallestPremium(rounded("down"))).toBe(5);
+  });
+
+  it("has no premium for nothing typed, or with nothing on sale", () => {
+    expect(customPremium(rounded("up"), 0, 285)).toBe(0);
+    expect(customPremium(rounded("up"), 10, 0)).toBe(0);
+  });
+
+  it("property: is a whole number of smallest chips the quote sells", () => {
+    fc.assert(
+      fc.property(
+        fc.constantFrom("nearest" as const, "down" as const, "up" as const),
+        fc.constantFrom(1, 2, 5, 10, 25),
+        fc.integer({ min: 100, max: 100_000 }),
+        fc.integer({ min: 1, max: 20 }),
+        fc.integer({ min: 1, max: 200_000 }),
+        (mode, chips, shareChips, outs, typed) => {
+          const quote = quoteInsurance(
+            input({ rule: rounded(mode, chips), shareChips, stakeChips: shareChips, outs }),
+          );
+          if (!quote.ok) return;
+          const premium = customPremium(rounded(mode, chips), typed, quote.maxPremiumChips);
+          expect(premium % chips).toBe(0);
+          expect(premium).toBeGreaterThanOrEqual(chips);
+          expect(premium).toBeLessThanOrEqual(quote.maxPremiumChips);
+          if (typed <= quote.maxPremiumChips && typed >= chips) {
+            expect(Math.abs(premium - typed)).toBeLessThan(chips);
+          }
+        },
+      ),
+    );
   });
 });
 

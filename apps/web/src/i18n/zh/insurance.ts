@@ -141,7 +141,7 @@ export const insurance = {
     roundDownThePartIsDropped: "· 向下取整：零头舍去",
     roundUpAnyPartGoesUp: "· 向上取整：有零头就进一个",
     thePremiumIsAtLeastOne:
-      "保费至少一个最小筹码面值。取整后，保本的赔付可能比本金略少或略多，满池的赔付也可能略超过底池份额。",
+      "保费至少一个最小筹码面值，自定义保费也按上面的方式取整。取整后，保本的赔付可能比本金略少或略多，满池的赔付也可能略超过底池份额。",
     withRoundingOffWholeChipsAre:
       "关闭取整时按整个筹码计：保本、半池的赔付至少够数，满池的赔付不超过底池份额。",
     rounding: "取整",
@@ -271,7 +271,8 @@ export const insurance = {
     payout: "赔付",
     ifItHits: "中了到手",
     ifItMisses: "没中到手",
-    customPremiumAWholeNumberFrom: (a: string | number) => `自定义保费，1 到 ${a} 的整数`,
+    customPremiumFromTo: (a: number, b: number) =>
+      a === 1 ? `自定义保费，1 到 ${b} 的整数` : `自定义保费，${a} 到 ${b}，取整到 ${a} 的倍数`,
     insurePremium: (a: string | number) => `确认投保 · 保费 ${a}`,
     insure: "确认投保",
     dontBuy: "不购买",
