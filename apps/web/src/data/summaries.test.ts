@@ -432,6 +432,82 @@ describe("currentSummaries", () => {
     expect(await books.playerViews.list()).toHaveLength(2);
   });
 
+  describe("a settled game whose ledger is added to later", () => {
+    const late = (id: string, type: "buy_in" | "cash_out", playerId: string, chips: number) => ({
+      ...event(id, type, playerId, chips),
+      occurredAt: game.createdAt + 7_300_000,
+    });
+    const chipsOf = async () =>
+      (await books.playerViews.list())
+        .map(({ playerId, result }) => [playerId, result.boughtChips, result.cashedOutChips])
+        .toSorted();
+
+    it("has its summary and copies made again where the books still give a result", async () => {
+      await refreshed(books);
+      await books.ledger.appendAll([
+        late("l1", "buy_in", "a", 200),
+        late("l2", "cash_out", "a", 200),
+      ] as LedgerEvent[]);
+      const [summary] = await refreshed(books);
+      expect(summary?.players.find((p) => p.playerId === "a")).toMatchObject({
+        boughtChips: 1200,
+        cashedOutChips: 1700,
+      });
+      expect(await books.gameSummaries.list()).toEqual([summary]);
+      expect(await chipsOf()).toEqual([
+        ["a", 1200, 1700],
+        ["b", 1000, 500],
+      ]);
+      expect((await books.playerViews.list()).map((v) => v.linesLeftOut)).toEqual([
+        undefined,
+        undefined,
+      ]);
+    });
+
+    it.each([
+      ["a second cash-out leaves the chips over", late("l1", "cash_out", "a", 1500)],
+      ["a player is back at the table", late("l1", "buy_in", "a", 500)],
+    ])("keeps the result last confirmed where %s", async (_, added) => {
+      const [confirmed] = await refreshed(books);
+      const copies = await books.playerViews.list();
+      await books.ledger.append(added as LedgerEvent);
+      const save = vi.spyOn(books.gameSummaries, "save");
+      const replace = vi.spyOn(books.playerViews, "replace");
+
+      expect(await refreshed(books)).toEqual([confirmed]);
+      expect(await refreshed(books)).toEqual([confirmed]);
+      expect(await books.playerViews.list()).toEqual(copies);
+      expect(save).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it("follows the ledger again once such a game is opened, put right and settled", async () => {
+      await refreshed(books);
+      await books.ledger.append(late("l1", "cash_out", "a", 1500) as LedgerEvent);
+      await refreshed(books);
+      await books.games.save(reviseGame(game));
+      expect(await refreshed(books)).toEqual([]);
+      await books.ledger.append({
+        ...meta("l2", game.createdAt + 7_400_000),
+        type: "reversal",
+        reversedEventId: "e3",
+      });
+      await books.games.save({ ...game, settledAt: (game.settledAt ?? 0) + 1 });
+      const [summary] = await refreshed(books);
+      expect(summary?.difference).toBe(0);
+      expect(await chipsOf()).toEqual([
+        ["a", 1000, 1500],
+        ["b", 1000, 500],
+      ]);
+    });
+
+    it("makes a summary from such books where none was kept", async () => {
+      await books.ledger.append(late("l1", "buy_in", "a", 500) as LedgerEvent);
+      const [summary] = await refreshed(books);
+      expect(summary?.difference).not.toBe(0);
+    });
+  });
+
   it("drops the summary of a game whose results were opened again", async () => {
     await refreshed(books);
     await books.games.save(reviseGame(game));
@@ -527,6 +603,27 @@ describe("writeTransferMarks", () => {
 
     await writeTransferMarks(books, { gameId: "g", transfers: [fromA], to: "open" }, 30);
     expect(await marks()).toMatchObject({ done: [], bad: ["b>organizer"] });
+  });
+
+  it("marks the transfers last confirmed where the books no longer give a result", async () => {
+    const confirmed = (await refreshed(books)).find(({ id }) => id === "g");
+    const transfers = confirmed?.transfers.map(({ from, to, amount }) => ({ from, to, amount }));
+    const copies = await books.playerViews.list();
+    await books.ledger.append({
+      ...event("late", "cash_out", "a", 1500),
+      occurredAt: game.createdAt + 7_300_000,
+    });
+    if (!confirmed || !transfers) throw new Error("the game has transfers");
+    await writeTransferMarks(books, { gameId: "g", transfers, to: "done" }, 9);
+
+    expect((await books.games.get("g"))?.allReceived).toBe(true);
+    const marked = {
+      ...confirmed,
+      transfers: transfers.map((transfer) => ({ ...transfer, done: true, doneAt: 9 })),
+    };
+    expect(await books.gameSummaries.list()).toEqual([marked]);
+    expect(await refreshed(books)).toEqual([marked]);
+    expect(await books.playerViews.list()).toEqual(copies);
   });
 
   it("writes nothing for a game missing, opened again or deleted since the page read it", async () => {

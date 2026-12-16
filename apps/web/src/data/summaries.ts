@@ -5,7 +5,6 @@ import {
   type GameSummary,
   gameSummary,
   isSummaryCurrent,
-  isTransferDone,
   type LedgerEvent,
   markBadDebts,
   markReceived,
@@ -15,6 +14,9 @@ import {
   type PlayerNames,
   playerGameViews,
   type Repository,
+  settlementHurdle,
+  standingSummary,
+  summarizeByPlayer,
   type Transfer,
   type TransferState,
 } from "@holdem-knight/core";
@@ -38,6 +40,40 @@ export function summarize(
 ): GameSummary {
   return gameSummary(game, events, { clock, day: gameDay(game) });
 }
+
+/**
+ * A settled game's summary as its books stand: worked out again, or, where they give no result
+ * (`settlementHurdle`), the one `last` confirmed with the marks its transfers have now. A ledger
+ * added to after the game was settled can do that, and figures from such books mean nothing. It
+ * stands until the results are opened to be put right, when it goes as for any game opened again
+ * (ADR 0049). With none kept there is only what the books say.
+ */
+function summaryNow(
+  game: Game,
+  events: readonly LedgerEvent[],
+  last: GameSummary | undefined,
+  clock: ChargeClock = chargeClock(game),
+): { readonly summary: GameSummary; readonly standing: boolean } {
+  return last && settlementHurdle(game, summarizeByPlayer(events))
+    ? { summary: standingSummary(game, last), standing: true }
+    : { summary: summarize(game, events, clock), standing: false };
+}
+
+/** Whether two summaries of the same transfers have them marked the same. */
+const sameMarks = (one: GameSummary, other: GameSummary) =>
+  one.transfers.every((transfer, i) => {
+    const { done, doneAt, bad, badAt } = other.transfers[i] ?? {};
+    return (
+      transfer.done === done &&
+      transfer.doneAt === doneAt &&
+      transfer.bad === bad &&
+      transfer.badAt === badAt
+    );
+  });
+
+/** The summary kept for one game. */
+const keptSummary = async (books: Repository, gameId: string) =>
+  (await books.gameSummaries.list()).find(({ id }) => id === gameId);
 
 /** What the books call each record now, which the players' copies name the other side by. */
 const namesOf = (players: readonly Player[]): PlayerNames =>
@@ -70,7 +106,8 @@ export function viewsOf(
 /**
  * Keeps a game's summary in step with it, and its players' copies with the summary: written for a
  * settled game, gone for any other. One that could not be written loses nothing, since
- * `currentSummaries` makes it again.
+ * `currentSummaries` makes it again. While the books give no result, the copies stay as the last
+ * confirmed result wrote them (`summaryNow`).
  */
 export async function followGame(
   game: Game,
@@ -81,8 +118,10 @@ export async function followGame(
     if (game.status === "settled") {
       // One clock for the summary and its copies
       const clock = chargeClock(game);
-      const summary = summarize(game, events, clock);
+      const last = await keptSummary(books, game.id);
+      const { summary, standing } = summaryNow(game, events, last, clock);
       await books.gameSummaries.save(summary);
+      if (standing) return;
       const players = await books.players.list();
       await books.playerViews.replace(game.id, viewsOf(game, summary, events, players, clock));
     } else {
@@ -143,9 +182,11 @@ export async function writeTransferMarks(
       : to === "bad"
         ? markBadDebts(game, transfers, true, now)
         : markBadDebts(markTransfers(game, transfers, false), transfers, false);
+  const last = await keptSummary(books, gameId).catch(() => undefined);
+  const { summary } = summaryNow(marked, events, last);
   const next = markReceived(
     marked,
-    summarize(marked, events).transfers.every((transfer) => isTransferDone(marked, transfer)),
+    summary.transfers.every(({ done }) => done),
   );
   await books.games.save(next);
   await followGame(next, events, books);
@@ -169,8 +210,8 @@ export function useMarkTransfers() {
 /**
  * The summary of every settled game, each as its game stands now. One that is missing or out of
  * date is worked out from the ledger and kept: a game settled before summaries were, one brought
- * in from a backup, one whose summary could not be written. A summary left behind by a game that
- * is no longer settled goes.
+ * in from a backup, one whose summary could not be written, one whose ledger was added to since. A
+ * summary left behind by a game that is no longer settled goes.
  *
  * The players' copies of each game follow its summary the same way (ADR 0055): written again
  * where they are missing, were cut from another summary or were written before copies held the
@@ -197,14 +238,20 @@ export async function currentSummaries(books: Repository = repository): Promise<
   // The clock each summary made here was made by, for its copies
   const clocks = new Map<string, ChargeClock>();
 
-  // Each ledger read only for the summary it makes, and let go with it
+  // Each ledger read only for the summary it makes, and let go with it: its events' IDs alone tell
+  // whether the summary kept is still of it
   const summaries = await Promise.all(
     settled.map(async (game) => {
       const summary = byGame.get(game.id);
-      if (summary && isSummaryCurrent(game, summary)) return summary;
+      if (summary && isSummaryCurrent(game, summary, await books.ledger.listIds(game.id))) {
+        return summary;
+      }
       const clock = chargeClock(game);
+      const events = await books.ledger.listByGame(game.id);
+      const { summary: made, standing } = summaryNow(game, events, summary, clock);
+      // Looked at again each time while its books give no result, and kept as it is
+      if (summary && standing && sameMarks(made, summary)) return made;
       clocks.set(game.id, clock);
-      const made = summarize(game, await books.ledger.listByGame(game.id), clock);
       // Shown even if it cannot be kept this time
       await books.gameSummaries.save(made).catch(() => undefined);
       return made;
@@ -292,10 +339,14 @@ async function booksNow(
   ]);
   const byGame = new Map(kept.map((summary) => [summary.id, summary]));
   const settled = games.filter((game) => game.status === "settled" && !blocked.has(game.id));
-  const summaries = settled.map((game) => {
-    const summary = byGame.get(game.id);
-    return summary && isSummaryCurrent(game, summary) ? summary : undefined;
-  });
+  const summaries = await Promise.all(
+    settled.map(async (game) => {
+      const summary = byGame.get(game.id);
+      return summary && isSummaryCurrent(game, summary, await books.ledger.listIds(game.id))
+        ? summary
+        : undefined;
+    }),
+  );
   return { settled, summaries, views, clocks, blocked, copiesUnread };
 }
 

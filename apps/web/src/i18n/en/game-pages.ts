@@ -41,6 +41,14 @@ export const gamePages: Messages["gamePages"] = {
       `${a} still at the table: ${b}. Everyone has to leave before settling.`,
     chooseAboveHowToHandleThe: "Choose above how to handle the difference to see the result.",
     backToTheLedger: "Back to the ledger",
+    lateLedger: {
+      over: (a) =>
+        `The ledger changed after settling: chips are ${a} over. Edit the result, then settle again.`,
+      short: (a) =>
+        `The ledger changed after settling: chips are ${a} short. Edit the result, then settle again.`,
+      seated: (a, b) =>
+        `The ledger changed after settling. Still at the table (${a}): ${b}. Edit the result, then settle again.`,
+    },
     collector: (a) => `Collector ${a}`,
     fewestTransfers: "Fewest transfers",
     share: "Share",

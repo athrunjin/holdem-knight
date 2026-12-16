@@ -219,6 +219,15 @@ export function createDexieRepository(db: GuestDatabase, organizerId: OrganizerI
           .between([gameId, Dexie.minKey], [gameId, Dexie.maxKey])
           .filter((event) => event.organizerId === organizerId)
           .toArray(),
+      listIds: async (gameId) => {
+        // Read from the index alone, which does not say whose an event is: its game does
+        const game = await db.games.get(gameId);
+        if (game && !onlyOwned(game)) return [];
+        return db.ledgerEvents
+          .where("[gameId+occurredAt]")
+          .between([gameId, Dexie.minKey], [gameId, Dexie.maxKey])
+          .primaryKeys();
+      },
       append: async (event) => {
         assertOwned(event);
         await db.ledgerEvents.add(event);

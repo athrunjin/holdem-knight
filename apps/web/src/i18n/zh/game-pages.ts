@@ -37,6 +37,13 @@ export const gamePages = {
       `还有 ${a} 人在桌：${b}。全部离桌后才能结算。`,
     chooseAboveHowToHandleThe: "在上方选择差额的处理方案后显示结果。",
     backToTheLedger: "回到账本",
+    lateLedger: {
+      over: (a: string | number) => `结算后账本有变化，筹码多了 ${a}。先修改对局结果，再重新结算。`,
+      short: (a: string | number) =>
+        `结算后账本有变化，筹码少了 ${a}。先修改对局结果，再重新结算。`,
+      seated: (a: string | number, b: string | number) =>
+        `结算后账本有变化，还有 ${a} 人在桌：${b}。先修改对局结果，再重新结算。`,
+    },
     collector: (a: string | number) => `代收人 ${a}`,
     fewestTransfers: "最优方案",
     share: "分摊",

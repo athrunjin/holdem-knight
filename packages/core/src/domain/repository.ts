@@ -84,6 +84,11 @@ export interface InsuranceHandRepository {
 export interface LedgerRepository {
   /** Sorted by time of occurrence. */
   listByGame(gameId: string): Promise<LedgerEvent[]>;
+  /**
+   * The IDs of the same events, in no particular order. Events never change, so these tell whether
+   * a ledger is still the one a summary was made from, for less than reading it (ADR 0049).
+   */
+  listIds(gameId: string): Promise<string[]>;
   /** Fails if the event ID exists, so existing records are never overwritten. */
   append(event: LedgerEvent): Promise<void>;
   /** Appends several events at once: all are written or none are. */
