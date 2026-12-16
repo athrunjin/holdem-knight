@@ -382,7 +382,7 @@ export const game: Messages["game"] = {
     timeChargePlayer: (a) => `Fee ${a}/player`,
     timeChargePlayerMinShort: (a, b) => `Fee ${a}/player · ${b} min short`,
     timeChargePlayerUnderMin: (a, b) => `Fee ${a}/player · under ${b} min`,
-    timeChargePlayerClockNotStarted: (a) => `Fee ${a}/player · clock not started`,
+    timeChargePlayerClockNotStarted: (a) => `Fee ${a}/player · not started`,
     timeChargePlayer2: (a, b) => `Fee ${a}/player × ${b}`,
   },
 };
