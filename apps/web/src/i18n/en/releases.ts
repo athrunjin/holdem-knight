@@ -4,7 +4,7 @@ import type { Messages } from "../zh";
 export const releases: Messages["releases"] = {
   "2026.12.16.7": [
     "Fixed: when a settled game gained records later, from another backup or a second device, income, transfers and results kept the old figures. They now follow the ledger.",
-    "New: if such a game no longer balances or has someone at the table again, its settlement page says so and lets you edit the result. Until you settle again, reports keep the figures you last confirmed.",
+    "New: if such a game no longer balances or has someone at the table again, its settlement page says so and lets you edit the result. Until you do, income, transfers and results keep the figures you last confirmed.",
   ],
   "2026.12.16.6": [
     "Fixed: a fee charged on sitting down was still charged at settlement in a game whose clock never started. It no longer is.",

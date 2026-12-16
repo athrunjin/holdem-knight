@@ -199,7 +199,7 @@ function withMarks(game: Game, transfers: readonly Transfer[]): GameSummary["tra
 /**
  * The summary a settled game keeps while its books give no result (`settlementHurdle`): the one
  * last confirmed, every figure as it was, with the marks its transfers have now. It keeps its
- * basis too, so it is looked at again until the results are opened and settled once more.
+ * basis too, so it is looked at again until the books give a result or the results are opened.
  */
 export function standingSummary(game: Game, summary: GameSummary): GameSummary {
   return { ...summary, transfers: withMarks(game, summary.transfers) };

@@ -44,9 +44,9 @@ export function summarize(
 /**
  * A settled game's summary as its books stand: worked out again, or, where they give no result
  * (`settlementHurdle`), the one `last` confirmed with the marks its transfers have now. A ledger
- * added to after the game was settled can do that, and figures from such books mean nothing until
- * the results are opened, put right and settled again (ADR 0049). With none kept there is only
- * what the books say.
+ * added to after the game was settled can do that, and figures from such books mean nothing. It
+ * stands until the results are opened to be put right, when it goes as for any game opened again
+ * (ADR 0049). With none kept there is only what the books say.
  */
 function summaryNow(
   game: Game,
