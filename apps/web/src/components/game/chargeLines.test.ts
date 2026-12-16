@@ -92,3 +92,27 @@ describe("chargeLines for a paused player", () => {
     expect(chargeLines({ currency: "CNY" }, [], [], "a", { ...waiving, paused: true })).toEqual([]);
   });
 });
+
+describe("chargeLines for a table fee that is not charged", () => {
+  const meta = { organizerId: "me", gameId: "g", occurredAt: 0 };
+  const events: LedgerEvent[] = [{ ...meta, id: "e1", type: "buy_in", playerId: "a", chips: 1000 }];
+  const feeLine = (minMinutes: number, live: boolean) => {
+    const priced = { currency: "CNY", tableFee: { amount: cents(10000), minMinutes } } as const;
+    const statuses = chargeStatuses(priced, events, { now: 60_000, minuteOfDay: () => 0 });
+    const waiving = { disabled: false, onWaive: () => undefined, live };
+    return chargeLines(priced, statuses, [], "a", waiving).at(-1);
+  };
+
+  it("says the clock never started where the fee has no minimum time", () => {
+    for (const live of [true, false]) {
+      const line = feeLine(0, live);
+      expect(line?.label).toMatch(/^台费 .*100.*\/人 · 未开始计时$/);
+      expect(line?.amount).toBeUndefined();
+    }
+  });
+
+  it("says how far the player is from a minimum time", () => {
+    expect(feeLine(5, true)?.label).toMatch(/ · 未满 差 5 分$/);
+    expect(feeLine(5, false)?.label).toMatch(/ · 未满 5 分钟$/);
+  });
+});

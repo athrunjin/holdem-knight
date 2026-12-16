@@ -40,6 +40,10 @@ const settledGame = (id: string, day: number): Game => ({
   timeZone: "Asia/Shanghai",
   collectorId: ORGANIZER_COLLECTOR,
   tableFee: { amount: cents(5000), minMinutes: 0 },
+  timer: {
+    elapsedMs: 4 * 3_600_000,
+    runs: [{ from: Date.UTC(2026, 10, day, 12), to: Date.UTC(2026, 10, day, 16) }],
+  },
 });
 
 const ledger = (game: Game): LedgerEvent[] =>
