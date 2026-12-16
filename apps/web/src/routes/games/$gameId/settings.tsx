@@ -6,7 +6,7 @@ import {
   toGameSettingsForm,
   updateGameSettings,
 } from "@holdem-knight/core";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 import { DeleteGameFoot } from "@/components/game/DeleteGameStep";
 import { GameSettingsForm } from "@/components/game/GameSettingsForm";
 import { LockedGameLine, useGameLocked } from "@/components/layout/SetAsideNotice";
@@ -40,6 +40,11 @@ function GameSettingsPage() {
         <LockedGameLine />
       </Page>
     );
+  }
+  // A settled game's settings do not change: its results are opened again first. Its table shows no
+  // way here, so this is an old link or a step back
+  if (game.status === "settled") {
+    return <Navigate to="/games/$gameId" params={{ gameId }} replace />;
   }
   // A hand under way counts too: with insurance off it could be neither finished nor dropped
   const insuranceUsed =

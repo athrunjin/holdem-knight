@@ -87,6 +87,8 @@ export function SettlementSummary({
   const { boughtChips } = ledgerTotals(people);
   const elapsed = timer && formatElapsed(timerElapsedMs(timer, game.settledAt ?? Date.now()));
   const choices = imbalanceChoices(game, difference);
+  // Nothing to choose in a settled game until its results are opened, as `LateLedgerNotice` says
+  const unchosen = settled && editable && !game.imbalanceHandling;
   // Small highlighted text at the end of the line; its 44px target reaches up from it
   const lineClass = "-mt-8 min-h-11 items-end text-xs leading-none text-highlight";
 
@@ -96,6 +98,7 @@ export function SettlementSummary({
         game={game}
         end={
           difference !== 0 &&
+          !unchosen &&
           (settled ? (
             // Locked once settled: a tap points at the button that opens the results again
             <button

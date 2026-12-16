@@ -19,6 +19,7 @@ import {
   type SettledBooks,
   settleBooks,
   settleGame,
+  settlementHurdle,
   type Transfer,
   waiveCharge,
 } from "@holdem-knight/core";
@@ -36,6 +37,7 @@ import {
 import { DeleteGameFoot } from "@/components/game/DeleteGameStep";
 import { GameBlindsCash, GameOptionLine, GameTitle } from "@/components/game/GameOptions";
 import { GameRulesPanel, hasGameRules } from "@/components/game/GameRules";
+import { LateLedgerNotice } from "@/components/game/LateLedgerNotice";
 import {
   InsuranceRow,
   RakeRow,
@@ -43,11 +45,11 @@ import {
   ResultCards,
   type ResultLine,
 } from "@/components/game/ResultCards";
+import { ReviseStep } from "@/components/game/ReviseStep";
 import { SettlementSummary } from "@/components/game/SettlementSummary";
 import { imageCard, imageHeader, imageRecord } from "@/components/game/settlementImage";
 import type { TransferPlan } from "@/components/game/TransferPlanPicker";
 import { Transfers } from "@/components/game/Transfers";
-import { Modal } from "@/components/insurance/Modal";
 import { LockedGameLine, useGameLocked } from "@/components/layout/SetAsideNotice";
 import { Page } from "@/components/Page";
 import { organizerNameOf } from "@/data";
@@ -123,10 +125,14 @@ function SettlementPage() {
   const nameOf = gameNameOf(players, game, events);
   const nameSuffixOf = gameNameSuffixOf(players, events);
   const initialsOf = gameInitialsOf(players);
-  const seated = ledger
-    .filter((p) => p.seated && p.playerId !== INSURANCE_PLAYER_ID)
-    .map((p) => nameOf(p.playerId));
   const difference = chipDifference(ledger);
+  // What keeps the books from giving a result. Reports ask the same of a settled game (ADR 0049)
+  const hurdle = settlementHurdle(game, ledger);
+  const seated = hurdle?.kind === "seated" ? hurdle.playerIds.map(nameOf) : [];
+  // A settled game in that state has had its ledger added to since, and is opened again from here
+  const late = game.status === "settled" && !locked && hurdle && (
+    <LateLedgerNotice game={game} events={events} hurdle={hurdle} nameOf={nameOf} />
+  );
 
   return (
     <Page
@@ -147,12 +153,14 @@ function SettlementPage() {
       {/* The game's settings, to read only: they are changed from the game page */}
       {rulesOpen && <GameRulesPanel game={game} charges={charges} />}
       {seated.length > 0 ? (
-        <Notice gameId={gameId}>
-          {t.gamePages.settlement.stillAtTheTableEveryoneHas(
-            seated.length,
-            seated.join(t.common.listSeparator),
-          )}
-        </Notice>
+        late || (
+          <Notice gameId={gameId}>
+            {t.gamePages.settlement.stillAtTheTableEveryoneHas(
+              seated.length,
+              seated.join(t.common.listSeparator),
+            )}
+          </Notice>
+        )
       ) : (
         <>
           <SettlementSummary
@@ -163,7 +171,7 @@ function SettlementPage() {
             onLocked={() => (locked ? undefined : setNudge({ target: "revise", at: Date.now() }))}
             editable={!locked}
           />
-          {difference === 0 || game.imbalanceHandling ? (
+          {!hurdle ? (
             <SettlementResult
               game={game}
               books={books}
@@ -175,6 +183,8 @@ function SettlementPage() {
               onNudge={setNudge}
               editable={!locked}
             />
+          ) : late ? (
+            <div className="mt-3">{late}</div>
           ) : (
             <p className="mt-3 text-sm text-muted">
               {t.gamePages.settlement.chooseAboveHowToHandleThe}
@@ -722,25 +732,7 @@ function SettlementResult({
         )}
       </section>
 
-      {revising && (
-        <Modal title={t.gamePages.settlement.editResult} onClose={() => setRevising(false)}>
-          <p className="text-sm">{t.gamePages.settlement.transfersHaveBeenMarkedDeleteThose}</p>
-          <button
-            type="button"
-            onClick={revise}
-            className="mt-3 min-h-11 w-full rounded-xl bg-accent font-semibold text-accent-text"
-          >
-            {t.common.ok}
-          </button>
-          <button
-            type="button"
-            onClick={() => setRevising(false)}
-            className="mt-2 min-h-11 w-full rounded-xl border border-line font-medium"
-          >
-            {t.common.cancel}
-          </button>
-        </Modal>
-      )}
+      {revising && <ReviseStep onConfirm={revise} onClose={() => setRevising(false)} />}
     </>
   );
 }
