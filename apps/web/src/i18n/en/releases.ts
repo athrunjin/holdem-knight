@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.16.6": [
+    "Fixed: a fee charged on sitting down was still charged at settlement in a game whose clock never started. It no longer is.",
+  ],
   "2026.12.16.5": [
     "Fixed: in Quick outs, a river that ties can be recorded with no tie insurance sold, and the two split the pot.",
   ],

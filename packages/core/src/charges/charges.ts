@@ -514,11 +514,14 @@ export function seatTimes(
 }
 
 export interface PlayerChargeStatus extends PlayerSeatTime {
-  /** 0 with no table fee, or before the player has sat long enough. */
+  /** 0 with no table fee, before the player has sat long enough, or if the clock never started. */
   readonly tableFee: Cents;
   /** Wages at each rate. Empty with no wages. */
   readonly wageParts: readonly WagePartCharge[];
-  /** Counted time still needed before the table fee applies. 0 once it does, or with no table fee. */
+  /**
+   * Counted time still needed before the table fee applies. 0 once it does, with no table fee, or
+   * with no minimum, where the fee waits only for the clock to start.
+   */
   readonly tableFeeShortMs: number;
 }
 
@@ -541,6 +544,8 @@ export function chargeStatuses(
   const starts = players.flatMap(({ playerId }) => unpaused.get(playerId)?.[0]?.from ?? []);
   const firstSeat = starts.length > 0 ? Math.min(...starts) : undefined;
   const gameStart = runs ? runs[0]?.from : firstSeat;
+  // A game whose clock never ran has not started, so not even a fee with no minimum is due (ADR 0023)
+  const started = runs === undefined || runs.length > 0;
   // Three generations of rules, each charged as it was when its game started
   const byUnit = wage?.rounding !== undefined;
   const segmented = !byUnit && wage?.unitMinutes !== undefined;
@@ -570,7 +575,7 @@ export function chargeStatuses(
     return {
       playerId,
       seatedMs: seated,
-      tableFee: tableFee ? tableFeeFor(tableFee, seated) : ZERO,
+      tableFee: tableFee && started ? tableFeeFor(tableFee, seated) : ZERO,
       wageParts: !wage
         ? []
         : byUnit

@@ -237,7 +237,7 @@ describe("isSummaryCurrent", () => {
   });
 
   it("ends for a summary kept by an earlier version of how summaries are made", () => {
-    for (const version of [1, 2]) {
+    for (const version of [1, 2, 3]) {
       const earlier = { ...summary, basis: JSON.stringify([version, SETTLED_AT, null, []]) };
       expect(isSummaryCurrent(game(), earlier)).toBe(false);
     }

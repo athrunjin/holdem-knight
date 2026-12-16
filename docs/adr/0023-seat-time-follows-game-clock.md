@@ -27,4 +27,5 @@ The clock only stored the time so far and when the current run started, so the p
 ## Consequences
 
 - An organizer who forgets to start the clock sees no charges at settlement, with a note saying why. Starting the clock late cannot be corrected afterwards yet.
+- This holds for a table fee with no minimum time too, which was charged with the clock never started until 2026-12-16. Once the clock has started, such a fee is due from everyone who sat down.
 - Time at the table now depends on both the ledger and the clock, so both must be right.

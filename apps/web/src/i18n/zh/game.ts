@@ -375,6 +375,7 @@ export const game = {
       `台费 ${a}/人 · 未满 差 ${b} 分`,
     timeChargePlayerUnderMin: (a: string | number, b: string | number) =>
       `台费 ${a}/人 · 未满 ${b} 分钟`,
+    timeChargePlayerClockNotStarted: (a: string | number) => `台费 ${a}/人 · 未开始计时`,
     timeChargePlayer2: (a: string | number, b: string | number) => `台费 ${a}/人 × ${b}`,
   },
 };

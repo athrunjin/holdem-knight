@@ -27,8 +27,8 @@ interface Waiving {
 /**
  * The lines for what one player is charged, on their settlement card: the time sat, to the second,
  * and the time charged, then wages at each rate and the table fee, each with a box to let the
- * player off it. A table fee they sat too short for, or have not sat long enough for yet, shows
- * with a dash. A paused player's time line says it is paused.
+ * player off it. A table fee they sat too short for, have not sat long enough for yet, or do not owe
+ * because the clock never started, shows with a dash. A paused player's time line says it is paused.
  */
 export function chargeLines(
   game: Pick<Game, "currency" | "tableFee" | "wage">,
@@ -85,12 +85,16 @@ export function chargeLines(
   if (fee)
     return [time, ...wages, line(fee, t.game.chargeLines.timeChargePlayer(money(fee.amount)))];
   if (!tableFee) return [time, ...wages];
-  const short = live
-    ? t.game.chargeLines.timeChargePlayerMinShort(
-        money(tableFee.amount),
-        Math.ceil(status.tableFeeShortMs / 60_000),
-      )
-    : t.game.chargeLines.timeChargePlayerUnderMin(money(tableFee.amount), tableFee.minMinutes);
+  // With no minimum, only a clock that never started leaves the fee out
+  const short =
+    tableFee.minMinutes === 0
+      ? t.game.chargeLines.timeChargePlayerClockNotStarted(money(tableFee.amount))
+      : live
+        ? t.game.chargeLines.timeChargePlayerMinShort(
+            money(tableFee.amount),
+            Math.ceil(status.tableFeeShortMs / 60_000),
+          )
+        : t.game.chargeLines.timeChargePlayerUnderMin(money(tableFee.amount), tableFee.minMinutes);
   return [
     time,
     ...wages,

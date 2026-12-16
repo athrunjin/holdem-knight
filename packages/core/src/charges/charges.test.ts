@@ -527,6 +527,31 @@ describe("gameCharges", () => {
     expect(gameCharges({ tableFee, wage: wage25 }, events, clock)).toEqual([]);
   });
 
+  describe("with no minimum time for the table fee", () => {
+    const atOnce = { amount: cents(10_000), minMinutes: 0 };
+    const both = [fee("a", 10_000), fee("b", 10_000)];
+
+    it("charges no table fee in a game whose clock never started", () => {
+      expect(gameCharges({ tableFee: atOnce, wage: wage25 }, events, clock)).toEqual([]);
+      expect(chargeStatuses({ tableFee: atOnce }, events, clock)).toEqual([
+        { playerId: "a", seatedMs: 0, tableFee: 0, wageParts: [], tableFeeShortMs: 0 },
+        { playerId: "b", seatedMs: 0, tableFee: 0, wageParts: [], tableFeeShortMs: 0 },
+      ]);
+    });
+
+    it("charges everyone from the moment the clock starts, and while it is paused", () => {
+      const started = { elapsedMs: 0, runningSince: clock.now, runs: [] };
+      expect(gameCharges({ tableFee: atOnce, timer: started }, events, clock)).toEqual(both);
+      const paused = { elapsedMs: 5 * MIN, runs: [{ from: 0, to: 5 * MIN }] };
+      expect(gameCharges({ tableFee: atOnce, timer: paused }, events, clock)).toEqual(both);
+    });
+
+    it("charges everyone for a clock from before runs were kept", () => {
+      const timer = { elapsedMs: 5 * MIN };
+      expect(gameCharges({ tableFee: atOnce, timer }, events, clock)).toEqual(both);
+    });
+  });
+
   it("counts only time while the clock runs", () => {
     // Clock from 0:30 to 1:00 and 1:10 on: a sat 0:00 to 2:00, so 1:20 counts; b sat 1:00 to 1:20, so 10 minutes
     const timer = {
