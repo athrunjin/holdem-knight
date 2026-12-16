@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { INSURANCE_PLAYER_ID, type WageRule } from "../domain";
+import { type GameTimer, INSURANCE_PLAYER_ID, type LedgerEvent, type WageRule } from "../domain";
 import { createGame, DEFAULT_GAME_SETTINGS } from "../game";
 import { cents, sum } from "../money";
 import { ORGANIZER_COLLECTOR, type PlayerNet } from "../settlement";
@@ -656,6 +656,33 @@ describe("gameCharges", () => {
       { playerId: "a", seatedMs: 2 * HOUR },
       { playerId: "b", seatedMs: 20 * MIN },
     ]);
+  });
+});
+
+describe("gameCharges with a device whose time is behind", () => {
+  const hourly: WageRule = { hourly: cents(6000), unitMinutes: 1, rounding: "nearest" };
+  const charged = (events: LedgerEvent[], timer: GameTimer) =>
+    chargeStatuses({ timer, wage: hourly }, events, { ...clock, now: 90 * MIN })[0];
+
+  it("charges a moment of the clock once, though two of its runs were kept over it", () => {
+    const runs = [
+      { from: 0, to: 60 * MIN },
+      { from: 55 * MIN, to: 90 * MIN },
+    ];
+    expect(charged([buy("a", 0)], { elapsedMs: 95 * MIN, runs })).toMatchObject({
+      seatedMs: 90 * MIN,
+      wageParts: [{ minutes: 90, amount: 9000 }],
+    });
+  });
+
+  it("charges the whole time of a player whose cash-out was taken back by an earlier time", () => {
+    const out = leave("a", 30);
+    const runs = [{ from: 0, to: 90 * MIN }];
+    const events = [buy("a", 0), undo(out, 29), out, leave("a", 90)];
+    expect(charged(events, { elapsedMs: 90 * MIN, runs })).toMatchObject({
+      seatedMs: 90 * MIN,
+      wageParts: [{ minutes: 90, amount: 9000 }],
+    });
   });
 });
 

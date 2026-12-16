@@ -27,7 +27,9 @@ interface SeatGroup {
 
 /**
  * Replays the buy-ins, rebuys and cash-outs, and their reversals, one timestamp at a time. Events
- * with the same timestamp were written together and count as one change, as in the stacks.
+ * with the same timestamp were written together and count as one change, as in the stacks. A
+ * reversal ordered before its event (written on a device whose time is behind) takes it back as it
+ * comes, as the stacks do, so the event changes no seat.
  */
 function seatGroups(events: readonly LedgerEvent[]): SeatGroup[] {
   const byId = new Map(events.map((e) => [e.id, e]));
@@ -37,6 +39,7 @@ function seatGroups(events: readonly LedgerEvent[]): SeatGroup[] {
     return last !== undefined && last.type !== "cash_out";
   };
   const groups: SeatGroup[] = [];
+  const reversed = new Set<string>();
 
   let index = 0;
   while (index < events.length) {
@@ -56,12 +59,15 @@ function seatGroups(events: readonly LedgerEvent[]): SeatGroup[] {
         continue;
       }
       const records = touch(target.playerId);
-      active.set(
-        target.playerId,
-        event.type === "reversal"
-          ? records.filter((e) => e.id !== target.id)
-          : [...records, target],
-      );
+      if (event.type === "reversal") {
+        reversed.add(target.id);
+        active.set(
+          target.playerId,
+          records.filter((e) => e.id !== target.id),
+        );
+      } else if (!reversed.has(target.id)) {
+        active.set(target.playerId, [...records, target]);
+      }
     }
 
     const changes = [...before].map(([playerId, wasSeated]) => ({
