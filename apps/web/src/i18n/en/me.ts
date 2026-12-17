@@ -84,7 +84,7 @@ export const me: Messages["me"] = {
     copyFailed: "Couldn’t copy. Please write it down.",
     email: "Email",
     unread: "Couldn’t read your account. Check your network and try again.",
-    note: "Signed in. Games and players are kept in your account in the cloud and need a connection to read and write. The guest records made on this device before signing in stay on it, and are still here after you sign out; what is brought into the account is a copy.",
+    note: "Signed in. Games and players are kept in your account in the cloud, with a copy on this device: you can read and record without a connection, and it syncs once you are back online. The guest records made on this device before signing in stay on it, and are still here after you sign out; what is brought into the account is a copy.",
   },
   records: {
     wantsToAssign: "wants to assign you a record",

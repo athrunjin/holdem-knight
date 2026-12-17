@@ -42,7 +42,7 @@ export const lib = {
     aPartUnderIsFree: (a: string | number) => `不足 ${a}的部分不计`,
     charged: (a: string | number, b: string | number) => `${a}计费，${b}`,
     onlyTimeAtTheTableWhile: "只计对局计时器运行期间的在桌时间",
-    aBlockThatSpansTwoRates: "一段时间跨两种时薪时，按占时较长的时薪计",
+    aBlockThatSpansTwoRates: "一段时间跨两种时薪时，按占时较长的时薪计，各占一半时按较高的计",
     onlyAfterMinAtTheTable: (a: string | number) => `，在桌满 ${a} 分钟才收`,
     perPlayer: (a: string | number, b: string | number) => `每人 ${a}${b}`,
     min: (a: string | number) => `${a}分`,

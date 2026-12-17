@@ -2,6 +2,11 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.13": [
+    "Corrected note: an account can be read and recorded in without a connection, and syncs once back online. It used to say it needed one.",
+    "Corrected notes: where two stepped rates apply at once, the higher is charged, and so it is when a block is split evenly between two rates. How wages are worked out has not changed.",
+    "The plan called “Fewest transfers” is now “Direct transfers”: players pay each other, though not always in the fewest transfers possible.",
+  ],
   "2026.12.17.12": [
     "Improved: each game remembers whether Details was on, so you don’t have to turn it on again when you come back.",
     "Fixed: opening a game or its insurance page no longer shows an empty table or unknown players for a moment.",

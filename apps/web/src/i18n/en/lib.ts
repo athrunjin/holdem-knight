@@ -44,7 +44,7 @@ export const lib: Messages["lib"] = {
     charged: (a, b) => `Charged ${a}. ${b}`,
     onlyTimeAtTheTableWhile: "Only time at the table while the game clock runs is counted",
     aBlockThatSpansTwoRates:
-      "A block that spans two rates is charged at the one it spends longer in",
+      "A block that spans two rates is charged at the one it spends longer in, or at the higher if split evenly",
     onlyAfterMinAtTheTable: (a) => `, only after ${a} min at the table`,
     perPlayer: (a, b) => `${a} per player${b}`,
     min: (a) => `${a} min`,

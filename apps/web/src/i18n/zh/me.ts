@@ -83,7 +83,7 @@ export const me = {
     copyFailed: "复制失败，请手动抄写",
     email: "邮箱",
     unread: "账户信息没有读出来，请检查网络后重试。",
-    note: "已登录。牌局和玩家记录保存在云端的账户里，需要联网才能读写。这台设备上登录前的游客记录留在本机，退出登录后还在；带进账户的是一份副本。",
+    note: "已登录。牌局和玩家记录保存在云端的账户里，这台设备上也有一份：没有网络时照样能查看和记账，联网后自动同步。登录前的游客记录留在本机，退出登录后还在；带进账户的是一份副本。",
   },
   /** Records hosts assign to this account (ADR 0056): the requests on 我的 and the settings group */
   records: {
