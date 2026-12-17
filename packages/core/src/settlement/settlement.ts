@@ -265,7 +265,7 @@ export function transferCollector(
     : undefined;
 }
 
-/** The transfers of the plan a game has: through its collector, or the fewest there can be. */
+/** The transfers of the plan a game has: through its collector, or directly. */
 export function planTransfers(
   game: Pick<Game, "collectorId" | "insurance" | "tableFee" | "wage" | "rake">,
   nets: readonly PlayerNet[],

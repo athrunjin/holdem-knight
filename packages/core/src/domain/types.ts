@@ -597,7 +597,7 @@ export interface GameSummary {
   /** The difference the organizer took on: negative when they covered it. 0 otherwise. */
   readonly absorbed: Cents;
   readonly players: readonly SummaryPlayer[];
-  /** Who collects, or missing for the plan with the fewest transfers. */
+  /** Who collects, or missing where players pay each other. */
   readonly collectorId?: string;
   readonly transfers: readonly SummaryTransfer[];
 }
@@ -701,7 +701,7 @@ export interface PlayerGameView {
   readonly result: SummaryPlayer;
   /** The charges they were let off. Missing where there were none. */
   readonly waived?: readonly Omit<ChargeWaiver, "playerId">[];
-  /** How the transfers go: the fewest there can be, or through the host or a player. */
+  /** How the transfers go: `fewest` where players pay each other, or through the host or a player. */
   readonly plan: "fewest" | "organizer" | "player";
   /** Set when they are the player who collects. */
   readonly collecting?: true;

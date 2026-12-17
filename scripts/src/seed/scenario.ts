@@ -15,7 +15,6 @@ import {
   DEFAULT_RAKE_RULE,
   type Game,
   type GameSummary,
-  INCOME_ITEMS,
   INSURANCE_PLAYER_ID,
   type InsuranceRule,
   type LedgerEvent,
@@ -24,6 +23,7 @@ import {
   ORGANIZER_COLLECTOR,
   ORGANIZER_PLAYER_ID,
   type OrganizerId,
+  organizerResult,
   type Player,
   type PlayerChargeStatus,
   type PlayerGameView,
@@ -212,18 +212,6 @@ function gameOf(setup: Setup, status: GameState, endMinute?: number): Game {
   };
 }
 
-/** What a settled game came to for its host, as the games list adds it up (`revenueOf`). */
-export function hostFigure(summary: GameSummary) {
-  const own = summary.players.find(({ playerId }) => playerId === ORGANIZER_PLAYER_ID);
-  const parts = {
-    asPlayer: (own?.total ?? 0) - (own?.share ?? 0),
-    ...Object.fromEntries(INCOME_ITEMS.map((item) => [item, summary.income[item] as number])),
-    shared: (own?.share ?? 0) + summary.absorbed,
-  } as Record<"asPlayer" | "insurance" | "wage" | "tableFee" | "rake" | "shared", number>;
-  const total = Object.values(parts).reduce((all, amount) => all + amount, 0);
-  return { total: cents(total), parts };
-}
-
 interface Settle {
   /** Transfers left open, by who pays */
   readonly owed?: readonly string[];
@@ -272,7 +260,7 @@ function settledAt(
   const draft = table(setup);
   const end = play(draft);
   const without = settled(gameOf(setup, "settled", end), draft.events, players).summary;
-  const rakeChips = (target - hostFigure(without).total) / centsPerChip;
+  const rakeChips = (target - organizerResult(without).total) / centsPerChip;
   if (!Number.isInteger(rakeChips) || rakeChips <= 0) {
     throw new Error(`${setup.id}: no whole rake in chips gives ${target} cents`);
   }
@@ -297,7 +285,7 @@ function settledAt(
     });
   }
   const done = settled(gameOf(setup, "settled", end), events, players);
-  const figure = hostFigure(done.summary).total;
+  const figure = organizerResult(done.summary).total;
   if (figure !== target) throw new Error(`${setup.id}: came to ${figure} cents, not ${target}`);
   return { id: setup.id, name: setup.name, state: "settled", events, ...done };
 }
@@ -786,6 +774,9 @@ export interface FutureBooks {
   readonly rows: readonly FutureRow[];
 }
 
+/** How long `f1` has been going when it is added. */
+export const FUTURE_GAME_AGE = 60 * MINUTE;
+
 /**
  * Records from a newer version in host A's books: `f1` is read-only on this version (a ledger
  * event of a type it does not know, and an insurance hand at a step it does not know), and `f2`,
@@ -800,7 +791,7 @@ export function futureBooks(space: OrganizerId, now: number): FutureBooks {
     buyInBigBlinds: 100,
     ratio: { chips: 10, amount: 100 },
   };
-  const start = now - 60 * MINUTE;
+  const start = now - FUTURE_GAME_AGE;
   const f1 = plain(
     { ...base, id: "f1", name: "新版记录", start, insurance: RULE_30 },
     "open",

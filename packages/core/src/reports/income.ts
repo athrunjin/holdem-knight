@@ -1,6 +1,6 @@
 /** What settled games brought the organizer, read from their summaries (ADR 0049). */
-import type { Currency, GameSummary, IncomeItem } from "../domain";
-import { type Cents, cents, sum } from "../money";
+import { type Currency, type GameSummary, type IncomeItem, ORGANIZER_PLAYER_ID } from "../domain";
+import { add, type Cents, cents, subtract, sum, ZERO } from "../money";
 import { ORGANIZER_COLLECTOR } from "../settlement";
 
 /** In the order a report lists them. */
@@ -11,6 +11,29 @@ export function incomeOf(summary: GameSummary, items: readonly IncomeItem[]): Ce
   return sum(
     INCOME_ITEMS.filter((item) => items.includes(item)).map((item) => summary.income[item]),
   );
+}
+
+/** What a settled game came to for the organizer, and where it came from. */
+export interface OrganizerResult {
+  readonly total: Cents;
+  /** Their own play, each item of income, and the differences that fell to them */
+  readonly parts: Readonly<Record<"asPlayer" | IncomeItem | "shared", Cents>>;
+}
+
+/** Their own play is the row of the organizer's seat (ADR 0028), not of their space. */
+export function organizerResult(summary: GameSummary): OrganizerResult {
+  const own = summary.players.find(({ playerId }) => playerId === ORGANIZER_PLAYER_ID);
+  const share = own?.share ?? ZERO;
+  const parts = {
+    // Without their share of a difference, which is counted with the difference they covered
+    asPlayer: subtract(own?.total ?? ZERO, share),
+    insurance: summary.income.insurance,
+    wage: summary.income.wage,
+    tableFee: summary.income.tableFee,
+    rake: summary.income.rake,
+    shared: add(share, summary.absorbed),
+  };
+  return { total: sum(Object.values(parts)), parts };
 }
 
 /** The transfers to the organizer still expected: not marked as made, and no bad debts. */

@@ -10,6 +10,7 @@ import {
   formatMoney,
   type Game,
   ORGANIZER_PLAYER_ID,
+  organizerResult,
   type PlayerChargeStatus,
 } from "@holdem-knight/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -28,9 +29,9 @@ import {
 } from "./accounts";
 import {
   C_RECORD_ID,
+  FUTURE_GAME_AGE,
   futureBooks,
   hostBooks,
-  hostFigure,
   type LiveFigures,
   OTHER_HOST_GAMES,
   otherHostBooks,
@@ -223,7 +224,7 @@ function gameEntry(owner: Pick<Account, "key">, seeded: SeededGame) {
   const options = (["insurance", "wage", "tableFee", "rake"] as const).filter(
     (option) => game[option] !== undefined,
   );
-  const figure = summary && hostFigure(summary);
+  const figure = summary && organizerResult(summary);
   const transfers = summary?.transfers ?? [];
   return {
     id: seeded.id,
@@ -381,7 +382,8 @@ export interface FutureScenario {
  * Adds host A's records from a newer version, after the standard scenario (`seed`): `f1` through
  * the app's repository, then its newer event and hand and the game `f2` as rows A's own client
  * puts straight into the tables, past the app's checks, as a newer app would. Row-level security
- * applies as it does in the app. Run again, it adds nothing twice.
+ * applies as it does in the app. Run again, it adds what is missing and leaves the rest: the ledger
+ * keeps the times it was first given, so `f1` keeps its start with it.
  */
 export async function seedFuture(clients: LocalClients, now = Date.now()): Promise<FutureScenario> {
   const client = clients.app();
@@ -399,10 +401,12 @@ export async function seedFuture(clients: LocalClients, now = Date.now()): Promi
     .single();
   if (owner.error) throw new Error(`Host A's space: ${owner.error.message}`);
   const space = owner.data.id as string;
-  const { f1, rows } = futureBooks(space, now);
 
   const repository = createSupabaseRepository(client, space);
-  await repository.games.save(f1.game);
+  const there = await repository.games.get("f1");
+  const addedAt = there ? there.createdAt + FUTURE_GAME_AGE : now;
+  const { f1, rows } = futureBooks(space, addedAt);
+  if (!there) await repository.games.save(f1.game);
   await repository.ledger.appendMissing(f1.events);
   // f1 is there by now, so its rows can name it
   for (const row of rows) {
@@ -419,7 +423,7 @@ export async function seedFuture(clients: LocalClients, now = Date.now()): Promi
   const [futureEvent, futureHand] = rows;
   return {
     note: "Local Supabase only. Made by `pnpm seed:local --future` after `pnpm seed:local`.",
-    seededAt: new Date(now).toISOString(),
+    seededAt: new Date(addedAt).toISOString(),
     owner: "a",
     locked: {
       id: f1.id,

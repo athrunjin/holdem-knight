@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { type GameSummary, type IncomeItem, ORGANIZER_PLAYER_ID } from "../domain";
+import {
+  type GameSummary,
+  type IncomeItem,
+  ORGANIZER_PLAYER_ID,
+  type SummaryPlayer,
+} from "../domain";
 import { cents } from "../money";
 import {
   INCOME_ITEMS,
@@ -8,6 +13,7 @@ import {
   incomeReport,
   incomeSeries,
   monthPeriod,
+  organizerResult,
   periodOf,
   recentMonths,
   shiftDay,
@@ -54,6 +60,45 @@ const owed = (amount: number, done = false) => ({
 });
 
 const all = { currency: "CNY" as const, items: INCOME_ITEMS };
+
+const seat = (playerId: string, chipNet: number, share = 0): SummaryPlayer => ({
+  playerId,
+  boughtChips: 0,
+  cashedOutChips: 0,
+  chipNet: cents(chipNet),
+  share: cents(share),
+  insurance: cents(0),
+  wage: cents(0),
+  tableFee: cents(0),
+  total: cents(chipNet + share),
+});
+
+describe("organizerResult", () => {
+  const income = { rake: 500, insurance: -200, wage: 300, tableFee: 100 };
+
+  it("adds their own play to the income, with their share of a difference on its own", () => {
+    const players = [seat(ORGANIZER_PLAYER_ID, 10000, -300), seat("a", -9700)];
+    expect(organizerResult(summary("g", "2026-11-21", income, { players }))).toEqual({
+      total: 10400,
+      parts: {
+        asPlayer: 10000,
+        insurance: -200,
+        wage: 300,
+        tableFee: 100,
+        rake: 500,
+        shared: -300,
+      },
+    });
+  });
+
+  it("counts a difference they covered where they did not play", () => {
+    const { total, parts } = organizerResult(
+      summary("g", "2026-11-21", income, { players: [seat("a", 1000)], absorbed: cents(-1000) }),
+    );
+    expect(parts).toMatchObject({ asPlayer: 0, shared: -1000 });
+    expect(total).toBe(-300);
+  });
+});
 
 describe("incomeOf", () => {
   const game = summary("g", "2026-11-21", { rake: 500, insurance: -200, wage: 300, tableFee: 100 });
