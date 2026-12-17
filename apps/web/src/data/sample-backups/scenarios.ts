@@ -436,7 +436,7 @@ function insurance(): SampleScenario {
       "Insurance on the 1 赔 30 table. 10 chips = ¥1.",
       "张伟 bought 50 on 4 outs (pays 8): hit, the seat pays 400. 李娜 bought 150 on 10 outs (pays 2.5): miss, the seat keeps 150.",
       "The insurance seat bought 1,000 and leaves with 800: −200 chips, −¥20.",
-      "The insurance result goes to 刘洋: his chips show −200, his amount −¥40 with 含保险 −¥20.",
+      "The insurance result goes to 刘洋: his chips show −200, and his 合计 is −¥40, of which 保险 is −¥20.",
       "A game with insurance opens 积分管理 on its own, with the organizer collecting: each loser pays the organizer, who pays each winner.",
     ],
     data: g.data(),
@@ -610,7 +610,7 @@ function wageUnits(): SampleScenario {
       "王芳 sat 23:45–0:15: 15 minutes on each side of midnight, so the higher ¥30 for the unit, ¥15.",
       "李娜 sat 8 minutes: rounded up to one unit at ¥20, ¥10, and no table fee.",
       "刘洋 sat 19:00–0:30: ten units at ¥20 and one at ¥30, ¥115.",
-      "Turn on 明细: the block above the cards names both rates, 精确到30分 and 向上取整.",
+      "Tap the settings icon in the header: it names both rates, 精确到30分 and 向上取整.",
     ],
     data: g.data(),
     expected: {
