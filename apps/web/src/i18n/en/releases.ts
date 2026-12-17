@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.11": [
+    "Improved: screen readers now read the titles of dialogs, and the amounts on buttons in the game list, income, transfers and more.",
+    "Improved: with a keyboard, the arrow keys move through drop-down lists, and closing a dialog or a list takes you back to where you were.",
+  ],
   "2026.12.17.10": [
     "Improved: small icons, arrows, plus and minus buttons and number boxes are easier to tap. They look the same as before.",
   ],

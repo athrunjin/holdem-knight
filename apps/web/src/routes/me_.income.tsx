@@ -40,6 +40,7 @@ import { dayOf } from "@/lib/game-day";
 import { useListReturn } from "@/lib/list-return";
 import { QuietMotion, useCountUp, useEntered, usePlaysIn, useQuietArrival } from "@/lib/motion";
 import { periodName } from "@/lib/period-names";
+import { readerLabel } from "@/lib/reader-label";
 import {
   INCOME_ITEMS_KEY,
   INCOME_VIEW_FALLBACK,
@@ -285,6 +286,10 @@ function Breakdown({
             const count = gamesByItem[item];
             // An item none of the games had is struck out by itself, whatever is ticked
             const on = items.includes(item) && count > 0;
+            const games =
+              count === 0
+                ? t.me.income.itemNone
+                : t.me.income.itemGames(count, money(multiply(amount, 1, count, "half-up")));
             const fill = amount < 0 ? LOSS_FILL : ITEM_FILLS[item];
             return (
               <li
@@ -295,7 +300,11 @@ function Breakdown({
                 <button
                   type="button"
                   aria-pressed={on}
-                  aria-label={t.me.income.counted(ITEM_NAMES[item])}
+                  aria-label={readerLabel(
+                    t.me.income.counted(ITEM_NAMES[item]),
+                    money(amount),
+                    games,
+                  )}
                   disabled={count === 0}
                   onClick={() => onToggle(item)}
                   className="flex min-h-11 w-full items-start gap-1.5 rounded-lg px-1 py-1 text-left text-sm enabled:active:bg-line"
@@ -323,12 +332,7 @@ function Breakdown({
                       </span>
                     </span>
                     <span className="block truncate text-[11px] leading-tight text-muted tabular-nums">
-                      {count === 0
-                        ? t.me.income.itemNone
-                        : t.me.income.itemGames(
-                            count,
-                            money(multiply(amount, 1, count, "half-up")),
-                          )}
+                      {games}
                     </span>
                   </span>
                 </button>
@@ -502,7 +506,14 @@ function BarItem({
     <button
       type="button"
       aria-pressed={lit}
-      aria-label={t.me.income.barShown(ITEM_NAMES[item])}
+      aria-label={
+        absent
+          ? t.me.income.barShown(ITEM_NAMES[item])
+          : readerLabel(
+              t.me.income.barShown(ITEM_NAMES[item]),
+              Math.round(total / 100).toLocaleString("en-US"),
+            )
+      }
       disabled={absent}
       onClick={onToggle}
       className={cn(

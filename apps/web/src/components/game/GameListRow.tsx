@@ -18,6 +18,7 @@ import type { GameOption } from "@/lib/game-history";
 import { hasBadDebt, owesTransfers } from "@/lib/game-history";
 import { leaveList } from "@/lib/list-return";
 import type { PlayedPart, PlayedRow } from "@/lib/played-games";
+import { readerLabel } from "@/lib/reader-label";
 import { GameOptionBlock, OPTION_MARKS, optionsOn } from "./GameOptions";
 import { revenueOf } from "./revenue";
 import { SwipeToDelete } from "./SwipeToDelete";
@@ -394,7 +395,7 @@ function GameRowFrame({
                 <button
                   type="button"
                   aria-expanded={open}
-                  aria-label={open ? hideLabel : showLabel}
+                  aria-label={readerLabel(open ? hideLabel : showLabel, forms[0] ?? "")}
                   onClick={() => {
                     setClosing(open);
                     setOpen(!open);

@@ -1,7 +1,8 @@
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useState } from "react";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { BESIDE, useMenu } from "@/lib/menu";
 
 /** Something to do from the list other than picking an option: an icon with a name for a reader. */
 export interface TextMenuAction {
@@ -53,7 +54,7 @@ interface TextMenuProps<T extends string> {
   /**
    * The list hangs fixed under the line, from the edge `align` says, kept inside the screen's 16px
    * margins, so a row that scrolls sideways does not cut it off. It is as wide as its lines need and
-   * at least as wide as the line. Escape gives focus back to the line.
+   * at least as wide as the line.
    */
   floating?: boolean;
   /**
@@ -73,7 +74,7 @@ const readerText = ({ label, name }: TextMenuOption<string>) =>
 
 /**
  * A choice shown as text in a line, with a chevron after it. A tap lists the options right under
- * it, in the page, and one more picks.
+ * it, in the page, and one more picks. Its keys are those of `useMenu`.
  */
 export function TextMenu<T extends string>({
   label,
@@ -95,9 +96,13 @@ export function TextMenu<T extends string>({
 }: TextMenuProps<T>) {
   const [open, setOpen] = useState(false);
   const current = options.find((option) => option.value === value);
-  const button = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ top: number; left: number }>();
+  const {
+    line: button,
+    list,
+    close,
+    frame,
+  } = useMenu({ open, setOpen, ready: !floating || place !== undefined });
 
   // A floating list is placed from where its line is, again as anything under it scrolls
   useLayoutEffect(() => {
@@ -125,13 +130,8 @@ export function TextMenu<T extends string>({
       window.removeEventListener("scroll", update, true);
       setPlace(undefined);
     };
-  }, [floating, open, align]);
+  }, [floating, open, align, button, list]);
 
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    // A floating list's line is in a row that scrolls it into view itself
-    if (refocus) button.current?.focus({ preventScroll: floating });
-  };
   const shownName =
     valueName ??
     (current ? readerText(current) : typeof placeholder === "string" ? placeholder : "");
@@ -155,11 +155,7 @@ export function TextMenu<T extends string>({
   );
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the list from any option in it
-    <div
-      className="relative min-w-0"
-      onKeyDown={(event) => event.key === "Escape" && close(floating)}
-    >
+    <div className="relative min-w-0" {...frame}>
       <button
         ref={button}
         type="button"
@@ -195,7 +191,7 @@ export function TextMenu<T extends string>({
             type="button"
             aria-label={t.ui.textMenu.collapse}
             tabIndex={-1}
-            onClick={() => setOpen(false)}
+            onClick={close}
             className="fixed inset-0 z-10 cursor-default"
           />
           <div
@@ -225,7 +221,7 @@ export function TextMenu<T extends string>({
                     disabled={option.disabled}
                     onClick={() => {
                       // A switch leaves the list open for the next one
-                      if (!checked) setOpen(false);
+                      if (!checked) close();
                       onChange(option.value);
                     }}
                     className={cn(
@@ -242,8 +238,9 @@ export function TextMenu<T extends string>({
                       type="button"
                       role="menuitem"
                       aria-label={`${action.label} ${readerText(option)}`}
+                      {...{ [BESIDE]: "" }}
                       onClick={() => {
-                        setOpen(false);
+                        close();
                         action.onSelect();
                       }}
                       className="grid size-11 shrink-0 place-items-center text-muted"
@@ -260,7 +257,7 @@ export function TextMenu<T extends string>({
                 role="menuitem"
                 aria-label={footer.label}
                 onClick={() => {
-                  setOpen(false);
+                  close();
                   footer.onSelect();
                 }}
                 className="mt-1 flex min-h-11 w-full items-center justify-center border-t border-line text-muted"

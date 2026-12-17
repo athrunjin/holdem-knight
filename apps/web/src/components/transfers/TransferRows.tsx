@@ -20,6 +20,7 @@ import { cn } from "@/lib/cn";
 import { dayOf } from "@/lib/game-day";
 import { leaveList } from "@/lib/list-return";
 import { usePlaysIn } from "@/lib/motion";
+import { readerLabel } from "@/lib/reader-label";
 
 /**
  * Where a line's icon leads back to from the settlement page: the page of transfers, or the
@@ -387,21 +388,21 @@ export function PartyRow({
     </Link>
   );
   // The balance: gold while it is still to come in, red once it is a bad debt
+  const balanceName =
+    state === "bad"
+      ? t.common.badDebt
+      : net === 0
+        ? t.me.transfers.even
+        : net > 0
+          ? state === "done"
+            ? t.me.transfers.received
+            : t.me.transfers.toCome
+          : state === "done"
+            ? t.me.transfers.paid
+            : t.me.transfers.toPay;
   const balance = (
     <span className="flex shrink-0 items-baseline gap-1.5">
-      <span className="text-xs text-muted">
-        {state === "bad"
-          ? t.common.badDebt
-          : net === 0
-            ? t.me.transfers.even
-            : net > 0
-              ? state === "done"
-                ? t.me.transfers.received
-                : t.me.transfers.toCome
-              : state === "done"
-                ? t.me.transfers.paid
-                : t.me.transfers.toPay}
-      </span>
+      <span className="text-xs text-muted">{balanceName}</span>
       {net !== 0 && (
         <span
           className={cn(
@@ -450,7 +451,12 @@ export function PartyRow({
                 <button
                   type="button"
                   aria-expanded={open}
-                  aria-label={t.me.transfers.showParty(label)}
+                  aria-label={readerLabel(
+                    t.me.transfers.showParty(label),
+                    t.me.transfers.partyGames(games),
+                    ...(state === "open" ? [t.me.transfers.oldest(dayName(oldestDay))] : []),
+                    net === 0 ? balanceName : `${balanceName} ${money(cents(Math.abs(net)))}`,
+                  )}
                   onClick={toggle}
                   className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-1.5 pr-4 text-left"
                 >
