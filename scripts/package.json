@@ -15,10 +15,10 @@
   "dependencies": {
     "@holdem-knight/core": "workspace:*",
     "@holdem-knight/db": "workspace:*",
-    "@supabase/supabase-js": "^2.119.2"
+    "@supabase/supabase-js": "2.119.2"
   },
   "devDependencies": {
-    "@types/node": "^24.19.2",
+    "@types/node": "24.19.2",
     "playwright": "1.66.0-alpha-2026-11-09",
     "tsx": "4.23.15",
     "vitest": "5.0.5"
