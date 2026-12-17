@@ -42,7 +42,7 @@ What is only a detail, such as a name or a part not built yet, gets a dated note
 | [0034](0034-rake-as-a-seat-with-no-buy-in.md) | Rake as a seat with no Buy-in | Superseded in part by 0036 |
 | [0035](0035-seats-join-a-split-only-when-asked.md) | Seats join a split only when asked | Superseded in part by 0064 |
 | [0036](0036-rake-rules-and-pot-records.md) | Rake rules with a cap and rounding, and the pot kept with each rake | Superseded in part by 0039 |
-| [0037](0037-insurance-prices-rounded-to-the-smallest-chip.md) | Insurance prices rounded to the smallest chip | Accepted |
+| [0037](0037-insurance-prices-rounded-to-the-smallest-chip.md) | Insurance prices rounded to the smallest chip | Superseded in part by 0065 |
 | [0038](0038-game-configs-follow-saved-configs.md) | Game configs follow the saved configs they are made of | Accepted |
 | [0039](0039-rake-configs-keep-amounts-in-blinds.md) | Rake configs keep their amounts in blinds | Accepted |
 | [0040](0040-accounts-host-spaces-and-player-records.md) | Accounts, host spaces and player records are three things | Accepted |
@@ -70,6 +70,7 @@ What is only a detail, such as a name or a part not built yet, gets a dated note
 | [0062](0062-a-players-pause-is-the-clock-paused-for-one-player.md) | A player's pause is the game clock paused for that one player | Accepted |
 | [0063](0063-a-players-copy-keeps-a-digest-of-its-basis.md) | A player's copy keeps a digest of its summary's basis | Accepted |
 | [0064](0064-a-split-stops-at-zero-and-the-seats-take-the-rest.md) | A split stops at 0, and the seats take the rest | Accepted |
+| [0065](0065-no-insurance-payout-a-smallest-chip-over-its-ceiling.md) | No insurance payout a smallest chip over its ceiling | Accepted |
 
 ## Template
 
