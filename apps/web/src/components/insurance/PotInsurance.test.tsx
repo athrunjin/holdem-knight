@@ -1,16 +1,45 @@
 /** @vitest-environment jsdom */
 import { type InsuranceRule, RULE_30 } from "@holdem-knight/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "@/i18n";
 import type { Decisions } from "./LeaderQuote";
 import { PotCover } from "./PotInsurance";
+import type { QuoteDecision } from "./QuoteDecision";
 
 afterEach(cleanup);
 
 const text = t.insurance.potInsurance;
 
 /** A river with 8 outs on a pot of 1,000: 285 is the most on sale, at 3.5. */
+const potCover = (decisions: Decisions, rounding?: InsuranceRule["rounding"]) => (
+  <PotCover
+    label="Main"
+    parts={[]}
+    potChips={1000}
+    saving={false}
+    decisions={decisions}
+    offers={[
+      {
+        kind: "overtake",
+        input: {
+          rule: { ...RULE_30, ...(rounding && { rounding }) },
+          street: "river",
+          potChips: 1000,
+          shareChips: 1000,
+          stakeChips: 500,
+          outs: 8,
+        },
+        playerId: "a",
+        decisionKey: "offer",
+        name: "Outs",
+        count: 8,
+      },
+    ]}
+  />
+);
+
 function open(rounding?: InsuranceRule["rounding"]) {
   const buy = vi.fn();
   const decisions: Decisions = {
@@ -19,32 +48,7 @@ function open(rounding?: InsuranceRule["rounding"]) {
     decline: () => {},
     revise: () => {},
   };
-  render(
-    <PotCover
-      label="Main"
-      parts={[]}
-      potChips={1000}
-      saving={false}
-      decisions={decisions}
-      offers={[
-        {
-          kind: "overtake",
-          input: {
-            rule: { ...RULE_30, ...(rounding && { rounding }) },
-            street: "river",
-            potChips: 1000,
-            shareChips: 1000,
-            stakeChips: 500,
-            outs: 8,
-          },
-          playerId: "a",
-          decisionKey: "offer",
-          name: "Outs",
-          count: 8,
-        },
-      ]}
-    />,
-  );
+  render(potCover(decisions, rounding));
   return buy;
 }
 
@@ -99,5 +103,46 @@ describe("a custom premium", () => {
     fireEvent.blur(cell());
     expect(cell().value).toBe("28");
     insure("28");
+  });
+});
+
+/** The page opened again on an offer decided before, with nothing picked since. */
+function Reopened({ decided }: { decided: QuoteDecision }) {
+  const [decision, setDecision] = useState<QuoteDecision | undefined>(decided);
+  return potCover({
+    get: () => decision,
+    buy: () => {},
+    decline: () => {},
+    revise: () => setDecision(undefined),
+  });
+}
+
+describe("changing a decision made before the page was opened", () => {
+  const change = (decided: QuoteDecision) => {
+    render(<Reopened decided={decided} />);
+    fireEvent.click(screen.getByRole("button", { name: t.insurance.quoteDecision.edit }));
+  };
+  const bought = (premiumChips: number, payoutChips: number): QuoteDecision => ({
+    kind: "bought",
+    purchaseId: "p",
+    premiumChips,
+    payoutChips,
+  });
+
+  it("opens on the custom premium that was bought", () => {
+    change(bought(100, 350));
+    expect(cell().value).toBe("100");
+    insure("100");
+  });
+
+  it("opens on the cover that was bought", () => {
+    change(bought(285, 997));
+    expect(cell().value).toBe("");
+    insure("285");
+  });
+
+  it("opens on the stake after insurance was turned down", () => {
+    change({ kind: "declined" });
+    insure("143");
   });
 });

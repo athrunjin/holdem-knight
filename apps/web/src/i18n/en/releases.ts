@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.6": [
+    "Fixed: after leaving the insurance page, Edit on a cover already bought went back to Stake back. It now opens on the cover you bought, with a custom premium kept.",
+  ],
   "2026.12.17.5": [
     "Fixed: with the settings page open, records written in another tab or just synced from another device were missing from an exported backup. It now has the latest records.",
   ],

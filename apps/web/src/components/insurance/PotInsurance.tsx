@@ -359,6 +359,17 @@ function CoverTable({
   );
   if (show === "head") return head;
 
+  /**
+   * Opens the offer again on the cover it was bought with, whose pick is gone once the page has
+   * been left. One turned down keeps the pick it had.
+   */
+  function revise() {
+    if (decision?.kind === "bought" && shown) {
+      onPick({ choice: shown, customText: shown === "custom" ? customSold : customText });
+    }
+    decisions?.revise(decisionKey);
+  }
+
   return (
     <div>
       {show === "all" && head}
@@ -467,11 +478,7 @@ function CoverTable({
       </fieldset>
 
       {decisions && decision && (
-        <DecisionBar
-          decision={decision}
-          saving={saving}
-          onRevise={() => decisions.revise(decisionKey)}
-        />
+        <DecisionBar decision={decision} saving={saving} onRevise={revise} />
       )}
       {decisions && !decision && (
         <div className="mt-2 grid grid-cols-[1fr_auto] gap-2">
