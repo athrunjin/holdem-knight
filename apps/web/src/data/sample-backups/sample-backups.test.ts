@@ -1,23 +1,18 @@
 import "fake-indexeddb/auto";
 
 import {
-  applyCharges,
-  attributeInsurance,
   type BackupData,
   cents,
   chipDifference,
-  collectorTransfers,
   type Game,
-  gameCharges,
   INSURANCE_PLAYER_ID,
   INSURANCE_PLAYER_NAME,
   type LedgerEvent,
+  netOf,
   ORGANIZER_COLLECTOR,
-  seatTimes,
-  settlementOutcome,
-  settleTransfers,
+  settleBooks,
+  sum,
   summarizeByPlayer,
-  transferCollector,
 } from "@holdem-knight/core";
 import Dexie from "dexie";
 import { describe, expect, it } from "vitest";
@@ -65,17 +60,12 @@ function leaveAll(events: readonly LedgerEvent[]): LedgerEvent[] {
   return [...events, ...cashOuts];
 }
 
-/** What the settlement page shows, put together the way the page puts it together. */
+/** What the settlement page shows, from the same `settleBooks` it and the reports settle with. */
 function settle(game: Game, recorded: readonly LedgerEvent[], nameOf: (id: string) => string) {
   const events = game.status === "open" ? leaveAll(recorded) : recorded;
-  const ledger = summarizeByPlayer(events);
+  const { ledger, statuses, charges, outcome, insuranceOwnerId, nets, collectorId, transfers } =
+    settleBooks(game, events, chargeClock(game));
   const differenceChips = chipDifference(ledger);
-  const outcome = settlementOutcome(ledger, game.chipRatio, game.imbalanceHandling);
-  const insured = attributeInsurance(outcome.nets, game.insuranceOwner);
-  const clock = chargeClock(game);
-  const charges = gameCharges(game, events, clock);
-  const charged = applyCharges(insured.nets, charges);
-  const { nets } = charged;
 
   const players = nets
     .toSorted((a, b) => b.net - a.net)
@@ -97,16 +87,11 @@ function settle(game: Game, recorded: readonly LedgerEvent[], nameOf: (id: strin
   const seatChips = seat ? seat.cashedOutChips - seat.boughtChips : 0;
   const organizerChips =
     (game.imbalanceHandling === "organizer" ? -differenceChips : 0) +
-    (insured.ownerId === ORGANIZER_COLLECTOR ? seatChips : 0);
+    (insuranceOwnerId === ORGANIZER_COLLECTOR ? seatChips : 0);
   const results =
     organizerNet === undefined
       ? players
       : [...players, { name: "组织者", netChips: organizerChips, net: organizerNet }];
-
-  const collectorId = transferCollector(game, nets);
-  const transfers = (
-    collectorId ? collectorTransfers(nets, collectorId) : settleTransfers(nets)
-  ).map(({ from, to, amount }) => ({ from: nameOf(from), to: nameOf(to), amount }));
 
   const owed = chargesByPlayer(charges);
   const hasCharges = game.tableFee !== undefined || game.wage !== undefined;
@@ -114,12 +99,16 @@ function settle(game: Game, recorded: readonly LedgerEvent[], nameOf: (id: strin
     differenceChips,
     difference: outcome.difference,
     results,
-    transfers,
-    ...(seat ? { insuranceNet: insured.insuranceNet } : {}),
+    transfers: transfers.map(({ from, to, amount }) => ({
+      from: nameOf(from),
+      to: nameOf(to),
+      amount,
+    })),
+    ...(seat ? { insuranceNet: netOf(outcome.nets, INSURANCE_PLAYER_ID) } : {}),
     ...(hasCharges
       ? {
-          chargesTotal: charged.total,
-          charges: seatTimes(game, events, clock.now).map(({ playerId, seatedMs }) => ({
+          chargesTotal: sum(charges.filter((c) => !c.waived).map((c) => c.amount)),
+          charges: statuses.map(({ playerId, seatedMs }) => ({
             name: nameOf(playerId),
             seatedMinutes: Math.floor(seatedMs / 60_000),
             tableFee: cents(owed.get(playerId)?.tableFee ?? 0),
