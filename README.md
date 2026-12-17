@@ -26,7 +26,7 @@ It works on phones, tablets and computers, and can be added to the home screen t
 | Front end     | React 19 + TypeScript + Vite + TanStack Router                            |
 | UI            | Tailwind CSS v4 (components owned in the repo, in the style of shadcn/ui) |
 | Languages     | Chinese and English, in typed catalogs under `apps/web/src/i18n`          |
-| State         | Zustand (UI state) + TanStack Query (remote data)                         |
+| State         | React state (UI) + TanStack Query (stored and remote data)                |
 | Local storage | Dexie / IndexedDB (guest mode)                                            |
 | Back end      | Supabase (from M6; can be deployed per region)                            |
 | Tooling       | pnpm monorepo · Biome · Vitest + fast-check · Playwright · GitHub Actions |
@@ -52,7 +52,7 @@ All money logic lives in `core`, so a future server, player app or native app ca
 
 ## Local development
 
-Requires Node.js 22+ and pnpm 10 (run `corepack enable` to get it).
+Requires Node.js 22.22.2 or later (`.nvmrc` has the version CI uses) and pnpm 10 (run `corepack enable` to get it).
 
 ```bash
 pnpm install       # Install dependencies

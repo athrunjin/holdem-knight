@@ -6,3 +6,8 @@ packages:
 # The Supabase CLI fetches its own binary when it is installed
 onlyBuiltDependencies:
   - supabase
+
+# workbox-build 7.4.1 asks for glob 11, which has known vulnerabilities and no fixed 11.x.
+# It only calls globSync, the same in glob 14. Goes once workbox-build asks for a fixed glob
+overrides:
+  "workbox-build@7.4.1>glob": 14.0.9
