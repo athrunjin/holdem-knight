@@ -3,12 +3,13 @@
  * and keeps what the pages that list games show before a change: a screenshot of each page at each
  * width, and in `gan-harness/seed/before.local.json` the text of its main and of each row of its
  * lists, with the rows' accessible names and links. It needs `pnpm seed:local` and the dev server
- * on 5174, and prints only what it wrote.
+ * on 5174, and prints only what it wrote. Like the seed it is for the local Supabase alone: it
+ * refuses a dev server on any other. The last capture is replaced once this one is whole.
  *
  *   --pages /,/me          routes to open, for both accounts; `a:/players/p-ajie` for one of them
  *   --widths 360,393,412   viewport widths in px
  */
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Browser, chromium, type Page } from "playwright";
 
@@ -21,6 +22,9 @@ import {
   type SeedAccount,
 } from "../seed/accounts";
 import { C_RECORD_ID } from "../seed/scenario";
+import { assertLocalBackend, BACKEND_MODULE, staysOnThisMachine } from "./backend";
+import { keepShots } from "./keep";
+import { type CaptureOptions, captureOptions, slug } from "./options";
 
 const ROOT = join(import.meta.dirname, "../../..");
 const DEV_SERVER = "http://localhost:5174";
@@ -33,47 +37,15 @@ const DEFAULT_PAGES: Record<SeedAccount["key"], readonly string[]> = {
   c: ["/", "/me"],
 };
 
-function option(name: string): string | undefined {
-  const args = process.argv.slice(2);
-  const at = args.indexOf(`--${name}`);
-  if (at === -1) return undefined;
-  const value = args[at + 1];
-  if (value === undefined || value.startsWith("--")) throw new Error(`--${name} needs a value`);
-  return value;
-}
-
-function pagesFor(account: SeedAccount): readonly string[] {
-  const given = option("pages");
-  if (given === undefined) return DEFAULT_PAGES[account.key];
-  return given
-    .split(",")
-    .map((page) => page.trim())
-    .filter((page) => page !== "")
-    .flatMap((page) => {
-      const [, who, route] = /^(?:([ac]):)?(.*)$/.exec(page) ?? [];
-      if (!route?.startsWith("/")) throw new Error(`A page is a route such as /me, not ${page}`);
-      return who === undefined || who === account.key ? [route] : [];
-    });
-}
-
-function widths(): number[] {
-  const given = (option("widths") ?? "360,393,412").split(",").map(Number);
-  if (given.some((width) => !Number.isInteger(width) || width < 200 || width > 3000)) {
-    throw new Error("--widths takes whole numbers of px, such as 360,393,412");
-  }
-  return given;
-}
-
-/** A route as a file name: `/` is games, `/me/income` is me-income. */
-const slug = (route: string) =>
-  route === "/" ? "games" : route.replace(/^\/|\/$/g, "").replace(/[^a-zA-Z0-9]+/g, "-");
-
-async function devServerUp(): Promise<boolean> {
+/** The module that says which Supabase the dev server is on, or nothing where none answers. */
+async function backendModule(): Promise<string | undefined> {
   try {
-    const answer = await fetch(DEV_SERVER, { signal: AbortSignal.timeout(3000) });
-    return answer.ok;
+    const answer = await fetch(`${DEV_SERVER}${BACKEND_MODULE}`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    return answer.ok ? await answer.text() : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -104,6 +76,11 @@ async function signIn(browser: Browser, account: SeedAccount) {
     viewport: { width: 393, height: HEIGHT },
     deviceScaleFactor: 1,
   });
+  // Whatever a page asks for, nothing it sends leaves this machine
+  await context.route(
+    (url) => !staysOnThisMachine(url.href),
+    (route) => route.abort(),
+  );
   // Chinese, and the face this account is looked at in, before the app reads either
   await context.addInitScript(
     ([role]) => {
@@ -155,40 +132,27 @@ async function rowsOf(page: Page): Promise<RowCapture[]> {
   return found;
 }
 
-async function main() {
-  if (!(await devServerUp())) {
-    console.error(
-      `The dev server is not running on ${DEV_SERVER}. Start it (.claude/launch.json "web-5174") after \`pnpm db:env\`, then run this again.`,
-    );
-    process.exitCode = 1;
-    return;
-  }
-  const sizes = widths();
-  const shots = join(ROOT, SCREENSHOT_DIR);
-  mkdirSync(shots, { recursive: true });
-  // Only this run's: none left from pages or widths taken before
-  for (const old of readdirSync(shots)) {
-    if (/^before-.*\.png$/.test(old)) rmSync(join(shots, old));
-  }
-  mkdirSync(join(ROOT, SEED_DIR), { recursive: true });
+type Captured = Record<string, Record<string, Record<string, unknown>>>;
 
+/** Takes every page at every width into `dir`, and returns what they show. */
+async function capture(dir: string, { pages, widths }: CaptureOptions) {
   const browser = await chromium.launch({ channel: "chrome", headless: true });
-  const captured: Record<string, Record<string, Record<string, unknown>>> = {};
+  const captured: Captured = {};
   let screenshots = 0;
   try {
     for (const account of [HOST_A, PLAYER_C]) {
-      const pages = pagesFor(account);
-      if (pages.length === 0) continue;
+      const routes = pages[account.key];
+      if (routes.length === 0) continue;
       const { context, page } = await signIn(browser, account);
       const mine: Record<string, Record<string, unknown>> = {};
-      for (const route of pages) {
+      for (const route of routes) {
         const byWidth: Record<string, unknown> = {};
-        for (const width of sizes) {
+        for (const width of widths) {
           await page.setViewportSize({ width, height: HEIGHT });
           await page.goto(`${account.origin}${route}`);
           await settle(page);
           await unfoldLists(page);
-          const file = join(shots, `before-${account.key}-${slug(route)}-${width}.png`);
+          const file = join(dir, `before-${account.key}-${slug(route)}-${width}.png`);
           await page.screenshot({ path: file, fullPage: true });
           screenshots++;
           byWidth[width] = {
@@ -209,17 +173,34 @@ async function main() {
   } finally {
     await browser.close();
   }
+  return { captured, screenshots };
+}
 
-  const file = join(ROOT, SEED_DIR, "before.local.json");
+async function main() {
+  const options = captureOptions(process.argv.slice(2), DEFAULT_PAGES);
+  const module = await backendModule();
+  if (module === undefined) {
+    throw new Error(
+      `The dev server is not running on ${DEV_SERVER}. Start it (.claude/launch.json "web-5174") after \`pnpm db:env\`, then run this again.`,
+    );
+  }
+  assertLocalBackend(module);
+
+  const { captured, screenshots } = await keepShots(join(ROOT, SCREENSHOT_DIR), (dir) =>
+    capture(dir, options),
+  );
+
+  const { widths } = options;
+  mkdirSync(join(ROOT, SEED_DIR), { recursive: true });
   writeFileSync(
-    file,
-    `${JSON.stringify({ capturedAt: new Date().toISOString(), widths: sizes, pages: captured }, null, 2)}\n`,
+    join(ROOT, SEED_DIR, "before.local.json"),
+    `${JSON.stringify({ capturedAt: new Date().toISOString(), widths, pages: captured }, null, 2)}\n`,
   );
   const pageCount = Object.values(captured).reduce(
     (all, mine) => all + Object.keys(mine).length,
     0,
   );
-  console.log(`Captured ${pageCount} pages at ${sizes.join(", ")}px (zh, dark).`);
+  console.log(`Captured ${pageCount} pages at ${widths.join(", ")}px (zh, dark).`);
   console.log(
     `Wrote ${screenshots} screenshots to ${SCREENSHOT_DIR}/before-<who>-<page>-<width>.png`,
   );
