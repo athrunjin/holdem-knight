@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.5": [
+    "Fixed: with the settings page open, records written in another tab or just synced from another device were missing from an exported backup. It now has the latest records.",
+  ],
   "2026.12.17.4": [
     "Fixed: a backup exported from a device holding records from a newer version could be refused whole when restored. It now restores, and so do such files exported before; records that don’t match the rest of the file are left out, and you are told how many.",
   ],

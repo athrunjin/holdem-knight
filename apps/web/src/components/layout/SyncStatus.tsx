@@ -47,17 +47,8 @@ function sentence(text: string, withEnd: (end: string) => ReactNode): ReactNode 
 function RefusedAlert({ status }: { status: Status }) {
   const what = useStoppedText(status.stoppedAt);
   const backup = useBackupExport();
-  const { reread } = backup;
   const code = status.stoppedAt?.code;
   const setAside = useSetAside().any;
-
-  // What is written meanwhile goes into the next export too. The first read is the hook's own
-  const counted = useRef(status.pending);
-  useEffect(() => {
-    if (counted.current === status.pending) return;
-    counted.current = status.pending;
-    reread();
-  }, [status.pending, reread]);
 
   return (
     <div role="alert" className="rounded-xl border border-line bg-surface px-4 pt-3 pb-1 text-sm">

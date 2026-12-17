@@ -20,9 +20,8 @@ const EMPTY: BackupData = {
 
 const restore = vi.fn<(data: BackupData) => Promise<RestoreResult>>();
 vi.mock("@/data", () => ({
-  repository: {
-    backup: { exportAll: async () => EMPTY, restore: (data: BackupData) => restore(data) },
-  },
+  repository: { backup: { restore: (data: BackupData) => restore(data) } },
+  useBackupAhead: () => async () => EMPTY,
   useSetAside: () => ({ any: false }),
 }));
 
