@@ -19,7 +19,7 @@ Long-term extensibility comes first: a player app, native apps and more data fea
 - React 19 + TypeScript (strict mode)
 - Vite single-page app + TanStack Router (type-safe file routes with automatic code splitting per route)
 - Tailwind CSS v4, with components kept in the project in the style of shadcn/ui
-- Zustand for UI state and TanStack Query for remote data (caching, retries, optimistic updates)
+- Zustand for UI state and TanStack Query for remote data (caching, retries, optimistic updates). Zustand was never needed and is gone since 2026-12-17: UI state is React's own, and what a page remembers is in the browser's storage
 - vite-plugin-pwa to generate the service worker and manifest
 - Fonts bundled locally (@fontsource) rather than loaded from Google Fonts, so they work in mainland China
 

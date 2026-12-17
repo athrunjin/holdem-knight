@@ -46,7 +46,7 @@ The app is dark whatever the device is set to, and runs as a guest with records 
 - **The server is not yours to start.** The session that started you started it. If the page does not load, say so in the feedback and stop.
 - **The data is already there.** That session seeded the browser before the first round, and you share
   that browser: do not clear its records. Add what a state still needs through the app itself (a long name, a six-digit
-  amount, a negative figure). A file the browser has to read must lie under the worktree, in `gan-harness/seed/`.
+  amount, a negative figure). A file the browser has to read must lie in the main checkout's `gan-harness/seed/`, also when the change is in a worktree.
 - **The language.** The headless browser reports English, so the app opens in English. Switch on 我的 as the review needs,
   and say in the feedback which language you left it in.
 

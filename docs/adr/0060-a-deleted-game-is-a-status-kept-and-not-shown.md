@@ -1,6 +1,6 @@
 # 0060. A deleted game is a status of its document, kept and not shown
 
-- Status: Accepted
+- Status: Accepted. What it expects of an older app signed in to an account is corrected by [0061](0061-records-from-a-newer-version-are-set-aside.md)
 - Date: 2026-12-02
 
 ## Context
@@ -59,7 +59,7 @@ phone or holding unsent changes in its outbox (ADR 0054), reads the same books f
   records (ADR 0009), and the game's ID is still in the books, so it is skipped.
 - 上次 on 新牌局 now reads from the latest game that is not deleted, since it reads the games through
   `useGames`.
-- What an older app does with a deleted game, read on `main` before this change:
+- What an older app does with a deleted game, read on `main` before this change. It holds for a guest's books; an account's are checked as they are read, so an app before 2026.12.02.4 stops taking in the whole space ([ADR 0061](0061-records-from-a-newer-version-are-set-aside.md)):
   - Its lists, reports, player pages and 我的 leave the game out, and its reconciler removes the game's
     summary and copies. Its suggestions of recent players and of the last game's settings can still draw
     on a deleted game.

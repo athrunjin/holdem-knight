@@ -1,6 +1,6 @@
 # 0016. An insurance hand as a draft, written to the ledger when finished
 
-- Status: Accepted
+- Status: Superseded in part by [0017](0017-finished-hand-sets-stacks.md)
 - Date: 2026-11-05
 
 ## Context
@@ -22,12 +22,12 @@ Trying the calculator showed that an all-in is one piece of work: choose the pla
 - Finished hands stay in the table as the record of the board and players. Undoing a hand reverses its ledger events and removes the row.
 - A tied lead cannot be insured, unless the leaders have equal chances and another player in the pot is behind them.
 - A cover player has no chip amount: `stakeOf` uses the deepest of the others. At most one player can be the cover, and a hand does not need one.
-- A hand with nothing bought is still recorded, and writes nothing to the ledger.
+- A hand with nothing bought is still recorded, and writes nothing to the ledger. Under ADR 0017 it writes the stacks it leaves.
 - Backups move to version 4 and include hands, open ones too. Older backups still restore.
 
 ## Consequences
 
 - The ledger does not show insurance while a hand is open, so settling the game warns about an open hand.
-- Outs-count purchases keep working as single records, marked hit or miss by hand.
+- Outs-count purchases keep working as single records, marked hit or miss by hand. Since 2026-11-23 they run as a hand too (#I-087).
 - The Supabase implementation (M6) needs the `insuranceHands` table.
 - A preflop all-in is not supported yet: its option is shown disabled.

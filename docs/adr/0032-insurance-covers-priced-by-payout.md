@@ -1,6 +1,6 @@
 # 0032. Insurance covers are priced by what they pay, and a rule keeps the table its odds came from
 
-- Status: Accepted
+- Status: Superseded in part by [0037](0037-insurance-prices-rounded-to-the-smallest-chip.md), where a rule rounds to the smallest chip
 - Date: 2026-11-17
 
 ## Context

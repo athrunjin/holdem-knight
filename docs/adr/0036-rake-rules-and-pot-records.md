@@ -1,6 +1,6 @@
 # 0036. Rake rules with a cap and rounding, and the pot kept with each rake
 
-- Status: Accepted
+- Status: Superseded in part by [0039](0039-rake-configs-keep-amounts-in-blinds.md)
 - Date: 2026-11-19
 
 ## Context

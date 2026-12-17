@@ -11,14 +11,14 @@ It sits beside `pnpm check`, which cannot see a page. `pnpm check` says the chan
 | 1. Plan | A change that adds a page or a component says in its plan which existing components it uses and what is new, with a sketch in the app's dark colors for anything new | Author |
 | 2. Build | Built from the tokens and components of the guide | Author |
 | 3. `pnpm check` | Lint, types, tests, build | Author, then CI |
-| 4. **Visual review** | The checklist below, in the preview, with the evidence it asks for. Blockers are fixed and checked again | Author |
+| 4. **Visual review** | The checklist below, in the preview, with the evidence it asks for. Blockers are fixed and checked again | The evaluator, a second agent that did not write the change; the author fixes |
 | 5. Hand-over | The pull request says what was reviewed and what was not, and lists any finding left open | Author |
 | 6. Acceptance | The organizer reads the preview build on a phone | Organizer |
 | 7. Feed back | A decision from acceptance that is not in the guide yet is added to it in the same pull request | Author |
 
 A change with nothing to see (rules in `core`, the database, tooling, documents) skips steps 4 to 7 and says so.
 
-Step 4 can be run by a second agent that did not write the code: the session that built the change starts the evaluator in `.claude/agents`, which runs this review on the running app through Playwright, grades its findings and scores the change; the session fixes them and starts it again, for at most three rounds, until the score passes with no blocker open. How it is started is in the project's `CLAUDE.md`. Its feedback feeds step 5; it does not replace step 6.
+Step 4 is run by a second agent that did not write the code: once the organizer has agreed to it, the session that built the change starts the evaluator in `.claude/agents`, which runs this review on the running app through Playwright, grades its findings and scores the change; the session fixes them and starts it again, for at most three rounds, until the score passes with no blocker open. How it is started is in the project's `CLAUDE.md`. Where the organizer has not agreed to the agent, the author runs the review, and the pull request says that no second agent did. Its feedback feeds step 5; it does not replace step 6.
 
 ## How to review
 
@@ -56,7 +56,7 @@ Measure where the eye cannot be trusted: row heights, touch targets and alignmen
 
 **Components and layout**
 - [ ] Existing components used; anything new is justified in the pull request and added to the guide
-- [ ] A changed page keeps its links, handlers, accessible names and `id`s, compared with its `pnpm capture:before` record
+- [ ] A changed page keeps its links, buttons and accessible names, compared with its `pnpm capture:before` record. That record has no handlers or `id`s: the author checks those in the diff
 - [ ] Choices open in place; dialogs only for typing or long lists
 - [ ] Fixed orders kept: charges, currencies, periods
 - [ ] The page's order follows the guide: headline, breakdown, charts, lists

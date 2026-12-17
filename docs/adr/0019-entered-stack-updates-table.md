@@ -1,6 +1,6 @@
 # 0019. An all-in player's entered chips update the table at once
 
-- Status: Accepted
+- Status: Superseded on 2026-11-23 by #I-087 in the [improvement log](../IMPROVEMENTS.md): chips entered for a player no longer reach the game as they are typed. The hand's summary sends what each player ends with, unless 同步到对局 is off (#I-086)
 - Date: 2026-11-06
 
 ## Context

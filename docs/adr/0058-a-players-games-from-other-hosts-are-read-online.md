@@ -25,6 +25,6 @@ The account's books are its own space, written to the device first ([ADR 0054](0
 
 ## Consequences
 
-- Offline, 我的 shows the account's own games only, with a muted line that other hosts' games need a connection; a read-only page opened offline says the same.
+- Opened offline, 我的 shows the account's own games only, with a muted line that other hosts' games need a connection; a read-only page opened offline says the same. Where the connection goes while the app is open, what was read before stays.
 - A copy a host takes away (a game reopened, an assignment cancelled or left) is gone at the next read, and its page then says it cannot be seen.
 - Nothing of another space ever reaches the account's device storage or its backups; the query cache holds what was read while the app is open.

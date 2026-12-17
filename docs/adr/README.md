@@ -2,6 +2,7 @@
 
 Records decisions that affect the project's long-term structure: the context at the time, the options considered, the final choice and its costs.
 Once recorded, a decision isn't edited. If it changes later, write a new record and mark the old one "Superseded by XXXX".
+What is only a detail, such as a name or a part not built yet, gets a dated note beside it.
 
 | Number                                  | Title                                                                                   | Status   |
 | --------------------------------------- | --------------------------------------------------------------------------------------- | -------- |
@@ -20,11 +21,11 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0013](0013-unbalanced-settlement.md) | Allow settling unbalanced books | Accepted |
 | [0014](0014-insurance-seat.md) | Insurance as a seat in the game | Superseded in part by 0015 |
 | [0015](0015-insurance-moves-only-the-seat.md) | Insurance moves only the seat, once its card is dealt | Superseded in part by 0017 |
-| [0016](0016-insurance-hands.md) | An insurance hand as a draft, written to the ledger when finished | Accepted |
-| [0017](0017-finished-hand-sets-stacks.md) | A finished hand sets the stacks it knows | Superseded in part by 0018 |
+| [0016](0016-insurance-hands.md) | An insurance hand as a draft, written to the ledger when finished | Superseded in part by 0017 |
+| [0017](0017-finished-hand-sets-stacks.md) | A finished hand sets the stacks it knows | Superseded in part by 0018 and 0048 |
 | [0018](0018-short-premium-buy-in.md) | A premium a player cannot pay buys whole hands, once confirmed | Accepted |
-| [0019](0019-entered-stack-updates-table.md) | An all-in player's entered chips update the table at once | Accepted |
-| [0020](0020-holdem-knight-naming.md)        | The product is named Hold’em Knight                       | Accepted |
+| [0019](0019-entered-stack-updates-table.md) | An all-in player's entered chips update the table at once | Superseded by #I-087 |
+| [0020](0020-holdem-knight-naming.md)        | The product is named Hold’em Knight                       | Accepted; the home screen name superseded by 0021 |
 | [0021](0021-brand-identity.md)              | Visual identity: the K◇K diamond knight helmet            | Accepted |
 | [0022](0022-table-fee-and-wages.md)         | Table fees and wages as cash charges at settlement        | Superseded in part by 0023 and 0025 |
 | [0023](0023-seat-time-follows-game-clock.md) | Time at the table counts only while the game clock runs | Accepted |
@@ -36,9 +37,9 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0029](0029-default-transfer-plan.md) | The transfer plan a game starts with, and changing it after settlement | Accepted |
 | [0030](0030-transfers-marked-as-made.md) | Marking transfers as made | Accepted |
 | [0031](0031-game-stages.md) | The stages of a game: open, settling, pending and complete | Accepted |
-| [0032](0032-insurance-covers-priced-by-payout.md) | Insurance covers priced by what they pay, and a rule that keeps its odds table | Accepted |
+| [0032](0032-insurance-covers-priced-by-payout.md) | Insurance covers priced by what they pay, and a rule that keeps its odds table | Superseded in part by 0037 |
 | [0033](0033-tie-cards-sold-as-their-own-cover.md) | Tie cards sold as a cover of their own | Accepted |
-| [0034](0034-rake-as-a-seat-with-no-buy-in.md) | Rake as a seat with no Buy-in | Accepted |
+| [0034](0034-rake-as-a-seat-with-no-buy-in.md) | Rake as a seat with no Buy-in | Superseded in part by 0036 |
 | [0035](0035-seats-join-a-split-only-when-asked.md) | Seats join a split only when asked | Superseded in part by 0064 |
 | [0036](0036-rake-rules-and-pot-records.md) | Rake rules with a cap and rounding, and the pot kept with each rake | Superseded in part by 0039 |
 | [0037](0037-insurance-prices-rounded-to-the-smallest-chip.md) | Insurance prices rounded to the smallest chip | Accepted |
@@ -46,7 +47,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0039](0039-rake-configs-keep-amounts-in-blinds.md) | Rake configs keep their amounts in blinds | Accepted |
 | [0040](0040-accounts-host-spaces-and-player-records.md) | Accounts, host spaces and player records are three things | Accepted |
 | [0041](0041-sign-in-by-email-and-password-with-codes.md) | Sign-in by email and password, confirmed with codes | Superseded in part by 0052 |
-| [0042](0042-linked-players-and-claiming-records.md) | Linked players read their own results and what a game was played under, and claim their records by invitation | Superseded in part by 0051, 0055, 0056 |
+| [0042](0042-linked-players-and-claiming-records.md) | Linked players read their own results and what a game was played under, and claim their records by invitation | Superseded in part by 0051, 0055 and 0056 |
 | [0043](0043-namesakes-in-a-space.md) | Players may share a name, told apart in a game and by number | Accepted |
 | [0044](0044-books-in-postgres-as-documents.md) | The books in Postgres as the app's documents, with their security tested in process | Accepted |
 | [0045](0045-one-contract-for-both-repositories.md) | One contract for the device's repository and the account's | Accepted |
@@ -64,7 +65,7 @@ Once recorded, a decision isn't edited. If it changes later, write a new record 
 | [0057](0057-a-players-copy-carries-their-card.md) | A player's copy of a game carries their card from the settlement page | Accepted |
 | [0058](0058-a-players-games-from-other-hosts-are-read-online.md) | A player's games from other hosts are read online, outside the books | Accepted |
 | [0059](0059-versions-by-release-date-and-notes-in-the-catalogs.md) | Versions by release date, and release notes in the catalogs shown once per version | Accepted |
-| [0060](0060-a-deleted-game-is-a-status-kept-and-not-shown.md) | A deleted game is a status of its document, kept and not shown | Accepted |
+| [0060](0060-a-deleted-game-is-a-status-kept-and-not-shown.md) | A deleted game is a status of its document, kept and not shown | Corrected in part by 0061 |
 | [0061](0061-records-from-a-newer-version-are-set-aside.md) | Records from a newer version are set aside: reads are tolerant, writes are strict | Accepted |
 | [0062](0062-a-players-pause-is-the-clock-paused-for-one-player.md) | A player's pause is the game clock paused for that one player | Accepted |
 | [0063](0063-a-players-copy-keeps-a-digest-of-its-basis.md) | A player's copy keeps a digest of its summary's basis | Accepted |

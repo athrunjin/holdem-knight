@@ -32,8 +32,8 @@ Example: `feat(core): compute minimal settlement transfers`
 Everything in the repository and on GitHub is written in English: commit messages, branch names,
 pull requests, issues, comments, documentation, code comments and test names.
 
-Two things stay in Simplified Chinese: the app's interface text, and sample data in tests that
-exercise Chinese names.
+Two things are in Simplified Chinese: the app's interface text, which is in English as well
+([ADR 0047](docs/adr/0047-interface-text-in-typed-catalogs.md)), and sample data in tests that exercise Chinese names.
 
 ## Code
 
@@ -49,7 +49,7 @@ How the app looks and moves is written in the [visual guide](docs/design/README.
 
 1. is built from the guide's tokens and components, and says in its plan what is new;
 2. passes `pnpm check`;
-3. goes through the [visual review](docs/design/review.md) in the preview: 360, 393 and 412px wide, dark, in Chinese and in English, through its states and animations;
+3. goes through the [visual review](docs/design/review.md) in the preview: 360, 393 and 412px wide, then 768, 1024 and 1440px, dark, in Chinese and in English, through its states and animations;
 4. has its blockers fixed, and lists in the pull request what was reviewed, what was measured, what is left open and what was not looked at;
 5. is read by the organizer on a phone from the preview build;
 6. adds to the guide any decision from that reading the guide did not have.

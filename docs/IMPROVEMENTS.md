@@ -32,6 +32,16 @@ Records discussions of feature and process improvements: what was proposed, how 
 - Decision: not decided.
 - Tracking: none yet
 
+### #I-096 A guide to adding the app to the home screen on iOS
+
+- Type: feature
+- Date: noted 2026-12-17
+- Source: the audit of 2026-12-14
+- Problem: iOS never offers to install the app, so a person has to find Add to Home Screen in Safari by themselves. [ADR 0001](adr/0001-pwa-first.md) says the app has to guide them, and it does not.
+- Proposal: to be discussed. Where it shows, when, and how it is closed for good.
+- Decision: not decided.
+- Tracking: none yet
+
 ## Decided, waiting for development
 
 ### #I-076 Accounts, players who take up their records, and namesakes
@@ -48,6 +58,7 @@ Records discussions of feature and process improvements: what was proposed, how 
   - A host's deleted account keeps its space for 30 days.
 - Decision: do, in the order the [roadmap](ROADMAP.md) gives for M6, with the namesakes first as they need no account. The organizer chose one space per account, the suffix in a game, and the 30 days, and, after first allowing a whole result, that a player reads only their own with the game's settings and its balance.
 - Tracking: PR #94 for the plan, ADR 0040 to 0043
+- Progress (2026-12-17): online for a small group since 2026-11-27. Built: sign-in, the account's books written to the device first, namesakes, and records assigned and read by their players (ADR 0044 to 0058). Still to come: email sign-up, a second factor, devices kept in step, merging two records, assistants, and deleting an account. The [roadmap](ROADMAP.md) keeps the steps
 
 ## Done
 

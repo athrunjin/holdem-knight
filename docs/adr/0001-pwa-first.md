@@ -25,5 +25,5 @@ When app store distribution is needed, package the same web code with Capacitor.
 ## Consequences
 
 - Timing can't rely on a running timer (iOS suspends background pages). Always record timestamps and compute differences.
-- iOS users must "Add to Home Screen" by hand, so the app has to guide them.
+- iOS users must "Add to Home Screen" by hand, so the app has to guide them. It does not yet (noted 2026-12-17, #I-096).
 - New versions arrive through the service worker with a refresh prompt rather than an automatic refresh, to avoid interrupting a game in progress.

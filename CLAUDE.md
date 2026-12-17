@@ -5,7 +5,7 @@ Project notes for AI coding assistants (Claude Code and others). Human developer
 ## Project
 
 An assistant (PWA) for organizers of live Texas Hold'em games: buy-in ledger, settlement, insurance, rake, timing and player reports.
-The product name is Hold’em Knight (Chinese name, on record only: 有局). It is built for organizers, phone and tablet first. Interface text is in Simplified Chinese.
+The product name is Hold’em Knight (Chinese name, on record only: 有局). It is built for organizers, phone and tablet first. Interface text is in Simplified Chinese and English, Chinese first.
 The roadmap is in docs/ROADMAP.md, confirmed rules and background are in docs/CONTEXT.md,
 discussions of feature and process improvements are in docs/IMPROVEMENTS.md,
 the visual guide and the visual review are in docs/design/,
@@ -46,7 +46,8 @@ pnpm capture:before   # Screenshots and row text of the pages that list games (n
   and split with `allocate`. Never use floating-point arithmetic for money (ADR 0004).
 - Timers record timestamps and compute differences. They never rely on a running interval (ADR 0001).
 - The ledger is append-only events. To undo, append a reversal event; never change old records (ADR 0005).
-- Storage goes through the repository interface: guest mode is local Dexie, account mode is Supabase (ADR 0005).
+- Storage goes through the repository interface: guest mode is local Dexie, account mode is Supabase (ADR 0005)
+  with a copy on the device that is written first and sent after (ADR 0054).
   Pages import `repository` and `currentOrganizerId()` from `apps/web/src/data`, which answer for the books in use (ADR 0046).
   Both pass one set of tests, `repository-contract.ts`; behavior a repository must have goes there (ADR 0045).
 - A game is settled by `settleBooks` in `core`, which the settlement page shows. A settled game keeps a
@@ -108,8 +109,8 @@ For a change to what the app shows that needs data in accounts. Local Supabase o
    three, one, none, owed with a bad debt, open, settling), A's record 阿杰 assigned to C and confirmed, and C's own c1.
    It clears its own accounts first, so it can be run again. A spec names rows by the ids and figures in
    `gan-harness/seed/scenario.local.json`; the emails and the password are printed and in `scripts/src/seed/accounts.ts`.
-3. `pnpm capture:before` before the first change: `gan-harness/screenshots/before-<who>-<page>-<width>.png` and
-   `gan-harness/seed/before.local.json` (each page's `main` text and each row's text, accessible name and link).
+3. `pnpm capture:before` before the first change. It runs the Google Chrome installed on the machine, and writes
+   `gan-harness/screenshots/before-<who>-<page>-<width>.png` and `gan-harness/seed/before.local.json` (each page's `main` text and each row's text, accessible name and link).
    `--pages a:/players/p-ajie,/me` and `--widths 360,393,412` narrow it. Read the JSON; open a screenshot only to check one.
 4. At the end, `pnpm seed:local --clean`: it prints what it removed and 0 left.
 
