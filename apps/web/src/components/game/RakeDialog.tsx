@@ -440,7 +440,7 @@ function RakeRecords({ entries, rule, blinds }: RecordsProps) {
 /**
  * Each rake with its time, how it was put in, its pot, its change and the total after it, latest
  * first, up to `limit`. A rake added by hand shows, faintly, the smallest pot it could have come
- * from under the rule in use now.
+ * from under the rule in use now. A total typed over came from no pot, and has a dash.
  */
 function RecordsTable({ entries, rule, blinds, limit }: RecordsProps & { limit?: number }) {
   let running = 0;
@@ -453,7 +453,7 @@ function RecordsTable({ entries, rule, blinds, limit }: RecordsProps & { limit?:
   const head = "px-1 py-1 text-xs font-normal text-muted";
 
   function potCell({ entry, input }: (typeof rows)[number]) {
-    if (input === "set") return <span className="text-muted">N/A</span>;
+    if (input === "set") return <span className="text-muted">—</span>;
     if (entry.potChips !== undefined) return entry.potChips.toLocaleString("zh-CN");
     const pot = potForRake(entry.chips, rule, blinds);
     return (

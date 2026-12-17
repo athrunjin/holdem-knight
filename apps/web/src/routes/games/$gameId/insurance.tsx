@@ -53,8 +53,12 @@ function InsurancePage() {
   const { gameId } = Route.useParams();
   const { data: game } = useGame(gameId);
   const locked = useGameLocked(gameId);
+  // Read before anything is drawn, so the page never says first that no one is at the table
+  const { isPending: ledgerPending } = useLedger(gameId);
+  const { isPending: playersPending } = usePlayers();
+  const { isPending: handsPending } = useInsuranceHands(gameId);
 
-  if (!game || locked === undefined) return null;
+  if (!game || locked === undefined || ledgerPending || playersPending || handsPending) return null;
   return <GameInsurance game={game} locked={locked} />;
 }
 

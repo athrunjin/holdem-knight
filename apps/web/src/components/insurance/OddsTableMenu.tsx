@@ -1,10 +1,4 @@
-import {
-  BUILT_IN_RULES,
-  formatOdds,
-  type OddsTableRef,
-  oddsTableInUse,
-  parseOdds,
-} from "@holdem-knight/core";
+import { formatOdds, type OddsTableRef, oddsTableInUse, parseOdds } from "@holdem-knight/core";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { TextMenu } from "@/components/TextMenu";
@@ -12,6 +6,7 @@ import { useConfigFollowers } from "@/data/game-configs";
 import { useOddsTables, useRemoveOddsTable } from "@/data/insurance";
 import { t } from "@/i18n";
 import { removalQuestion } from "@/lib/config-text";
+import { BUILT_IN_TABLES } from "./built-in-tables";
 import { OddsTableDialog, type OddsTableSubject } from "./OddsTableDialog";
 
 /** Stands for odds that are no table on offer. */
@@ -44,13 +39,16 @@ export function OddsTableMenu({ odds, tableId, onApply, align, className }: Odds
 
   const apply = ({ id, oddsHundredths }: OddsTableRef) =>
     onApply(oddsHundredths.map(formatOdds), id);
-  const tables = [...BUILT_IN_RULES.map(({ id, name, rule }) => ({ id, name, ...rule })), ...saved];
+  const tables = [
+    ...BUILT_IN_TABLES.map(({ id, name, rule }) => ({ id, name, ...rule })),
+    ...saved,
+  ];
   // By the table the odds came from, not by the odds alone: two tables can hold the same odds
   const selected = oddsTableInUse(tables, odds.map(parseOdds), tableId);
 
   const options = [
     // The two built in can be looked at, where a saved table has its bin, but not changed
-    ...BUILT_IN_RULES.map(({ id, name, rule }) => ({
+    ...BUILT_IN_TABLES.map(({ id, name, rule }) => ({
       value: id as string,
       label: name,
       actions: [

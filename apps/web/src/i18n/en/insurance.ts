@@ -183,6 +183,10 @@ export const insurance: Messages["insurance"] = {
     oddsTableNameAnExistingName: "Odds table name. An existing name is overwritten",
     inProgress: "Soon",
   },
+  builtInTables: {
+    "builtin-30": "30 to 1",
+    "builtin-32": "32 to 1",
+  },
   oddsTableMenu: {
     view: "View",
     edit: "Edit",
