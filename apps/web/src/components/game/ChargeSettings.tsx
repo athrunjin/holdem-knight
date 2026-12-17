@@ -70,7 +70,7 @@ import { cn } from "@/lib/cn";
 import { removalQuestion, updateQuestion } from "@/lib/config-text";
 import { CURRENCY_INFO } from "@/lib/currency";
 import { datedName } from "@/lib/dated-name";
-import { formatMoneyText, numberTyped, selectOnFocus } from "@/lib/number-input";
+import { formatMoneyText, selectOnFocus, useNumberTyping } from "@/lib/number-input";
 import { useSettledChange } from "@/lib/settled-change";
 import {
   Caption,
@@ -425,6 +425,7 @@ function InlineNumber({
   format?: (value: string) => string;
   onChange: (value: string) => void;
 }) {
+  const typing = useNumberTyping(value, wholeNumber, onChange);
   return (
     <span className="flex shrink-0 items-center gap-0.5">
       {prefix && <span className="text-sm text-muted">{prefix}</span>}
@@ -434,16 +435,17 @@ function InlineNumber({
         type="text"
         inputMode={wholeNumber ? "numeric" : "decimal"}
         autoComplete="off"
-        value={value}
+        value={typing.text}
         aria-invalid={invalid || undefined}
         onFocus={(event) => selectOnFocus(event.currentTarget)}
         onBlur={() => {
+          typing.leave();
           const tidy = format?.(value);
           if (tidy !== undefined && tidy !== value) onChange(tidy);
         }}
         onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-        onChange={(event) => onChange(numberTyped(event.target.value, wholeNumber))}
-        style={{ width: `${Math.max(minChars, value.length) + 1}ch` }}
+        onChange={(event) => typing.type(event.target.value)}
+        style={{ width: `${Math.max(minChars, typing.text.length) + 1}ch` }}
         className={cn(
           "min-h-11 border-b bg-transparent text-center font-semibold tabular-nums outline-none focus:border-highlight",
           invalid ? "border-highlight" : "border-transparent",

@@ -1,7 +1,7 @@
 import { parseChips, tryParseMoney } from "@holdem-knight/core";
 import { type ReactNode, useState } from "react";
 import { cn } from "@/lib/cn";
-import { numberTyped, selectOnFocus } from "@/lib/number-input";
+import { selectOnFocus, useNumberTyping } from "@/lib/number-input";
 
 /**
  * The pieces of a setup row of figures: numbers typed in place, centered in slots so rows line up,
@@ -43,7 +43,8 @@ export function FigureInput({
   onBlur?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const shown = editing ? value : (tidy?.(value) ?? value);
+  const typing = useNumberTyping(value, wholeNumber, onChange);
+  const shown = editing ? typing.text : (tidy?.(value) ?? value);
   return (
     <span className="flex shrink-0 flex-col items-center">
       {above && <span className="text-[0.625rem] leading-3 font-normal text-muted">{above}</span>}
@@ -61,13 +62,14 @@ export function FigureInput({
         }}
         onBlur={() => {
           setEditing(false);
+          typing.leave();
           onBlur?.();
         }}
         onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-        onChange={(event) => onChange(numberTyped(event.target.value, wholeNumber))}
+        onChange={(event) => typing.type(event.target.value)}
         // As wide as the value both tidied and as typed, so a tap never changes its width
         style={{
-          width: `${Math.max(minChars ?? (wide ? 4 : 3), value.length, (tidy?.(value) ?? value).length) + 1}ch`,
+          width: `${Math.max(minChars ?? (wide ? 4 : 3), typing.text.length, (tidy?.(value) ?? value).length) + 1}ch`,
         }}
         className={cn(
           "min-h-9 border-b bg-transparent text-center font-medium tabular-nums outline-none focus:border-highlight disabled:opacity-60",
