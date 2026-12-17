@@ -32,6 +32,13 @@ export const columnsClass =
 export const nameClass = "line-clamp-2 leading-tight [overflow-wrap:anywhere]";
 /** A figure in a card's first row, which wraps sooner than run into the next column. */
 export const figureClass = "leading-tight [overflow-wrap:anywhere]";
+/**
+ * A switch or button in the heading over a group of cards. The column titles that sort come right
+ * under it, and their tap targets reach up over its lower end, so its own reaches up into the space
+ * above.
+ */
+export const headingTargetClass =
+  "relative after:absolute after:inset-x-0 after:-top-3 after:bottom-0";
 /** The text of a detail line or the total, across the first four columns. */
 export const labelClass = "col-span-4 flex min-w-0 items-center gap-2";
 
@@ -170,13 +177,14 @@ function SortTitle({
       : t.game.resultCards.descending
     : "";
   return (
-    // The row is short, so the tap target reaches past it to 44px
+    // The row is short, so the tap target reaches past it: 12px up under the heading and 8px down to
+    // the first card. That is 36px, as much as the switch over it and the card under it leave
     <button
       type="button"
       aria-label={t.game.resultCards.sortBy(label, order)}
       onClick={() => onSort(column)}
       className={cn(
-        "relative flex items-center gap-0.5 after:absolute after:-inset-x-1 after:-inset-y-3.5",
+        "relative z-[1] flex items-center gap-0.5 after:absolute after:-inset-x-1.5 after:-top-3 after:-bottom-2",
         className,
       )}
     >
@@ -586,7 +594,11 @@ export function PersonCard({
       <span className={cn(figureClass, "text-right")}>{amount}</span>
     </>
   );
-  const rowClass = cn(columnsClass, "min-h-9 w-full bg-accent/15 px-2 py-1 text-left");
+  // The section does not clip what is in it, which would cut off the tap targets that reach out of
+  // it, so the tinted row rounds its own corners inside the border: the lower ones too with nothing
+  // under it
+  const tintClass = "w-full rounded-t-[11px] bg-accent/15 px-2 has-[+:empty]:rounded-b-[11px]";
+  const rowClass = cn(columnsClass, tintClass, "min-h-9 py-1 text-left");
   const foldButton = (className: string, children: ReactNode) => (
     <button type="button" aria-expanded={open} onClick={onToggle} className={className}>
       {children}
@@ -597,11 +609,18 @@ export function PersonCard({
   return (
     <section
       aria-label={card.tag === undefined ? name : t.game.resultCards.nameWithTag(name, card.tag)}
-      className="overflow-hidden rounded-xl border border-line bg-surface text-sm"
+      className="rounded-xl border border-line bg-surface text-sm"
     >
       {tappable ? (
-        // The row is a little shorter than a 44px target, and so is everything tappable in it
-        <div className={cn(columnsClass, "min-h-9 w-full bg-accent/15 px-2 [&_button]:min-h-9")}>
+        // The row is a little shorter than a 44px target unless a stack is typed in it. Everything
+        // tappable in it is as tall as it is, and reaches up over the gap before the card
+        <div
+          className={cn(
+            columnsClass,
+            tintClass,
+            "min-h-9 [&>button]:relative [&>button]:min-h-9 [&>button]:self-stretch [&>button]:after:absolute [&>button]:after:inset-x-0 [&>button]:after:-top-2 [&>button]:after:bottom-0 [&>button:nth-child(2)]:after:-left-1.5",
+          )}
+        >
           {foldButton("flex min-h-11 min-w-0 items-center text-left font-medium", nameCell)}
           {handsCell ?? <span className="text-center">{hands}</span>}
           {chipsCell ?? <span className={cn(figureClass, "text-center")}>{breakable(chips)}</span>}
@@ -609,7 +628,10 @@ export function PersonCard({
           {foldButton(foldCellClass, amount)}
         </div>
       ) : folds ? (
-        foldButton(rowClass, cells)
+        foldButton(
+          cn(rowClass, "relative after:absolute after:inset-x-0 after:-top-2 after:bottom-0"),
+          cells,
+        )
       ) : (
         <div className={rowClass}>{cells}</div>
       )}
@@ -690,6 +712,7 @@ export function ResultCards({
         {foldable.length > 0 && (
           <MiniSwitch
             label={t.game.resultCards.details}
+            className={headingTargetClass}
             checked={allOpen}
             onChange={(on) => setOpen(new Set(on ? foldable.map(({ id }) => id) : []))}
           />

@@ -50,7 +50,7 @@ export function ModeTitle({
         type="button"
         aria-label={t.insurance.insuranceHeader.switchHowItsWorkedOut}
         onClick={() => onChange(mode === "cards" ? "outs" : "cards")}
-        className="grid h-11 w-9 shrink-0 place-items-center text-highlight"
+        className="relative grid h-11 w-9 shrink-0 place-items-center text-highlight after:absolute after:inset-y-0 after:-inset-x-1"
       >
         <ArrowLeftRight className="size-5" strokeWidth={1.75} aria-hidden />
       </button>

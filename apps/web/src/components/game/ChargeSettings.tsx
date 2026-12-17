@@ -427,7 +427,8 @@ function InlineNumber({
 }) {
   const typing = useNumberTyping(value, wholeNumber, onChange);
   return (
-    <span className="flex shrink-0 items-center gap-0.5">
+    // A label, so a tap on its signs or just beside it lands in the number too
+    <label className="relative flex shrink-0 items-center gap-0.5 before:absolute before:inset-y-0 before:right-0 before:-left-3.5">
       {prefix && <span className="text-sm text-muted">{prefix}</span>}
       <input
         id={id}
@@ -447,12 +448,12 @@ function InlineNumber({
         onChange={(event) => typing.type(event.target.value)}
         style={{ width: `${Math.max(minChars, typing.text.length) + 1}ch` }}
         className={cn(
-          "min-h-11 border-b bg-transparent text-center font-semibold tabular-nums outline-none focus:border-highlight",
+          "relative min-h-11 border-b bg-transparent text-center font-semibold tabular-nums outline-none focus:border-highlight",
           invalid ? "border-highlight" : "border-transparent",
         )}
       />
       {suffix && <span className="text-sm text-muted">{suffix}</span>}
-    </span>
+    </label>
   );
 }
 
@@ -828,7 +829,7 @@ export function WageSettings({
                 value={form.rounding}
                 onChange={(rounding) => setForm({ rounding })}
                 align="right"
-                className="font-medium"
+                className="relative font-medium after:absolute after:inset-y-0 after:-inset-x-1"
               />
             </span>
           </div>
@@ -1181,7 +1182,8 @@ function RakeAmountFigures({
           setDraft(null);
           setInPoints(!inPoints);
         }}
-        className="-my-3 ml-1 grid h-11 w-5 shrink-0 place-items-center text-muted"
+        // Reaches out to the edge of the page, where nothing else is
+        className="relative -my-3 ml-1 grid h-11 w-5 shrink-0 place-items-center text-muted after:absolute after:inset-y-0 after:-right-5 after:-left-1"
       >
         {inPoints ? (
           <CurrencyIcon currency={currency} className="size-5" />
@@ -1402,7 +1404,7 @@ function RakeFields({
             value={PERCENT_OPTIONS.find((o) => Number(o.value) === Number(form.percent))?.value}
             onChange={(percent) => setForm({ percent })}
             align="right"
-            className="-mr-4 pr-4 pl-2"
+            className="relative -mr-4 pr-4 pl-2 after:absolute after:inset-y-0 after:-right-4 after:left-0"
           />
         </span>
       </div>
@@ -1495,7 +1497,7 @@ function RakeFields({
                     }
                     onChange={(roundAmount) => setForm({ roundUnit: "chips", roundAmount })}
                     align="right"
-                    className="pr-0.5 text-sm"
+                    className="relative pr-0.5 text-sm after:absolute after:inset-y-0 after:-right-4 after:-left-1.5"
                   />
                 </span>,
               )

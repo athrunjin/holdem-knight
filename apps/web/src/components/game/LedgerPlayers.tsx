@@ -29,6 +29,7 @@ import {
   ColumnTitles,
   columnsClass,
   figureClass,
+  headingTargetClass,
   InsuranceName,
   insuranceNameClass,
   PersonCard,
@@ -710,7 +711,7 @@ export function LedgerPlayers({
                   type="button"
                   aria-label={t.game.ledgerPlayers.managePlayers}
                   onClick={() => setManaging(true)}
-                  className="grid size-11 place-items-center text-muted"
+                  className={cn(headingTargetClass, "grid size-11 place-items-center text-muted")}
                 >
                   <UserPen className="size-4" aria-hidden />
                 </button>
@@ -721,12 +722,14 @@ export function LedgerPlayers({
                 {hasFees && (
                   <MiniSwitch
                     label={t.game.ledgerPlayers.withCharges}
+                    className={headingTargetClass}
                     checked={withFees}
                     onChange={setWithFees}
                   />
                 )}
                 <MiniSwitch
                   label={t.game.ledgerPlayers.detailedView}
+                  className={headingTargetClass}
                   checked={seated.every((p) => isOpen(p.playerId))}
                   onChange={(on) => {
                     setToggled(new Set());

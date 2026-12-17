@@ -246,7 +246,7 @@ export function TextMenu<T extends string>({
                         setOpen(false);
                         action.onSelect();
                       }}
-                      className="grid h-11 w-10 shrink-0 place-items-center text-muted"
+                      className="grid size-11 shrink-0 place-items-center text-muted"
                     >
                       {action.icon}
                     </button>

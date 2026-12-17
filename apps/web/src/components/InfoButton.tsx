@@ -20,7 +20,10 @@ interface InfoButtonProps {
   className?: string;
 }
 
-/** A small info icon that explains something when tapped. */
+/**
+ * A small info icon that explains something when tapped. Whatever room it takes in its line, its tap
+ * target reaches past it to 44px.
+ */
 export function InfoButton({
   title,
   text,
@@ -39,14 +42,14 @@ export function InfoButton({
         aria-label={t.ui.infoButton.about(title)}
         onClick={() => setOpen(true)}
         className={cn(
-          "grid shrink-0 place-items-center text-muted",
+          "relative grid shrink-0 place-items-center text-muted after:absolute",
           target
-            ? "size-11"
+            ? "size-11 after:inset-0"
             : inline
-              ? "-my-3 h-11 w-4 justify-items-start"
+              ? "-my-3 h-11 w-4 justify-items-start after:inset-y-0 after:-inset-x-3.5"
               : small
-                ? "-mx-1 size-6"
-                : "-my-2 size-9",
+                ? "-mx-1 size-6 after:-inset-2.5"
+                : "-my-2 size-9 after:-inset-1",
           className,
         )}
       >

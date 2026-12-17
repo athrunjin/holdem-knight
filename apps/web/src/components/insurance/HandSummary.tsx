@@ -340,8 +340,9 @@ function PlayerRow({
   );
 }
 
+/** Its tap target reaches 44px, away from the figure between the two. */
 const STEP =
-  "inline-grid h-11 w-8 shrink-0 place-items-center text-lg leading-none font-semibold text-highlight disabled:text-muted disabled:opacity-40";
+  "relative inline-grid h-11 w-8 shrink-0 place-items-center text-lg leading-none font-semibold text-highlight disabled:text-muted disabled:opacity-40 after:absolute after:inset-y-0";
 
 /**
  * One of the insurance's own figures after the hand, on a line as a player's chips are, with the
@@ -378,7 +379,7 @@ function SeatLine({
             aria-label={t.game.handsStepper.oneBuyInLess}
             disabled={value <= least}
             onClick={() => onValue(value - 1)}
-            className={STEP}
+            className={cn(STEP, "after:right-0 after:-left-3")}
           >
             −
           </button>
@@ -411,7 +412,7 @@ function SeatLine({
             type="button"
             aria-label={t.game.handsStepper.oneBuyInMore}
             onClick={() => onValue(value + 1)}
-            className={cn(STEP, "-mr-2")}
+            className={cn(STEP, "-mr-2 after:-right-3 after:left-0")}
           >
             +
           </button>

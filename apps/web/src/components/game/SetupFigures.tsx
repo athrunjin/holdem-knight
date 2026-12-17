@@ -46,7 +46,13 @@ export function FigureInput({
   const typing = useNumberTyping(value, wholeNumber, onChange);
   const shown = editing ? typing.text : (tidy?.(value) ?? value);
   return (
-    <span className="flex shrink-0 flex-col items-center">
+    // A label over more than the field, so its tap target is 44px however few digits it holds
+    <label
+      className={cn(
+        "relative flex shrink-0 flex-col items-center before:absolute before:-inset-y-1",
+        minChars === undefined ? "before:-right-1.5 before:-left-3.5" : "before:-inset-x-3",
+      )}
+    >
       {above && <span className="text-[0.625rem] leading-3 font-normal text-muted">{above}</span>}
       <input
         type="text"
@@ -72,11 +78,11 @@ export function FigureInput({
           width: `${Math.max(minChars ?? (wide ? 4 : 3), typing.text.length, (tidy?.(value) ?? value).length) + 1}ch`,
         }}
         className={cn(
-          "min-h-9 border-b bg-transparent text-center font-medium tabular-nums outline-none focus:border-highlight disabled:opacity-60",
+          "relative min-h-9 border-b bg-transparent text-center font-medium tabular-nums outline-none focus:border-highlight disabled:opacity-60",
           invalid ? "border-highlight" : "border-transparent",
         )}
       />
-    </span>
+    </label>
   );
 }
 

@@ -163,7 +163,8 @@ export function HandPlayerRow({ name, player, note, edits, children }: HandPlaye
           type="button"
           aria-label={edits.lead.label}
           onClick={edits.lead.onSelect}
-          className="-mx-1 grid h-11 w-6 shrink-0 place-items-center text-muted"
+          // Reaches out to the edge of the page, where nothing else is
+          className="relative -mx-1 grid h-11 w-6 shrink-0 place-items-center text-muted after:absolute after:inset-y-0 after:-right-0.5 after:-left-4.5"
         >
           {edits.lead.kind === "reset" ? (
             <RotateCcw className="size-4" strokeWidth={1.75} aria-hidden />
@@ -230,7 +231,8 @@ export function HandPlayerRow({ name, player, note, edits, children }: HandPlaye
           aria-label={`${name} Cover`}
           aria-pressed={player.cover}
           onClick={() => edits.onCover(!player.cover)}
-          className="grid h-11 w-7 shrink-0 place-items-center"
+          // Reaches over the gaps at either side, and a little into the room before the chips
+          className="relative grid h-11 w-7 shrink-0 place-items-center after:absolute after:inset-y-0 after:-right-1.5 after:-left-2.5"
         >
           <span
             className={cn(

@@ -47,3 +47,11 @@ describe("a number typed with a comma", () => {
     expect(field().value).toBe("1200");
   });
 });
+
+describe("the room around a short number", () => {
+  it("belongs to the number, so a tap beside its digits lands in it", () => {
+    render(<Field />);
+    expect(field().closest("label")?.control).toBe(field());
+    expect(screen.getByLabelText("n")).toBe(field());
+  });
+});
