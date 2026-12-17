@@ -13,6 +13,7 @@ import {
   INSURANCE_PLAYER_ID,
   type LedgerEvent,
   ORGANIZER_PLAYER_ID,
+  type Player,
   type PlayerGameView,
   type PlayerRecordEntry,
   type PlayerViewInsurance,
@@ -21,13 +22,30 @@ import {
   RAKE_PLAYER_ID,
   type SummaryPlayer,
 } from "../domain";
-import { gameRecord, ledgerTotals, type RecordEntry } from "../ledger";
+import { gamePlayerNames, gameRecord, ledgerTotals, type RecordEntry } from "../ledger";
 import { type Cents, cents, sum } from "../money";
 import { chipDifference } from "../settlement";
 import { netOf, type SettledBooks, settleBooks } from "./summary";
 
-/** What the host's books call each record, by its ID. */
+/** What each record is called in a game's copies, by its ID. */
 export type PlayerNames = ReadonlyMap<string, string>;
+
+/**
+ * What the host's books call each record in a game, for its copies: as on the settlement page,
+ * where namesakes read `_1`, `_2` by the order they sat down (ADR 0043), and by their plain name
+ * where they are not in it. The host's own record takes no part in telling namesakes apart, since
+ * in a game it is the organizer's seat (ADR 0051).
+ */
+export function copyNames(
+  events: readonly LedgerEvent[],
+  players: readonly Player[],
+): Map<string, string> {
+  const others = players.filter(({ id }) => id !== ORGANIZER_PLAYER_ID);
+  return new Map([
+    ...players.map(({ id, name }): [string, string] => [id, name]),
+    ...gamePlayerNames(events, others),
+  ]);
+}
 
 /** The terms of the options that were on, as the game's settings state them. */
 function termsOf(game: Game): PlayerViewTerms {

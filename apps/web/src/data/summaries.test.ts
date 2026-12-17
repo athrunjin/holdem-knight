@@ -294,6 +294,23 @@ describe("currentSummaries", () => {
     expect(named?.name).toBe("安哥");
   });
 
+  it("names namesakes in the copies as the settlement page does", async () => {
+    await books.players.save(player("a", "小白"));
+    const collected = { ...game, collectorId: "a" };
+    await books.games.save(collected);
+    await refreshed(books);
+    const views = await books.playerViews.list();
+    expect(views.map(({ playerId, name }) => [playerId, name]).toSorted()).toEqual([
+      ["a", "小白"],
+      ["b", "小白_1"],
+    ]);
+    // A collects, so the two pay each other
+    const others = (id: string) =>
+      views.find((v) => v.playerId === id)?.transfers.flatMap((t) => t.withName ?? []);
+    expect(others("a")).toContain("小白_1");
+    expect(others("b")).toEqual(["小白"]);
+  });
+
   it("makes no copy for a player the books have no record of, and takes the rest as current", async () => {
     await books.ledger.appendAll([
       event("e7", "buy_in", "c", 100),

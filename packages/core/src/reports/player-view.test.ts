@@ -27,6 +27,7 @@ import { cents } from "../money";
 import { chipDifference, markBadDebts, markTransfers } from "../settlement";
 import {
   areViewsCurrent,
+  copyNames,
   playerGameView,
   playerGameViews,
   recordBoughtChips,
@@ -1423,5 +1424,33 @@ describe("the record in a player's copy", () => {
       }),
       { numRuns: 300 },
     );
+  });
+});
+
+describe("copyNames", () => {
+  const named = (id: string, name: string) => ({
+    id,
+    organizerId: "me",
+    name,
+    initials: "x",
+    createdAt: 1,
+  });
+  const library = [named("a", "小王"), named("b", "小王"), named("c", "小白"), named("d", "小王")];
+
+  it("names players as the game does, and one not in it plainly", () => {
+    const events = [buy("b", 0, 1000), buy("a", 1, 1000), buy("c", 2, 1000)];
+    expect([...copyNames(events, library)].toSorted()).toEqual([
+      ["a", "小王_1"],
+      ["b", "小王"],
+      ["c", "小白"],
+      ["d", "小王"],
+    ]);
+  });
+
+  it("leaves the host's own record out of telling namesakes apart, as the game does", () => {
+    const events = [buy(ORGANIZER_PLAYER_ID, 0, 1000), buy("a", 1, 1000)];
+    const names = copyNames(events, [named(ORGANIZER_PLAYER_ID, "小王"), ...library]);
+    expect(names.get("a")).toBe("小王");
+    expect(names.get(ORGANIZER_PLAYER_ID)).toBe("小王");
   });
 });

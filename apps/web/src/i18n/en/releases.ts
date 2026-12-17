@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.8": [
+    "Fixed: with income filtered by ratio or blinds, the period menu could show the wrong number of games for the other periods. It now matches what you see after switching.",
+    "Fixed: when players in a game share a name, the game and transfers a player sees for themselves left out the _1 and _2 after it. They now match the settlement page; games settled before change the next time they are updated.",
+  ],
   "2026.12.17.7": [
     "Fixed: 25,50 pasted or typed into an amount at game setup or in the settings became 2550. It is now 25.50, and 1,200 is still 1200.",
     "Fixed: changing a game’s rake to a number written like 7.50 asked twice whether to apply it to the game. It now asks once.",

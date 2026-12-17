@@ -4,12 +4,14 @@ import {
   type GameSummary,
   INCOME_ITEMS,
   incomeReport,
+  PERIOD_CHOICES,
   periodOf,
 } from "@holdem-knight/core";
 import { describe, expect, it } from "vitest";
 import {
   currencyShown,
   INCOME_VIEW_FALLBACK,
+  incomeCount,
   incomeShown,
   parseIncomeItems,
   parseIncomeView,
@@ -222,5 +224,39 @@ describe("incomeShown", () => {
     expect(shown.currency).toBe("AUD");
     expect(shown.blinds).toEqual(["10/20"]);
     expect(shown.report.games.map((g) => g.summary.id)).toEqual(["d"]);
+  });
+});
+
+describe("incomeCount", () => {
+  const games = [
+    summary("a", "CNY", "2026-11-03", { chips: 5, blinds: [5, 10] }),
+    summary("b", "CNY", "2026-11-10", { chips: 1, blinds: [10, 20] }),
+    summary("c", "CNY", "2026-10-12", { chips: 5, blinds: [5, 10] }),
+    summary("d", "AUD", "2026-11-25"),
+  ];
+  const views = [
+    { period: "thisMonth" },
+    { period: "thisMonth", ratio: ["1:100"] },
+    { period: "thisMonth", blinds: ["10/20"] },
+    { period: "lastMonth", blinds: ["10/20"] },
+    { period: "all", currency: "AUD", ratio: ["1:100"] },
+  ] as const;
+
+  it("says of every period what it shows once switched to", () => {
+    for (const view of views) {
+      for (const period of PERIOD_CHOICES) {
+        const switched = incomeShown(games, { ...view, period }, INCOME_ITEMS, TODAY);
+        expect(incomeCount(games, view, period, TODAY), `${JSON.stringify(view)} ${period}`).toBe(
+          switched.report.games.length,
+        );
+      }
+    }
+  });
+
+  it("does not hold a period to a filter that it does not offer", () => {
+    // October has one kind of blinds, so there is no blinds row to narrow it by
+    const view = { period: "thisMonth", blinds: ["10/20"] } as const;
+    expect(incomeCount(games, view, "lastMonth", TODAY)).toBe(1);
+    expect(incomeCount(games, view, "thisMonth", TODAY)).toBe(1);
   });
 });
