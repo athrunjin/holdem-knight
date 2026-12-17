@@ -129,7 +129,8 @@ function PlayerPageFound({
                 <InfoButton
                   title={t.players.playerPage.result}
                   small
-                  className={cn("h-4 w-6", TARGET_UP)}
+                  // Widened into the room after it, as the pencil is right before it
+                  className={cn("h-4 w-6 after:hidden", TARGET_UP, "before:-right-5")}
                 >
                   <p className="text-sm text-muted">{t.players.playerPage.explain}</p>
                 </InfoButton>

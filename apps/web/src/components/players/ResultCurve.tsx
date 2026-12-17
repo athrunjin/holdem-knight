@@ -447,7 +447,8 @@ function DayButton({
 
 /**
  * One part of a day, typed or picked. A tap on the number selects it all for typing over; a tap
- * on the chevron opens the list. The list is the device's own, laid unseen over the chevron.
+ * on the chevron opens the list. The list is the device's own, laid unseen over the chevron
+ * and the end of the unit before it, 44px wide.
  */
 function PartField({
   label,
@@ -492,7 +493,7 @@ function PartField({
           // Empty while what is typed is not one of the choices
           value={options.includes(Number(value)) ? Number(value) : ""}
           onChange={(event) => onChange(event.target.value)}
-          className="absolute inset-0 size-full opacity-0"
+          className="absolute inset-y-0 right-0 h-full w-11 opacity-0"
         >
           <option value="" disabled />
           {options.map((option) => (

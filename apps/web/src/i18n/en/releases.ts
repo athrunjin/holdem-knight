@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.10": [
+    "Improved: small icons, arrows, plus and minus buttons and number boxes are easier to tap. They look the same as before.",
+  ],
   "2026.12.17.9": [
     "Fixed: on narrow phones the last column of the insurance table ran past the edge. It now fits on a 360px screen.",
     "Fixed: a seven-digit stack on the table page, such as 1,200,000, was cut short. It now takes two lines.",

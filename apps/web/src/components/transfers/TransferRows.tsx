@@ -258,7 +258,14 @@ export function Confirm({
 }
 
 /** After a game's blinds: leads to its settlement page, opened on its transfers. */
-function RecordLink({ line }: { line: TransferLine }) {
+function RecordLink({
+  line,
+  upper = false,
+}: {
+  line: TransferLine;
+  /** On the upper of two lines in a 44px row, whose edge is close above it */
+  upper?: boolean;
+}) {
   const back = useContext(TransferBack);
   return (
     <Link
@@ -270,7 +277,10 @@ function RecordLink({ line }: { line: TransferLine }) {
       // The page is come back to where it was left
       onClick={leaveList}
       // The icon takes its own small room in the line, and the tap target reaching past it is 44px
-      className="relative ml-2 size-4 shrink-0 text-highlight after:absolute after:-inset-3.5"
+      className={cn(
+        "relative ml-2 size-4 shrink-0 text-highlight after:absolute after:-inset-x-3.5",
+        upper ? "after:-top-1.5 after:-bottom-5.5" : "after:-inset-y-3.5",
+      )}
     >
       <ReceiptText className="size-4" strokeWidth={1.75} aria-hidden />
     </Link>
@@ -536,7 +546,7 @@ export function Line({
               <span className="ml-2 text-muted">
                 {line.smallBlindChips} / {line.bigBlindChips}
               </span>
-              <RecordLink line={line} />
+              <RecordLink line={line} upper={between || when !== undefined} />
             </span>
             {(between || when !== undefined) && (
               <span className="truncate text-xs text-muted">

@@ -89,7 +89,7 @@ function ChipFigure({ form, invalid, onChange }: Omit<RoundingProps, "stakes">) 
         value={SMALLEST_CHIP_PICKS.find((pick) => pick.value === form.roundChips?.trim())?.value}
         onChange={(roundChips) => onChange({ roundChips })}
         align="right"
-        className="pr-0.5 text-sm"
+        className="relative pr-0.5 text-sm after:absolute after:inset-y-0 after:-right-4 after:-left-1.5"
       />
     </>
   );

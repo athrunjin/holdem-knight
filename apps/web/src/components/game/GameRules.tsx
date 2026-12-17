@@ -65,7 +65,7 @@ export function GameRules({ game, charges }: GameRulesProps) {
                     type="button"
                     aria-label={t.game.gameRules.fullOddsTable}
                     onClick={() => setShowingOdds(true)}
-                    className="-my-1 px-1 font-semibold tracking-widest text-highlight"
+                    className="relative -my-1 px-1 font-semibold tracking-widest text-highlight after:absolute after:-inset-x-2.5 after:-inset-y-3.5"
                   >
                     ···
                   </button>

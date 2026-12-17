@@ -68,7 +68,7 @@ export function SectionReset({ label, onReset }: { label: string; onReset: () =>
       type="button"
       aria-label={label}
       onClick={onReset}
-      className="absolute -top-9 -left-2 grid size-9 place-items-center text-muted"
+      className="absolute -top-9 -left-2 grid size-9 place-items-center text-muted after:absolute after:-top-2 after:right-0 after:bottom-0 after:-left-2"
     >
       <RotateCcw className="size-4" strokeWidth={1.75} aria-hidden />
     </button>

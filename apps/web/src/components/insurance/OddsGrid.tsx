@@ -44,7 +44,7 @@ export function OddsGrid({ draft, onChange, readOnly = false }: OddsGridProps) {
                   type="button"
                   aria-label={t.insurance.oddsGrid.deleteOuts(i + 1)}
                   onClick={() => onChange(draft.slice(0, -1))}
-                  className="relative z-10 -my-3 -mr-1.5 grid h-11 w-8 place-items-center"
+                  className="relative z-10 -my-3 -mr-1.5 grid h-11 w-8 place-items-center after:absolute after:inset-y-0 after:right-0 after:-left-3"
                 >
                   <X className="size-3.5" aria-hidden />
                 </button>

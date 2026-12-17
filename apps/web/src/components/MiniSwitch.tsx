@@ -11,7 +11,7 @@ interface MiniSwitchProps {
   className?: string;
 }
 
-/** A small labeled switch for a section heading. The tap target stays 44px tall. */
+/** A small labeled switch for a section heading. The tap target stays 44px, also with no label. */
 export function MiniSwitch({
   label,
   hideLabel = false,
@@ -29,6 +29,7 @@ export function MiniSwitch({
       onClick={() => onChange(!checked)}
       className={cn(
         "flex min-h-11 items-center gap-1.5 text-xs text-muted disabled:opacity-50",
+        hideLabel && "relative after:absolute after:inset-y-0 after:-inset-x-1.5",
         className,
       )}
     >

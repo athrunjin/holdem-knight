@@ -116,7 +116,7 @@ function QuickRow<T extends string>({
         onChange={onPick}
         align="right"
         disabled={disabled}
-        className="-mr-4 pr-4 -ml-3 pl-3"
+        className="relative -mr-4 pr-4 -ml-3 pl-3 after:absolute after:inset-y-0 after:-right-3 after:-left-1"
       />
     </div>
   );
@@ -538,7 +538,8 @@ export function GameSettingsForm({
                       setHandDraft(null);
                       setBuyInInPoints(!buyInInPoints);
                     }}
-                    className="-my-1 ml-1 grid size-9 shrink-0 place-items-center text-muted"
+                    // Over the reach of the number after it, which comes close on a narrow screen
+                    className="relative z-[1] -my-1 ml-1 grid size-9 shrink-0 place-items-center text-muted after:absolute after:-inset-1"
                   >
                     {buyInInPoints ? (
                       <CurrencyIcon currency={values.currency} className="size-4.5" />

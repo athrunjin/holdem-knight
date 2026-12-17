@@ -125,7 +125,10 @@ export function PlayedHistory({
             type="button"
             aria-expanded
             onClick={() => setOpen(false)}
-            className={cn("min-h-11 pl-1", !plain && "text-muted")}
+            className={cn(
+              "relative min-h-11 pl-1 after:absolute after:inset-y-0 after:left-0 after:-right-2",
+              !plain && "text-muted",
+            )}
           >
             {title}
           </button>

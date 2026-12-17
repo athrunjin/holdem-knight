@@ -513,7 +513,7 @@ export function InsuranceHandFlow({
                       heldTurn.current = undefined;
                       saveBoard([]);
                     }}
-                    className="absolute right-0 bottom-0 grid size-8 place-items-center text-muted"
+                    className="absolute right-0 bottom-0 grid size-8 place-items-center text-muted after:absolute after:-top-1 after:right-0 after:-bottom-2 after:-left-3"
                   >
                     <RotateCcw className="size-3.5" strokeWidth={1.75} aria-hidden />
                   </button>

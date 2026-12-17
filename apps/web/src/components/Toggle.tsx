@@ -41,7 +41,7 @@ export function Toggle({
           type="button"
           aria-label={t.ui.toggle.about(label)}
           onClick={() => setShowInfo(true)}
-          className="-my-1 grid size-9 shrink-0 place-items-center text-muted"
+          className="relative -my-1 grid size-9 shrink-0 place-items-center text-muted after:absolute after:-inset-1"
         >
           <Info className="size-4.5" aria-hidden />
         </button>
