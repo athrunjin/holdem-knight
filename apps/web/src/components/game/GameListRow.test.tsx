@@ -73,10 +73,25 @@ const partsOf = () =>
     .filter((part) => !part.closest("[aria-hidden]"))
     .map((part) => (part as HTMLElement).textContent);
 
+describe("the button of a row's figure", () => {
+  it("is named with the whole amount, opened and closed", () => {
+    render(<GameListRow played={played} />);
+    const { showParts, hideParts } = t.gamePages.list;
+    const amount = formatGameMoney(cents(157000), "CNY", "exceptZero");
+    expect(amount).toContain("1,570");
+    fireEvent.click(screen.getByRole("button", { name: `${showParts}${t.common.colon}${amount}` }));
+    expect(
+      screen.getByRole("button", { name: `${hideParts}${t.common.colon}${amount}` }),
+    ).toBeTruthy();
+  });
+});
+
 describe("a played game's row", () => {
   it("writes each part with its sign, and a loss in the loss color", () => {
     render(<GameListRow played={played} />);
-    fireEvent.click(screen.getByRole("button", { name: t.gamePages.list.showParts }));
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${t.gamePages.list.showParts}`) }),
+    );
     expect(partsOf()).toEqual([
       `${t.gamePages.list.chips}${formatGameMoney(cents(160000), "CNY", "exceptZero")}`,
       `${OPTION_MARKS.wage.label}${formatGameMoney(cents(-3000), "CNY", "exceptZero")}`,
@@ -92,7 +107,9 @@ describe("a played game's row", () => {
 
   it("opens its parts by their grid row and closes them away, every time", () => {
     render(<GameListRow played={played} />);
-    const button = screen.getByRole("button", { name: t.gamePages.list.showParts });
+    const button = screen.getByRole("button", {
+      name: new RegExp(`^${t.gamePages.list.showParts}`),
+    });
     for (const _ of [1, 2]) {
       fireEvent.click(button);
       const fold = document.querySelector("li > div.grid") as HTMLElement;
@@ -227,7 +244,9 @@ describe("the Host's row", () => {
   it("writes its parts without a sign, and opens them as a played row does", () => {
     summaries.splice(0, summaries.length, hostSummary([]));
     render(<GameListRow game={hostGame} />);
-    const button = screen.getByRole("button", { name: t.gamePages.list.showRevenue });
+    const button = screen.getByRole("button", {
+      name: new RegExp(`^${t.gamePages.list.showRevenue}`),
+    });
     for (const _ of [1, 2]) {
       fireEvent.click(button);
       expect(partsOf()).toEqual([
@@ -260,7 +279,9 @@ describe("the Host's row", () => {
       income: { rake: cents(0), insurance: cents(0), wage: cents(0), tableFee: cents(0) },
     });
     render(<GameListRow game={hostGame} />);
-    fireEvent.click(screen.getByRole("button", { name: t.gamePages.list.showRevenue }));
+    fireEvent.click(
+      screen.getByRole("button", { name: new RegExp(`^${t.gamePages.list.showRevenue}`) }),
+    );
     expect(partsOf()).toEqual([`${t.gamePages.list.chips}${formatGameMoney(cents(3500), "CNY")}`]);
   });
 });

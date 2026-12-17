@@ -10,6 +10,7 @@ import { type ReactNode, useState } from "react";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { formatGameAmount } from "@/lib/currency";
+import { readerLabel } from "@/lib/reader-label";
 import { TONE_CLASS, type Tone } from "@/lib/tone";
 import { columnsClass } from "./ResultCards";
 
@@ -71,6 +72,7 @@ function RecordLine({
   chips,
   cash,
   onFold,
+  figures = "",
 }: {
   row: RecordRow;
   /** The line before, whose day is not repeated. */
@@ -78,8 +80,9 @@ function RecordLine({
   /** Only 带出 has chips and cash. */
   chips?: ReactNode;
   cash?: ReactNode;
-  /** Makes the whole line a button that folds the record. */
+  /** Makes the whole line a button that folds the record, whose name says the figures in it. */
   onFold?: (() => void) | undefined;
+  figures?: string;
 }) {
   const [action, tone] = RECORD_ACTIONS[row.action];
   const day = new Date(row.at).getDate();
@@ -90,7 +93,10 @@ function RecordLine({
       {...(onFold && {
         role: "button",
         tabIndex: 0,
-        "aria-label": t.game.buyInRecord.collapseTheBuyInRecord,
+        "aria-label": readerLabel(
+          t.game.buyInRecord.collapseTheBuyInRecord,
+          `${action} ${figures}`,
+        ),
         onClick: onFold,
         onKeyDown: (event) => {
           if (event.key === "Enter" || event.key === " ") onFold();
@@ -289,6 +295,9 @@ export function BuyInRecord(props: BuyInRecordProps) {
             // Folded, the line before it in view is the first of the record
             previous={open ? rows.at(-1) : rows[0]}
             onFold={open ? () => setOpen(false) : undefined}
+            figures={[left.chips.toLocaleString("zh-CN"), cash(left.chips)].join(
+              t.common.listSeparator,
+            )}
             chips={<Marked out>{left.chips.toLocaleString("zh-CN")}</Marked>}
             cash={<Marked out>{cash(left.chips)}</Marked>}
           />

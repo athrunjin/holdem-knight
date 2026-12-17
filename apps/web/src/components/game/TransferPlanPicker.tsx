@@ -1,7 +1,8 @@
 import { Check, ChevronDown } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { useMenu } from "@/lib/menu";
 
 export interface TransferPlan {
   /** Who collects, or `undefined` for the optimal plan. */
@@ -20,7 +21,7 @@ interface TransferPlanPickerProps {
   onChange: (collectorId: string | undefined) => void;
 }
 
-/** The transfer plan in small text with a chevron. A tap lists the plans and one more picks. */
+/** The transfer plan in small text with a chevron. A tap lists the plans and one more picks. Its keys are those of `useMenu`. */
 export function TransferPlanPicker({
   plans,
   collectorId,
@@ -30,15 +31,18 @@ export function TransferPlanPicker({
   onChange,
 }: TransferPlanPickerProps) {
   const [open, setOpen] = useState(false);
+  const { line, list, close, frame } = useMenu({ open, setOpen });
   const current = plans.find((plan) => plan.collectorId === collectorId);
 
+  // Near the foot of the page, so it is brought clear of the tab bar as it opens
+  useEffect(() => {
+    if (open) list.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [open, list]);
+
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape closes the list from any option in it
-    <div
-      className="relative min-w-0"
-      onKeyDown={(event) => event.key === "Escape" && setOpen(false)}
-    >
+    <div className="relative min-w-0" {...frame}>
       <button
+        ref={line}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -60,14 +64,13 @@ export function TransferPlanPicker({
             type="button"
             aria-label={t.game.transferPlanPicker.collapse}
             tabIndex={-1}
-            onClick={() => setOpen(false)}
+            onClick={close}
             className="fixed inset-0 z-10 cursor-default"
           />
           <div
+            ref={list}
             role="menu"
             aria-label={t.game.transferPlanPicker.transfers2}
-            // Near the foot of the page, so it is brought clear of the tab bar as it opens
-            ref={(menu) => menu?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
             className="absolute top-full left-0 z-20 max-h-72 w-max scroll-mb-24 max-w-[min(18rem,calc(100vw-2rem))] min-w-44 overflow-y-auto rounded-xl border border-line bg-surface py-1 shadow-lg"
           >
             {plans.map((plan) => {
@@ -79,7 +82,7 @@ export function TransferPlanPicker({
                   role="menuitemradio"
                   aria-checked={checked}
                   onClick={() => {
-                    setOpen(false);
+                    close();
                     if (!checked) onChange(plan.collectorId);
                   }}
                   className={cn(

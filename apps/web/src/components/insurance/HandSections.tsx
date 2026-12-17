@@ -3,8 +3,10 @@ import { RotateCcw } from "lucide-react";
 import { type ReactNode, type Ref, useId, useRef, useState } from "react";
 import { ChipStack } from "@/components/ChipStack";
 import { t } from "@/i18n";
+import { formatCardText } from "@/lib/cards";
 import { cn } from "@/lib/cn";
 import { selectOnFocus } from "@/lib/number-input";
+import { readerLabel } from "@/lib/reader-label";
 import { BOARD_PLACES, CardFace } from "./CardFace";
 import type { InsuranceSeat } from "./InsuranceCalculator";
 
@@ -250,7 +252,10 @@ export function StreetCards({
       aria-label={
         empty
           ? t.insurance.insuranceHandFlow.select(label)
-          : t.insurance.insuranceHandFlow.edit(label)
+          : readerLabel(
+              t.insurance.insuranceHandFlow.edit(label),
+              cards.map(formatCardText).join(" "),
+            )
       }
       disabled={disabled}
       onClick={onPick}

@@ -12,6 +12,7 @@ import { Modal } from "@/components/insurance/Modal";
 import { RollingNumber } from "@/components/RollingNumber";
 import { localeTag, t } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { useDialog } from "@/lib/dialog";
 import { selectOnFocus } from "@/lib/number-input";
 
 /** How long 不保存该更新并返回 stays lit, waiting for the tap that confirms it. */
@@ -105,7 +106,7 @@ export function RakeDialog({
   onUndo,
   onClose,
 }: RakeDialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const dialog = useDialog(onClose);
   const [potText, setPotText] = useState("");
   const [addText, setAddText] = useState("");
   // What is typed over the total so far. Missing until it is tapped, when it shows the total
@@ -115,10 +116,7 @@ export function RakeDialog({
   const armedAt = useRef(0);
   const armTimer = useRef<number>(undefined);
 
-  useEffect(() => {
-    ref.current?.showModal();
-    return () => window.clearTimeout(armTimer.current);
-  }, []);
+  useEffect(() => () => window.clearTimeout(armTimer.current), []);
 
   const base = currentText === undefined ? currentChips : chipsOf(currentText, null);
   const added = chipsOf(addText, 0);
@@ -191,14 +189,14 @@ export function RakeDialog({
 
   function handleBack() {
     if (!pending) {
-      ref.current?.close();
+      dialog.ref.current?.close();
       return;
     }
     const now = Date.now();
     if (armed) {
       if (now - armedAt.current < DOUBLE_TAP_MS) return;
       disarm();
-      ref.current?.close();
+      dialog.ref.current?.close();
       return;
     }
     armedAt.current = now;
@@ -215,13 +213,10 @@ export function RakeDialog({
   // In the page's body, like the other dialogs, so it never nests in a form around the opener
   return createPortal(
     <dialog
-      ref={ref}
-      // React passes a dialog opened from this one, such as all the records, its close and
-      // Escape on to this one, which leaves them to it
-      onClose={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
+      {...dialog}
+      aria-label={t.game.chargeSettings.rakeCalculator}
       onCancel={(event) => {
+        // React passes on the Escape of a dialog opened from this one, such as all the records
         if (event.target !== event.currentTarget) return;
         // Escape leaves the way 返回 does, so a change is never lost to it at once
         event.preventDefault();

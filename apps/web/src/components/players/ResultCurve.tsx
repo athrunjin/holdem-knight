@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 import { formatGameMoney } from "@/lib/currency";
 import { filterRows, type IncomeFilter, inForce, matchesFilter } from "@/lib/income-filter";
 import { useCountUp, useEntered } from "@/lib/motion";
+import { readerLabel } from "@/lib/reader-label";
 import type { ResultGame } from "./ResultBars";
 import { ResultHead } from "./ResultHead";
 
@@ -240,7 +241,7 @@ function CurveCard({
       <button
         type="button"
         aria-pressed={withCharges}
-        aria-label={t.players.playerPage.showAfterCharges}
+        aria-label={readerLabel(t.players.playerPage.showAfterCharges, money(after, true))}
         onClick={() => kept.setWithCharges(!withCharges)}
         className="-mb-1 flex min-h-11 items-center gap-2 text-sm"
       >

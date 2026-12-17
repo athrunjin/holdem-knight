@@ -22,6 +22,7 @@ import { type CardSort, DEFAULT_SORT, nextSort } from "@/lib/card-sort";
 import { breakable, formatSignedChips, netColor } from "@/lib/chips";
 import { cn } from "@/lib/cn";
 import { formatGameAmount, formatGameMoney } from "@/lib/currency";
+import { readerLabel } from "@/lib/reader-label";
 import { BuyInRecord } from "./BuyInRecord";
 import { chargeLines, organizerIncomeLines } from "./chargeLines";
 import type { LiveCharges } from "./liveCharges";
@@ -592,7 +593,11 @@ export function LedgerPlayers({
     return editable ? (
       <button
         type="button"
-        aria-label={t.game.ledgerPlayers.editRake}
+        aria-label={readerLabel(
+          t.game.ledgerPlayers.editRake,
+          rakeTaken.toLocaleString("zh-CN"),
+          formatGameAmount(rake, currency),
+        )}
         onClick={onRake}
         className={rowClass}
       >

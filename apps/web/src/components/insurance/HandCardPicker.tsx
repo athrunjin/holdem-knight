@@ -107,6 +107,7 @@ export function HandCardPicker({
 
   return (
     <Modal
+      name={`${t.insurance.handCardPicker.pickCardsFor}${t.common.colon}${target.label}`}
       title={
         <span className="-my-2 flex items-center justify-between gap-2">
           <TextMenu
