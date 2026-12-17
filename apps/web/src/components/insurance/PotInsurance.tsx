@@ -80,14 +80,21 @@ type Choice = "stake" | "half" | "full" | "custom";
 const chipText = (chips: number) => chips.toLocaleString("zh-CN");
 
 /**
- * A row of the cover table. Its figures are a size under the text, so five digits sit easily in a
- * column and six still fit on a phone 393px wide.
+ * The columns of the cover table, the same for its titles and its rows. A figure's column takes six
+ * digits at its narrowest, and is wider where there is room. The name keeps the width of the longest
+ * one, Stake back; under 24rem there is no room for that, and it takes two lines.
  */
-const rowClass =
-  "grid min-h-11 w-full grid-cols-[1fr_repeat(4,3.6rem)] items-center gap-1 rounded-lg border px-2 py-1 text-right text-sm whitespace-nowrap tabular-nums";
+const columnsClass =
+  "grid grid-cols-[minmax(3.6rem,1fr)_repeat(4,minmax(3.25rem,3.6rem))] gap-1 border px-2 text-right min-[24rem]:grid-cols-[minmax(5rem,1fr)_repeat(4,minmax(3.25rem,3.6rem))]";
+
+/** A row of the cover table. Its figures are a size under the text and stay on one line. */
+const rowClass = cn(
+  columnsClass,
+  "min-h-11 w-full items-center rounded-lg py-1 text-sm whitespace-nowrap tabular-nums",
+);
 
 /** The name of a row, at the size of the text. */
-const rowNameClass = "text-left text-base font-medium";
+const rowNameClass = "text-left text-base leading-tight font-medium whitespace-normal";
 
 /** A result either way. On the cover picked it also says what that leaves the buyer up or down. */
 function Result({ chips, net }: { chips: number | undefined; net: number | undefined }) {
@@ -376,7 +383,12 @@ function CoverTable({
 
       {/* Once decided, the covers not taken fade and the one bought stays as it was picked */}
       <fieldset disabled={locked} className="mt-2">
-        <div className="grid grid-cols-[1fr_repeat(4,3.6rem)] gap-1 px-2 text-right text-xs text-muted">
+        <div
+          className={cn(
+            columnsClass,
+            "items-end border-transparent text-xs leading-tight text-muted",
+          )}
+        >
           <span />
           <span>{t.insurance.potInsurance.premium}</span>
           <span>{t.insurance.potInsurance.payout}</span>
