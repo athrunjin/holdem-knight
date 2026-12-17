@@ -62,6 +62,7 @@ import {
 import { usePlayers } from "@/data/players";
 import { t } from "@/i18n";
 import { formatGameAmount } from "@/lib/currency";
+import { useDetailedGame } from "@/lib/detailed-games";
 import { gameInitialsOf, gameNameOf, gameNameOnBuyIn, gameNameSuffixOf } from "@/lib/player-name";
 
 export const Route = createFileRoute("/games/$gameId/")({
@@ -72,8 +73,11 @@ function GamePage() {
   const { gameId } = Route.useParams();
   const { data: game, isPending } = useGame(gameId);
   const locked = useGameLocked(gameId);
+  // Read before anything is drawn, so the table never opens with no one at it, or no names
+  const { isPending: ledgerPending } = useLedger(gameId);
+  const { isPending: playersPending } = usePlayers();
 
-  if (isPending || locked === undefined) return null;
+  if (isPending || ledgerPending || playersPending || locked === undefined) return null;
   if (!game) {
     return (
       <Page title={t.gamePages.ledger.game}>
@@ -84,7 +88,7 @@ function GamePage() {
       </Page>
     );
   }
-  return <GameLedger game={game} locked={locked} />;
+  return <GameLedger key={gameId} game={game} locked={locked} />;
 }
 
 /**
@@ -126,8 +130,7 @@ function GameLedger({ game, locked }: { game: Game; locked: boolean }) {
   const [handBlocks, setHandBlocks] = useState(false);
   const [pending, setPending] = useState<PendingEntry>();
   const [raking, setRaking] = useState(false);
-  // Off to begin with: folded cards already show what each player owes, behind 含费
-  const [detailMode, setDetailMode] = useState(false);
+  const [detailMode, setDetailMode] = useDetailedGame(gameId);
 
   const editable = status !== "settled" && !locked;
   // Set while the settle step saves and leaves, so the game is not taken straight back to the table

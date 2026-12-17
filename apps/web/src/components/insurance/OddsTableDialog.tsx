@@ -1,10 +1,4 @@
-import {
-  BUILT_IN_RULES,
-  formatOdds,
-  parseOdds,
-  RULE_30,
-  type SavedOddsTable,
-} from "@holdem-knight/core";
+import { formatOdds, parseOdds, RULE_30, type SavedOddsTable } from "@holdem-knight/core";
 import { PenLine, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useConfigFollowers } from "@/data/game-configs";
@@ -18,6 +12,7 @@ import { t } from "@/i18n";
 import { removalQuestion, updateQuestion } from "@/lib/config-text";
 import { datedName } from "@/lib/dated-name";
 import { formatOddsText, selectOnFocus } from "@/lib/number-input";
+import { BUILT_IN_TABLES } from "./built-in-tables";
 import { Modal } from "./Modal";
 import { OddsGrid, sameOdds, validOdds } from "./OddsGrid";
 
@@ -88,13 +83,13 @@ export function OddsTableDialog({ subject, onSaved, onClose }: OddsTableDialogPr
     const trimmed = name.trim();
     const others = saved.filter((other) => other.id !== table?.id);
     if (trimmed === "") return setIssue(t.common.enterAName);
-    if (BUILT_IN_RULES.some((builtIn) => builtIn.name === trimmed)) {
+    if (BUILT_IN_TABLES.some((builtIn) => builtIn.name === trimmed)) {
       return setIssue(t.insurance.oddsTableDialog.thatIsTheNameOfA);
     }
     if (others.some((other) => other.name === trimmed))
       return setIssue(t.insurance.oddsTableDialog.anOddsTableWithThisName);
     const same = [
-      ...BUILT_IN_RULES.map(({ name: builtIn, rule }) => ({ name: builtIn, ...rule })),
+      ...BUILT_IN_TABLES.map(({ name: builtIn, rule }) => ({ name: builtIn, ...rule })),
       ...others,
     ].find(({ oddsHundredths }) => sameOdds(parsed, oddsHundredths));
     // A table renamed with its odds untouched was asked about when those odds were saved
@@ -175,7 +170,7 @@ export function OddsTableDialog({ subject, onSaved, onClose }: OddsTableDialogPr
   );
 
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} name={`${t.common.oddsTable}${t.common.colon}${name}`} onClose={onClose}>
       {issue && (
         <p role="alert" className="mb-2 text-sm text-highlight">
           {issue}

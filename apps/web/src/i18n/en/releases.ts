@@ -2,6 +2,12 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.12": [
+    "Improved: each game remembers whether Details was on, so you don’t have to turn it on again when you come back.",
+    "Fixed: opening a game or its insurance page no longer shows an empty table or unknown players for a moment.",
+    "Fixed: in the rake records, a line with no pot now shows “—” instead of N/A.",
+    "Fixed: the two built-in odds tables had Chinese names in English. They are now 30 to 1 and 32 to 1.",
+  ],
   "2026.12.17.11": [
     "Improved: screen readers now read the titles of dialogs, and the amounts on buttons in the game list, income, transfers and more.",
     "Improved: with a keyboard, the arrow keys move through drop-down lists, and closing a dialog or a list takes you back to where you were.",

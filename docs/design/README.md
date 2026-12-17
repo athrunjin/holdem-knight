@@ -187,7 +187,9 @@ Motion shows where something came from and that a figure changed. It never delay
 
 Fixed orders are kept everywhere they appear: insurance, wage, table fee, rake for charges; the app's own order for currencies; periods from the nearest to the widest (this week, last week, this month, last month, three months, six months, this year, all). A menu of periods or stages shows the number of games behind each choice in brackets.
 
-What the organizer chose (period, filter, order, folded sections) is kept on the device and is there on the next visit. What was unfolded in a list is still unfolded when the page is come back to from a game.
+What the organizer chose (period, filter, order, folded sections) is kept on the device and is there on the next visit. 详细模式 is kept for each game apart (`useDetailedGame`), for the latest 50 it was turned on in. What was unfolded in a list is still unfolded when the page is come back to from a game.
+
+A page draws nothing until what it needs is read, or holds its place with stand-ins. It never opens on a state that is not so, such as a table with no one at it or a player with no name.
 
 A row that stands for a person or a game unfolds its lines under itself, and the lines lead on to the page that has the whole of it. A row with a single line has that line's control on itself and no chevron.
 
@@ -280,3 +282,4 @@ Things that do not follow this guide yet. A pull request that touches one of the
 | 2026-12-17 | Figures on narrow phones, as the organizer decided from before and after images: the cover table narrows its figure columns and wraps Stake back and If it misses in place of running past the edge, and seven digits of a stack on the table page take two lines, as on the settlement page. Six digits that touch on the settlement page stay as they are |
 | 2026-12-17 | Tap targets under 44px, as the organizer decided: they grow unseen and nothing drawn moves, and the few with no room to grow are listed under Space and shape |
 | 2026-12-17 | Keyboard and screen reader: dialogs are named and give focus back, lists that open from a line take the arrow keys, and a control that shows figures says them. Nothing drawn changes |
+| 2026-12-17 | Small things from the audit, as the organizer decided: 详细模式 is kept for each game; a game and its insurance page open on the whole of it; a figure there is none of is a dash, never N/A; the two built-in odds tables are named in the language in use (1 赔 30, 30 to 1); the Buy-in box's label steps down to 11px for a long count. Start stays in English in both languages |

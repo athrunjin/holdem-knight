@@ -192,6 +192,10 @@ export const insurance = {
     oddsTableNameAnExistingName: "赔率表名称，同名会覆盖",
     inProgress: "开发中",
   },
+  builtInTables: {
+    "builtin-30": "1 赔 30",
+    "builtin-32": "1 赔 32",
+  },
   oddsTableMenu: {
     view: "查看",
     edit: "编辑",

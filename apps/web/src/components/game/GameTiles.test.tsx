@@ -33,7 +33,7 @@ const switchCatalog = (messages: object) => {
 
 // Filled before the box is loaded, as what it loads reads the catalog at once
 switchCatalog(zh);
-const { BalanceTile } = await import("./GameTiles");
+const { BalanceTile, labelSize } = await import("./GameTiles");
 
 afterEach(cleanup);
 
@@ -61,5 +61,22 @@ describe("the chip balance box out of balance", () => {
     render(<BalanceTile game={game} balanceChips={-30} />);
     expect(figureOf("少")?.textContent).toBe("少¥3");
     expect(screen.getByText("少").className).toBe("mr-[0.25em]");
+  });
+});
+
+describe("the type of the Buy-in box's label", () => {
+  // The room inside the box on a phone 360 wide
+  const ROOM = 87.5;
+  const sizeOf = (label: string, count: string) =>
+    Math.max(11, Math.min(12, ROOM / labelSize(label, count)));
+
+  it("keeps its size for the counts of most games", () => {
+    expect(sizeOf(en.game.gameTiles.totalBuyIn(""), " · 18")).toBe(12);
+    expect(sizeOf(zh.game.gameTiles.totalBuyIn(""), " · 118")).toBe(12);
+  });
+
+  it("takes a step down for a longer one, to 11px and no smaller", () => {
+    expect(sizeOf(en.game.gameTiles.totalBuyIn(""), " · 118")).toBeLessThan(12);
+    expect(sizeOf(en.game.gameTiles.totalBuyIn(""), " · 1250")).toBe(11);
   });
 });

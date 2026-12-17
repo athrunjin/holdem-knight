@@ -154,19 +154,35 @@ function useCashOrChips(game: Pick<Game, "chipRatio" | "currency">) {
   };
 }
 
+/**
+ * How wide the Buy-in box's label is, in its own type size: a Chinese character is 1, a digit of
+ * the count 0.58, and the rest 0.4 on average. Measured on the label in both languages.
+ */
+export function labelSize(label: string, count: string) {
+  const chinese = label.match(/\p{Script=Han}/gu)?.length ?? 0;
+  const digits = count.match(/\d/g)?.length ?? 0;
+  const others = label.length - chinese + count.length - digits;
+  return chinese + digits * 0.58 + others * 0.4;
+}
+
 type TileGame = Pick<Game, "chipRatio" | "currency" | "handChips">;
 
 /** Everything bought in: how many Buy-ins, then their cash value or, after a tap, their chips. */
 export function BuyInTile({ game, boughtChips }: { game: TileGame; boughtChips: number }) {
   const { show, labelRef, hint, toggle, mark } = useCashOrChips(game);
   const { handChips } = game;
+  const count = handChips === undefined ? "" : ` · ${boughtChips / handChips}`;
+  // A long count takes the label a step down, to 11px and no smaller
+  const fit = `calc(100cqw / ${labelSize(t.game.gameTiles.totalBuyIn(""), count).toFixed(2)})`;
   return (
     <button type="button" onClick={toggle} className={cn(tileClass, "relative")}>
       {mark}
-      <span ref={labelRef} className={labelClass}>
-        {t.game.gameTiles.totalBuyIn(
-          handChips === undefined ? "" : ` · ${boughtChips / handChips}`,
-        )}
+      <span
+        ref={labelRef}
+        className={labelClass}
+        style={{ fontSize: `clamp(11px, ${fit}, 0.75rem)` }}
+      >
+        {t.game.gameTiles.totalBuyIn(count)}
       </span>
       <span className="block">
         <Figure text={show(boughtChips)} />

@@ -29,9 +29,10 @@ export const RULE_32: InsuranceRule = {
   oddsHundredths: [3200, 1600, 1000, 800, 600, 500, 400, 350, 300, 250, 220, 210, 180, 160, 140],
 };
 
+/** The two on offer in every game. Their names are the interface's, by their IDs. */
 export const BUILT_IN_RULES = [
-  { id: "builtin-30", name: "1 赔 30", rule: RULE_30 },
-  { id: "builtin-32", name: "1 赔 32", rule: RULE_32 },
+  { id: "builtin-30", rule: RULE_30 },
+  { id: "builtin-32", rule: RULE_32 },
 ] as const;
 
 /** Parses odds with at most two decimals into hundredths. Returns null if it is not above 0. */
