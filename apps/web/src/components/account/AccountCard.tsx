@@ -107,8 +107,9 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
           <IdentityAvatar name={name} avatar={ready?.avatar} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base leading-6 font-semibold">{name}</p>
-            {/* The address gives way before the number does, and the (i) by it before either */}
-            <p className="flex min-w-0 items-center text-sm text-muted">
+            {/* The address gives way before the number does, and the (i) by it before either.
+                A div, not a p: the (i) opens its dialog inside this line */}
+            <div className="flex min-w-0 items-center text-sm text-muted">
               {ready?.number !== undefined && (
                 <span className="shrink-0 tabular-nums">
                   {ready.number}
@@ -126,7 +127,7 @@ export function AccountCard({ userId, email }: { userId: string; email: string }
                   target
                 />
               </span>
-            </p>
+            </div>
           </div>
           <span className="flex shrink-0 items-center pr-4">
             <button
