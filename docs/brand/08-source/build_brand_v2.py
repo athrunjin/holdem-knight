@@ -2,7 +2,6 @@
 
 Reuses build_brand.py's helpers and swaps the artwork.
 """
-import shutil
 import subprocess
 
 import build_brand as B
@@ -133,8 +132,7 @@ def marketing_files():
 
 
 if __name__ == "__main__":
-    if B.OUT.exists():
-        shutil.rmtree(B.OUT)
+    B.fresh_output()
     app_icon_files()
     emblem_files()
     mark_files()
