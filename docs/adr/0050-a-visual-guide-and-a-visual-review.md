@@ -27,5 +27,5 @@ The steps before a pull request check that a change is correct (`pnpm check`). N
 - A new page starts from written rules, and a correction is made once.
 - Each interface pull request takes longer by the length of the review, and its description is longer.
 - The guide can fall behind the app. The stylesheet wins where they differ, and the pull request that finds the difference fixes the guide.
-- The review is done by the author. It does not replace the organizer's reading on a real phone, which stays the acceptance.
+- The review is done by the author. Since 2026-11-26 a second agent that did not write the change runs it, at 768, 1024 and 1440px as well (#I-092, #I-095); the author runs it where the organizer has not agreed to the agent. It does not replace the organizer's reading on a real phone, which stays the acceptance.
 - Screenshot comparison in CI is left for later, once pages stop changing shape from week to week.

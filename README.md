@@ -7,16 +7,16 @@
 
 An assistant for organizers of live Texas Hold'em games. It handles these jobs at the table:
 
-- **Buy-in ledger and settlement**: records each player's buy-ins, rebuys and cash-outs, checks the balance when the game ends, and works out the fewest transfers
+- **Buy-in ledger and settlement**: records each player's buy-ins, rebuys and cash-outs, checks the balance when the game ends, and works out who pays whom
 - **Insurance calculator**: odds, payout and break-even amounts from the number of outs
 - **Timing and dealer fees**: charges by each player's time at the table
 - **Rake**: calculates the rake for each pot according to your rules
 - **Regular player list**: pick a player quickly by name or pinyin initials
-- **Player reports**: games played, winnings and losses, and time played over a period
+- **Reports**: what the games brought in, what is still owed, and each player's games, winnings and losses over a period
 
-It works on phones, tablets and computers, and can be added to the home screen to open like an app. The app's interface is in Simplified Chinese.
+It works on phones, tablets and computers, and can be added to the home screen to open like an app. Its interface is in Simplified Chinese and English. It can be used as a guest, with the records on the device, or with an account, whose records are kept in the cloud as well.
 
-> Live site: <https://holdem-knight.pages.dev/>. The project is in the **M1 core ledger** phase; see the [roadmap](docs/ROADMAP.md).
+> Live site: <https://holdem-knight.pages.dev/>, used by a small group of acquaintances. The ledger, timing, insurance and rake are in use, and accounts (M6) are being built in steps; see the [roadmap](docs/ROADMAP.md).
 
 ## Tech stack
 
@@ -27,8 +27,8 @@ It works on phones, tablets and computers, and can be added to the home screen t
 | UI            | Tailwind CSS v4 (components owned in the repo, in the style of shadcn/ui) |
 | Languages     | Chinese and English, in typed catalogs under `apps/web/src/i18n`          |
 | State         | React state (UI) + TanStack Query (stored and remote data)                |
-| Local storage | Dexie / IndexedDB (guest mode)                                            |
-| Back end      | Supabase (from M6; can be deployed per region)                            |
+| Local storage | Dexie / IndexedDB (a guest's records, and a copy of an account's)         |
+| Back end      | Supabase (accounts; can be deployed per region)                           |
 | Tooling       | pnpm monorepo · Biome · Vitest + fast-check · Playwright · GitHub Actions |
 
 The reasons behind each choice are in the [architecture decision records (ADRs)](docs/adr/).
@@ -41,9 +41,14 @@ apps/
 packages/
   core/               # Business core: money, settlement, insurance, rake, timing (pure functions, no UI or database)
   db/                 # Supabase database: SQL migrations and tests of its row-level security
+scripts/              # Development tools for the local Supabase: a standard seed, and captures of pages
 docs/
   ROADMAP.md          # Roadmap and milestones
+  CONTEXT.md          # Confirmed rules and background
+  IMPROVEMENTS.md     # Discussions of improvements, and how each was decided
   adr/                # Architecture decision records
+  design/             # Visual guide and visual review
+  testing/            # Manual test plans
 .github/workflows/    # Continuous integration
 ```
 
