@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.7": [
+    "Fixed: 25,50 pasted or typed into an amount at game setup or in the settings became 2550. It is now 25.50, and 1,200 is still 1200.",
+    "Fixed: changing a game’s rake to a number written like 7.50 asked twice whether to apply it to the game. It now asks once.",
+  ],
   "2026.12.17.6": [
     "Fixed: after leaving the insurance page, Edit on a cover already bought went back to Stake back. It now opens on the cover you bought, with a custom premium kept.",
   ],

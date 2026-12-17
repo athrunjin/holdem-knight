@@ -15,6 +15,8 @@ export function useSettledChange<T>(value: T, onChange: (next: T) => boolean | u
   const [draft, setDraft] = useState<{ readonly next: T }>();
   // Set by a key in one of the fields, just before the field reports its change
   const typed = useRef(false);
+  // While a field is being left, what it reports then: its own number tidied, such as 7.50 to 7.5
+  const leaving = useRef<{ tidied?: { readonly next: T } }>(undefined);
 
   function settle(next: T) {
     setDraft(undefined);
@@ -27,18 +29,25 @@ export function useSettledChange<T>(value: T, onChange: (next: T) => boolean | u
     change(next: T) {
       const fromTyping = typed.current;
       typed.current = false;
-      if (fromTyping) setDraft({ next });
+      if (leaving.current && draft) leaving.current.tidied = { next };
+      else if (fromTyping) setDraft({ next });
       else settle(next);
     },
     containerProps: {
       onInputCapture(event: { target: EventTarget }) {
         typed.current = isTyping(event.target);
       },
+      onBlurCapture() {
+        leaving.current = {};
+      },
       onBlur(event: FocusEvent<HTMLElement>) {
-        if (!draft) return;
+        // Tidied, it is the same change, so it is asked about once and not again as it was typed
+        const last = leaving.current?.tidied ?? draft;
+        leaving.current = undefined;
+        if (!draft || !last) return;
         const to = event.relatedTarget;
-        if (isTyping(to) && event.currentTarget.contains(to)) return;
-        settle(draft.next);
+        if (isTyping(to) && event.currentTarget.contains(to)) setDraft(last);
+        else settle(last.next);
       },
     },
   };
