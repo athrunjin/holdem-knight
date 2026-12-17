@@ -18,7 +18,7 @@ Trying the calculator showed that an all-in is one piece of work: choose the pla
 - `InsuranceHand` holds the players, dead money, board, purchases, declined offers and the current step. Its table is `insuranceHands`, and the database moves to version 4. Each change is saved, so leaving the page loses nothing.
 - A game has at most one open hand. The calculator opens on it, and on a new hand when there is none.
 - The dealt card decides each purchase, by whether it is among the cards sold. The organizer no longer marks a hit or a miss for these.
-- Finishing writes every purchase and its result to the ledger in one write, tagged with `handId`, with the same timestamp as any hands bought for the seat. Writing checks for that `handId` first, so a retry cannot pay twice.
+- Finishing writes every purchase and its result to the ledger in one write, tagged with `handId`, with the same timestamp as any hands bought for the seat. Writing checks for that `handId` first, so a retry cannot pay twice. Since [ADR 0066](0066-a-hands-records-have-ids-worked-out-from-the-hand.md) the records' IDs are worked out from the hand, so a second device that finishes the same hand cannot either.
 - Finished hands stay in the table as the record of the board and players. Undoing a hand reverses its ledger events and removes the row.
 - A tied lead cannot be insured, unless the leaders have equal chances and another player in the pot is behind them.
 - A cover player has no chip amount: `stakeOf` uses the deepest of the others. At most one player can be the cover, and a hand does not need one.

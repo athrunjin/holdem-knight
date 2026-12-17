@@ -71,6 +71,7 @@ What is only a detail, such as a name or a part not built yet, gets a dated note
 | [0063](0063-a-players-copy-keeps-a-digest-of-its-basis.md) | A player's copy keeps a digest of its summary's basis | Accepted |
 | [0064](0064-a-split-stops-at-zero-and-the-seats-take-the-rest.md) | A split stops at 0, and the seats take the rest | Accepted |
 | [0065](0065-no-insurance-payout-a-smallest-chip-over-its-ceiling.md) | No insurance payout a smallest chip over its ceiling | Accepted |
+| [0066](0066-a-hands-records-have-ids-worked-out-from-the-hand.md) | A hand's records have IDs worked out from the hand | Accepted |
 
 ## Template
 
