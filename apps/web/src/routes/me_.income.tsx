@@ -7,11 +7,9 @@ import {
   type IncomeItem,
   type IncomeReport,
   incomeSeries,
-  inPeriod,
   multiply,
   PERIOD_CHOICES,
   type PeriodChoice,
-  periodOf,
   TREND_SPANS,
   type TrendSpan,
   trendPeriods,
@@ -47,6 +45,7 @@ import {
   INCOME_VIEW_FALLBACK,
   INCOME_VIEW_KEY,
   type IncomeView,
+  incomeCount,
   incomeShown,
   parseIncomeItems,
   parseIncomeView,
@@ -150,13 +149,10 @@ function Income({ summaries }: { summaries: readonly GameSummary[] }) {
   };
 
   const money = (value: Cents) => formatGameMoney(value, currency);
-  // Each period with the number of games it has under the filter in force
+  // Each period with the number of games it would show, under the filters it offers
   const counted = (choice: PeriodChoice) => {
-    const within = periodOf(choice, today);
     const count =
-      choice === period
-        ? report.games.length
-        : narrowed.filter((s) => inPeriod(within, s.day)).length;
+      choice === period ? report.games.length : incomeCount(summaries, view, choice, today);
     return `${periodName(choice, today)} (${count})`;
   };
   // Newest first, as the report has them. One not read yet is left out until it is

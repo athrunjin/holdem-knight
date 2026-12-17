@@ -106,13 +106,8 @@ export interface IncomeShown {
   readonly report: IncomeReport;
 }
 
-/** Resolves a kept view of 收益. There must be at least one game. */
-export function incomeShown(
-  summaries: readonly GameSummary[],
-  view: IncomeView,
-  items: readonly IncomeItem[],
-  today: string,
-): IncomeShown {
+/** A kept view of 收益 resolved as far as which games it is narrowed to. */
+function incomeNarrowed(summaries: readonly GameSummary[], view: IncomeView, today: string) {
   const currencies = currenciesOf(summaries);
   // There is at least one game, so there is a currency
   const currency = currencyShown(summaries, view.currency) as Currency;
@@ -125,8 +120,34 @@ export function incomeShown(
   const ratio = inForce(view.ratio, choices.ratios);
   const blinds = inForce(view.blinds, choices.blinds);
   const narrowed = summaries.filter((s) => matchesFilter(s, { currency, ratio, blinds }));
-  const report = incomeReport(narrowed, { currency, items }, days);
-  return { currencies, currency, period, days, choices, ratio, blinds, narrowed, report };
+  return { currencies, currency, period, days, choices, ratio, blinds, narrowed };
+}
+
+/** Resolves a kept view of 收益. There must be at least one game. */
+export function incomeShown(
+  summaries: readonly GameSummary[],
+  view: IncomeView,
+  items: readonly IncomeItem[],
+  today: string,
+): IncomeShown {
+  const shown = incomeNarrowed(summaries, view, today);
+  const { currency, days, narrowed } = shown;
+  return { ...shown, report: incomeReport(narrowed, { currency, items }, days) };
+}
+
+/**
+ * The number of games 收益 would show in another period, the view otherwise as it is. The filters
+ * are resolved again for that period: one it does not offer narrows nothing there, though it may be
+ * in force in the period on show.
+ */
+export function incomeCount(
+  summaries: readonly GameSummary[],
+  view: IncomeView,
+  period: PeriodChoice,
+  today: string,
+): number {
+  const { days, narrowed } = incomeNarrowed(summaries, { ...view, period }, today);
+  return narrowed.filter((s) => inPeriod(days, s.day)).length;
 }
 
 // --- 转账 ---

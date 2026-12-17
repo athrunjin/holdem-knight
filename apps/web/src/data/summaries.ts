@@ -1,6 +1,7 @@
 import {
   areViewsCurrent,
   type ChargeClock,
+  copyNames,
   type Game,
   type GameSummary,
   gameSummary,
@@ -11,7 +12,6 @@ import {
   markTransfers,
   type Player,
   type PlayerGameView,
-  type PlayerNames,
   playerGameViews,
   type Repository,
   settlementHurdle,
@@ -75,10 +75,6 @@ const sameMarks = (one: GameSummary, other: GameSummary) =>
 const keptSummary = async (books: Repository, gameId: string) =>
   (await books.gameSummaries.list()).find(({ id }) => id === gameId);
 
-/** What the books call each record now, which the players' copies name the other side by. */
-const namesOf = (players: readonly Player[]): PlayerNames =>
-  new Map(players.map(({ id, name }) => [id, name]));
-
 /**
  * The copies of a settled game that its players read, cut from its summary and its ledger (ADR
  * 0055): one for every player in it but the host's own record, with what their card on the
@@ -97,7 +93,7 @@ export function viewsOf(
   players: readonly Player[],
   clock: ChargeClock = chargeClock(game),
 ): PlayerGameView[] {
-  const names = namesOf(players);
+  const names = copyNames(events, players);
   return playerGameViews(game, summary, { events, clock }, names).filter(({ playerId }) =>
     names.has(playerId),
   );

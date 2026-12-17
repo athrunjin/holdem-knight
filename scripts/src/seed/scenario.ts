@@ -11,6 +11,7 @@ import {
   type Currency,
   cents,
   chargeStatuses,
+  copyNames,
   DEFAULT_RAKE_RULE,
   type Game,
   type GameSummary,
@@ -250,7 +251,7 @@ function settled(
   if (bad) marked = markBadDebts(marked, [bad], true, at + 20 * MINUTE);
   if (open.length === 0) marked = { ...marked, allReceived: true };
   const summary = summaryOf(marked, events, { clock, day: gameDay(marked) });
-  const names = new Map(players.map(({ id, name }) => [id, name]));
+  const names = copyNames(events, players);
   const views = playerGameViews(marked, summary, { events, clock }, names).filter(({ playerId }) =>
     names.has(playerId),
   );
