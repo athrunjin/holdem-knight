@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.9": [
+    "Fixed: on narrow phones the last column of the insurance table ran past the edge. It now fits on a 360px screen.",
+    "Fixed: a seven-digit stack on the table page, such as 1,200,000, was cut short. It now takes two lines.",
+  ],
   "2026.12.17.8": [
     "Fixed: with income filtered by ratio or blinds, the period menu could show the wrong number of games for the other periods. It now matches what you see after switching.",
     "Fixed: when players in a game share a name, the game and transfers a player sees for themselves left out the _1 and _2 after it. They now match the settlement page; games settled before change the next time they are updated.",
