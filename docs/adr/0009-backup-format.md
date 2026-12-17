@@ -23,7 +23,7 @@ For validation, hand-written checks are easy to get wrong. Zod is the project's 
 - Records whose ID already exists stay as they are and count as skipped.
 - `apps/web` depends on `zod` to validate files. Backups newer than the current version are rejected, as are files with an event of a player who is not in them: without it the game's chips would not add up.
 - Loose records, which point at nothing in the file, do not stop the rest (2026-12-17; a file with one used to be rejected whole). They are events and insurance hands of a missing game, and reversals and insurance results of an event that is missing or loose itself. An export leaves them out, and a restore skips them and says how many, as files already exported have them. A device holds such records where a newer version wrote what they point at ([ADR 0061](0061-records-from-a-newer-version-are-set-aside.md)).
-- An export reads every list in one transaction, so a pull or another tab's write is in it whole or not at all.
+- An export reads every list in one transaction, so a pull or another tab's write is in it whole or not at all. The books are read ahead of the tap, which iOS wants the share to come straight from, and again each time they change, so the file holds what they hold at the tap.
 
 ## Consequences
 

@@ -1,11 +1,12 @@
-import type { OrganizerId, Repository } from "@holdem-knight/core";
+import type { BackupData, OrganizerId, Repository } from "@holdem-knight/core";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import Dexie from "dexie";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { accountDatabaseName, createAccountDatabase } from "./account-database";
 import { createAccountRepository, isAccountRepository } from "./account-repository";
 import { type AuthIssue, signOut } from "./auth";
+import { watchBackup } from "./backup-ahead";
 import { type BooksState, createBooks, type Store, UnreachableError } from "./books";
 import { createDexieRepository, createGuestDatabase } from "./dexie-repository";
 import { queryClient } from "./query-client";
@@ -218,6 +219,27 @@ export function useSetAside(): SetAsideState {
     return reader?.watch(setSetAside);
   }, [reader]);
   return setAside;
+}
+
+/**
+ * The books in use as they are now, for a backup. They are read ahead of being asked for: the
+ * system share must come straight from a tap, and iOS may refuse it if the database is read after
+ * the tap.
+ */
+export function useBackupAhead(): () => Promise<BackupData> {
+  const state = useBooks();
+  const books = state.status === "open" ? booksInUse().repository : undefined;
+  const latest = useRef<Promise<BackupData>>(undefined);
+  useEffect(() => {
+    latest.current = undefined;
+    return (
+      books &&
+      watchBackup(books, (data) => {
+        latest.current = data;
+      })
+    );
+  }, [books]);
+  return useCallback(() => latest.current ?? repository.backup.exportAll(), []);
 }
 
 /** Whether the browser says it has a connection, kept up to date. */

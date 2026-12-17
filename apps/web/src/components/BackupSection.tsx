@@ -1,8 +1,8 @@
 import { ForeignOrganizerError } from "@holdem-knight/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ChangeEvent, useCallback, useRef, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { InfoButton } from "@/components/InfoButton";
-import { repository, useSetAside } from "@/data";
+import { repository, useBackupAhead, useSetAside } from "@/data";
 import { parseBackup, serializeBackup } from "@/data/backup";
 import { SetAsideRestoreError } from "@/data/set-aside";
 import { OnlineOnlyError } from "@/data/sync";
@@ -15,14 +15,6 @@ const rowClass =
 
 type Status = { tone: "ok" | "error"; text: string };
 
-/** Every record of the books in use, for a backup */
-function readBackup() {
-  const all = repository.backup.exportAll();
-  // A read that fails is reported when the backup is asked for, not before
-  all.catch(() => {});
-  return all;
-}
-
 /**
  * Exporting a backup of the books in use, as a file shared or saved from the device: 我的's 导出备份
  * row, and the refusal alert's at the top of any page (ADR 0054). What failed is told as text.
@@ -30,15 +22,14 @@ function readBackup() {
 export function useBackupExport() {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string>();
-  // Read the data ahead of time: the system share must come directly from a tap, and iOS may refuse it if the database is read after the tap
-  const [backup, setBackup] = useState(readBackup);
+  const books = useBackupAhead();
 
   async function exportBackup() {
     setBusy(true);
     setFailed(undefined);
     try {
       const now = new Date();
-      const text = serializeBackup(await backup, now.getTime());
+      const text = serializeBackup(await books(), now.getTime());
       const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].join("-");
       await shareFile(
         new Blob([text], { type: "application/json" }),
@@ -55,8 +46,6 @@ export function useBackupExport() {
     busy,
     failed,
     exportBackup,
-    /** Reads the books again ahead of the next export, once they have changed */
-    reread: useCallback(() => setBackup(readBackup()), []),
     /** Puts away what a failed export said */
     dismiss: () => setFailed(undefined),
   };
@@ -111,7 +100,6 @@ export function BackupSection({
       }
       const result = await repository.backup.restore(parsed.data);
       await queryClient.invalidateQueries();
-      exporting.reread();
       const restored =
         result.skipped === 0
           ? text.restored(result.added)
