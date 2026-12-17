@@ -7,21 +7,17 @@ import {
   type GameSettingsForm as FormValues,
   type GameSettings,
   type InsuranceRule,
-  type InsuranceRuleIssues,
   parseChips,
   parseGameSettings,
   parseInsuranceRule,
   parseRake,
   parseTableFee,
   parseWage,
-  type RakeIssues,
   type RakeRule,
   type SettingsSection,
-  type TableFeeIssues,
   type TableFeeRule,
   toGameSettingsForm,
   tryParseMoney,
-  type WageIssues,
   type WageRule,
   withSettingsSources,
 } from "@holdem-knight/core";
@@ -275,15 +271,11 @@ export function GameSettingsForm({
   const [insurance, setInsurance] = useState(() =>
     initialInsuranceChoice(initialInsurance, lastInsurance),
   );
-  const [ruleIssues, setRuleIssues] = useState<InsuranceRuleIssues>({});
   const [tableFee, setTableFee] = useState(() =>
     initialTableFeeChoice(initialTableFee, lastTableFee),
   );
-  const [tableFeeIssues, setTableFeeIssues] = useState<TableFeeIssues>({});
   const [wage, setWage] = useState(() => initialWageChoice(initialWage, lastWage));
-  const [wageIssues, setWageIssues] = useState<WageIssues>({});
   const [rake, setRake] = useState(() => initialRakeChoice(initialRake, lastRake));
-  const [rakeIssues, setRakeIssues] = useState<RakeIssues>({});
   const ratioAmount = tryParseMoney(values.ratioAmount);
   const ratioChips = parseChips(values.ratioChips);
   const smallBlind = parseChips(values.smallBlindChips);
@@ -331,53 +323,47 @@ export function GameSettingsForm({
   const chipMark = <ChipStack ground="var(--surface)" className="size-5" />;
   const pointsMark = <CurrencyIcon currency={values.currency} className="size-5" />;
 
-  /** Everything as typed, each part parsed, and the settings they make once all are valid. */
+  /** The settings everything typed makes, or null while some of it is invalid. */
   function parseAll(of: {
     values: FormValues;
     insurance: InsuranceChoice;
     tableFee: ChargeChoice<Parameters<typeof parseTableFee>[0]>;
     wage: ChargeChoice<Parameters<typeof parseWage>[0]>;
     rake: ChargeChoice<Parameters<typeof parseRake>[0]>;
-  }) {
+  }): GameSettings | null {
     const result = parseGameSettings(of.values);
     const rule =
       showInsurance && of.insurance.enabled ? parseInsuranceRule(of.insurance.form) : null;
     const fee = of.tableFee.enabled ? parseTableFee(of.tableFee.form) : null;
     const hourly = of.wage.enabled ? parseWage(of.wage.form) : null;
     const raked = of.rake.enabled ? parseRake(of.rake.form) : null;
-    const settings: GameSettings | null =
-      !result.ok ||
+    return !result.ok ||
       (rule && !rule.ok) ||
       (fee && !fee.ok) ||
       (hourly && !hourly.ok) ||
       (raked && !raked.ok)
-        ? null
-        : {
-            ...result.settings,
-            ...(rule && { insurance: rule.rule }),
-            ...(fee && { tableFee: fee.rule }),
-            ...(hourly && { wage: hourly.rule }),
-            ...(raked && { rake: raked.rule }),
-          };
-    return { rule, fee, hourly, raked, settings };
+      ? null
+      : {
+          ...result.settings,
+          ...(rule && { insurance: rule.rule }),
+          ...(fee && { tableFee: fee.rule }),
+          ...(hourly && { wage: hourly.rule }),
+          ...(raked && { rake: raked.rule }),
+        };
   }
 
   /**
-   * The settings, with the saved configs they belong to, or null with the issues on show. Without
-   * the saved configs to hand, the settings name none.
+   * The settings, with the saved configs they belong to, or null while some are invalid. Without the
+   * saved configs to hand, the settings name none.
    */
   function validate() {
-    const { rule, fee, hourly, raked, settings } = parseAll({
+    const settings = parseAll({
       values,
       insurance,
       tableFee,
       wage,
       rake,
     });
-    setRakeIssues(raked && !raked.ok ? raked.issues : {});
-    setRuleIssues(rule && !rule.ok ? rule.issues : {});
-    setTableFeeIssues(fee && !fee.ok ? fee.issues : {});
-    setWageIssues(hourly && !hourly.ok ? hourly.issues : {});
     if (!settings || !library) return settings;
     const takenFrom = Object.fromEntries(
       (
@@ -401,8 +387,8 @@ export function GameSettingsForm({
     tableFee: initialTableFeeChoice(initialTableFee, lastTableFee),
     wage: initialWageChoice(initialWage, lastWage),
     rake: initialRakeChoice(initialRake, lastRake),
-  }).settings;
-  const entered = parseAll({ values, insurance, tableFee, wage, rake }).settings;
+  });
+  const entered = parseAll({ values, insurance, tableFee, wage, rake });
   const modified = settingsText(entered) !== settingsText(given);
   useEffect(() => onModifiedChange?.(modified), [modified, onModifiedChange]);
 
@@ -630,7 +616,6 @@ export function GameSettingsForm({
           <div inert={insuranceFrozen} className={insuranceFrozen ? "opacity-50" : "contents"}>
             <InsuranceSettings
               value={insurance}
-              issues={ruleIssues}
               lastRule={lastInsurance}
               lastRuleLabel={lastInsuranceLabel}
               lastSource={lastSources?.insurance}
@@ -642,7 +627,6 @@ export function GameSettingsForm({
         )}
         <WageSettings
           value={wage}
-          issues={wageIssues}
           currency={values.currency}
           lastRule={lastWage}
           lastRuleLabel={lastWageLabel}
@@ -651,7 +635,6 @@ export function GameSettingsForm({
         />
         <TableFeeSettings
           value={tableFee}
-          issues={tableFeeIssues}
           currency={values.currency}
           lastRule={lastTableFee}
           lastRuleLabel={lastTableFeeLabel}
@@ -660,7 +643,6 @@ export function GameSettingsForm({
         />
         <RakeSettings
           value={rake}
-          issues={rakeIssues}
           currency={values.currency}
           lastRule={lastRake}
           lastRuleLabel={lastRakeLabel}

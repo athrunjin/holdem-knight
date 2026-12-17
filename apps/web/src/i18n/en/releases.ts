@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.14": [
+    "Fixed: when setting up a game, the message about a wrong value goes away as soon as you correct it, without tapping Next again.",
+  ],
   "2026.12.17.13": [
     "Corrected note: an account can be read and recorded in without a connection, and syncs once back online. It used to say it needed one.",
     "Corrected notes: where two stepped rates apply at once, the higher is charged, and so it is when a block is split evenly between two rates. How wages are worked out has not changed.",

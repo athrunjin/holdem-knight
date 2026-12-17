@@ -538,9 +538,8 @@ function SmallButton({
   );
 }
 
-interface ChargeSettingsProps<Rule, Form, Issues> {
+interface ChargeSettingsProps<Rule, Form> {
   value: ChargeChoice<Form>;
-  issues: Issues;
   currency: Currency;
   /** The rule to offer as "last time", from this game or the latest one that had it */
   lastRule: Rule | undefined;
@@ -553,18 +552,17 @@ interface ChargeSettingsProps<Rule, Form, Issues> {
 /** Turns the table fee on for a game and sets its amount and minimum time. */
 export function TableFeeSettings({
   value,
-  issues,
   currency,
   lastRule,
   lastRuleLabel,
   lastSource,
   onChange,
-}: ChargeSettingsProps<TableFeeRule, TableFeeForm, TableFeeIssues>) {
+}: ChargeSettingsProps<TableFeeRule, TableFeeForm>) {
   const { enabled, form } = value;
   const minutes = Number(form.minMinutes) || 0;
   // Issues show as they are made, not only once the game is started
   const live = parseTableFee(form);
-  const shown: TableFeeIssues = { ...(live.ok ? {} : live.issues), ...issues };
+  const shown: TableFeeIssues = live.ok ? {} : live.issues;
   const { choices, selectedId, saved, isNew, base, modified, editedSource } = useChargePresets(
     "table_fee",
     lastRule,
@@ -688,13 +686,12 @@ const ROUNDING_INFO = [
  */
 export function WageSettings({
   value,
-  issues,
   currency,
   lastRule,
   lastRuleLabel,
   lastSource,
   onChange,
-}: ChargeSettingsProps<WageRule, WageForm, WageIssues>) {
+}: ChargeSettingsProps<WageRule, WageForm>) {
   const { enabled, form } = value;
   const [segmentsOpen, setSegmentsOpen] = useState(false);
   const symbol = CURRENCY_INFO[currency].symbol;
@@ -716,7 +713,7 @@ export function WageSettings({
 
   // Issues show as they are made, not only once the game is started
   const live = parseWage(form);
-  const shown: WageIssues = { ...(live.ok ? {} : live.issues), ...issues };
+  const shown: WageIssues = live.ok ? {} : live.issues;
   const expanded = segmentsOpen || form.timeOn || form.afterOn;
 
   const { timeSegments: time, afterSegments: after } = form;
@@ -1249,7 +1246,7 @@ function MaxPotLine({
   );
 }
 
-interface RakeSettingsProps extends ChargeSettingsProps<RakeRule, RakeForm, RakeIssues> {
+interface RakeSettingsProps extends ChargeSettingsProps<RakeRule, RakeForm> {
   /** Once rake has been recorded in this game, it cannot be turned off */
   locked: boolean;
   stakes: RakeStakes;
@@ -1318,7 +1315,6 @@ function useRakePresets(
  */
 function RakeFields({
   value,
-  issues,
   currency,
   stakes,
   chipsOnly = false,
@@ -1327,7 +1323,6 @@ function RakeFields({
   onChange,
 }: {
   value: ChargeChoice<RakeForm>;
-  issues: RakeIssues;
   currency: Currency;
   stakes: RakeStakes;
   chipsOnly?: boolean;
@@ -1346,7 +1341,7 @@ function RakeFields({
   };
   // Issues show as they are made, not only once the game is started
   const live = parseRake(form);
-  const shown: RakeIssues = { ...(live.ok ? {} : live.issues), ...issues };
+  const shown: RakeIssues = live.ok ? {} : live.issues;
   const titleCell = cn(FIGURE_TITLE_CELL, stacked && "col-span-full");
   // A cap under one smallest chip rounds down to nothing, and the rule then takes no rake at all
   const takesNothing =
@@ -1570,7 +1565,6 @@ function RakeFields({
  */
 export function RakeSettings({
   value,
-  issues,
   currency,
   lastRule,
   lastRuleLabel,
@@ -1613,7 +1607,6 @@ export function RakeSettings({
       {enabled && (
         <RakeFields
           value={value}
-          issues={issues}
           currency={currency}
           stakes={stakes}
           presets={presets}
@@ -1709,7 +1702,6 @@ export function RakeSettingsPanel({
         <div className="flex flex-col gap-1 rounded-xl border border-line px-3 py-1">
           <RakeFields
             value={shown}
-            issues={{}}
             currency={currency}
             stakes={stakes}
             chipsOnly={chipsOnly}

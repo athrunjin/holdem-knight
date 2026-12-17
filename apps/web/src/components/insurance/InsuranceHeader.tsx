@@ -1,4 +1,4 @@
-import { parseInsuranceRule, withOdds } from "@holdem-knight/core";
+import { withOdds } from "@holdem-knight/core";
 import { ArrowLeftRight } from "lucide-react";
 import { ConfigMenu } from "@/components/ConfigMenu";
 import { t } from "@/i18n";
@@ -91,7 +91,6 @@ export function InsuranceSetup({
   const value = settleTyping ? settled.value : saved;
   const onChange = settleTyping ? settled.change : save;
   const { form } = value;
-  const parsed = parseInsuranceRule(form);
   const configs = useInsuranceConfigs({
     value,
     lastRule: undefined,
@@ -127,7 +126,6 @@ export function InsuranceSetup({
       <InsuranceSettings
         bare
         value={value}
-        issues={parsed.ok ? {} : parsed.issues}
         lastRule={undefined}
         lastRuleLabel=""
         locked={false}

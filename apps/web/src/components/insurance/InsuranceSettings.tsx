@@ -137,7 +137,6 @@ export function useInsuranceConfigs({
 }
 
 interface InsuranceSettingsProps extends ConfigList {
-  issues: InsuranceRuleIssues;
   /** Once insurance has been sold in this game, it cannot be turned off */
   locked: boolean;
   /** The game's small blind for the smallest chip, or undefined in the tools */
@@ -155,7 +154,6 @@ interface InsuranceSettingsProps extends ConfigList {
  */
 export function InsuranceSettings({
   value,
-  issues,
   lastRule,
   lastRuleLabel,
   lastSource,
@@ -185,16 +183,20 @@ export function InsuranceSettings({
     onChange({ ...value, source: same ? value.source : editedSource, form: changed });
   };
 
+  // Issues show as they are made, not only once the game is started
+  const live = parseInsuranceRule(form);
+  const issues: InsuranceRuleIssues = live.ok ? {} : live.issues;
+
   // Worth saving only once the settings are valid and differ from every set already on offer
   const settingsText = JSON.stringify(settingsOf(form));
   const savable =
-    parseInsuranceRule(form).ok &&
+    live.ok &&
     ![...rules.map((r) => r.rule), ...(lastRule ? [lastRule] : [])].some(
       (rule) => JSON.stringify(settingsOf(toInsuranceRuleForm(rule))) === settingsText,
     );
 
   // Settings changed from a saved set can go back into it, once they are valid
-  const updating = base !== undefined && modified && parseInsuranceRule(form).ok;
+  const updating = base !== undefined && modified && live.ok;
 
   const roundingInvalid = issues.roundSmallBlinds !== undefined || issues.roundChips !== undefined;
 
