@@ -3,9 +3,9 @@
 Manual test plans handed to testers before a release. Unit tests cover the money rules in `packages/core`.
 These plans cover what only a person on a real phone can check: flows, layout, timing and data across devices.
 
-| Plan | Covers | Build |
+| Plan | Covers | Brought up to |
 | --- | --- | --- |
-| [Table fee, wages and settlement UI](table-fee-and-wages.md) | PRs #68, #70, #71, #72, #80, #81 | PR #81 preview |
+| [Table fee, wages and settlement UI](table-fee-and-wages.md) | Setup, the game page, settlement and the games list, with table fees and wages throughout | 2026.12.17.13 |
 
 ## Writing a plan
 
@@ -20,6 +20,8 @@ One file per release or feature, named after the feature. Each plan has these se
 7. **Known limitations**: behavior that is not a bug.
 
 Keep case IDs stable once a plan is handed over, so results and bug reports still point at the right case.
+A case whose subject is gone stays in the table as *Withdrawn*. When a change alters what a case expects, change the case in
+the same pull request, and the version in the table above.
 Interface text is quoted in Chinese, exactly as the app shows it, so testers can match it on screen.
 
 ## Priorities
@@ -41,6 +43,6 @@ Interface text is quoted in Chinese, exactly as the app shows it, so testers can
 
 ## Where to test
 
-Test on a pull request preview link, not the live site. The app cannot delete games or players, so test data and
-restored samples stay mixed with real games on the live site. Each preview link is its own site with its own local data.
+Test on a pull request preview link, not the live site. A game can be deleted but a player cannot, so test players and
+the players of restored samples stay in the live site's player list. Each preview link is its own site with its own local data.
 Sample backups with hand-worked results are in [`apps/web/sample-backups`](../../apps/web/sample-backups/README.md).
