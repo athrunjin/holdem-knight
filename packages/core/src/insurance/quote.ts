@@ -92,7 +92,10 @@ export interface QuoteOption {
   readonly capped: boolean;
 }
 
-/** `pot-too-small`: a single chip of premium would already pay more than the pot share. */
+/**
+ * `pot-too-small`: a single chip of premium would already pay more than the pot share, or with
+ * rounding a single smallest chip a smallest chip or more over it.
+ */
 export type QuoteBlock = "tied-lead" | "no-outs" | "too-many-outs" | "pot-too-small";
 
 export type InsuranceQuote =
@@ -236,8 +239,9 @@ export function quoteInsurance(input: QuoteInput): InsuranceQuote {
 /**
  * A quote with the rule's rounding (ADR 0037), in place of the whole-chip edges of ADR 0032: each
  * cover's premium is what pays its target exactly, rounded to the smallest chip by the rule, and
- * its payout is rounded the same way. A premium is at least one smallest chip. A pot share whose
- * premium rounds to nothing has no insurance.
+ * its payout is rounded the same way. A premium is at least one smallest chip, and none pays a
+ * smallest chip or more over the ceiling (ADR 0065). A pot share whose premium rounds to nothing,
+ * or whose one smallest chip of premium would pay that much over, has no insurance.
  */
 function roundedQuote(
   input: QuoteInput,
@@ -250,7 +254,16 @@ function roundedQuote(
   const perChip = rule.refundPremium ? oddsHundredths + 100 : oddsHundredths;
   const premiumPaying = (payoutChips: number) =>
     roundToChip((payoutChips * 100) / perChip, unit, mode);
-  const potPremiumChips = premiumPaying(ceilingChips);
+  // Rounding can take the premium up, and the odds carry that well past the ceiling. The most on
+  // sale is the rule's own premium, a smallest chip less for as long as what it pays is a smallest
+  // chip or more over (ADR 0065)
+  let potPremiumChips = premiumPaying(ceilingChips);
+  while (
+    potPremiumChips >= unit &&
+    payoutUnder(rule, potPremiumChips, oddsHundredths) - ceilingChips >= unit
+  ) {
+    potPremiumChips -= unit;
+  }
   if (potPremiumChips < unit) return { ok: false, block: "pot-too-small" };
   const reaching = (payoutChips: number) => Math.max(unit, premiumPaying(payoutChips));
   const limitChips = coverLimitChips(input);

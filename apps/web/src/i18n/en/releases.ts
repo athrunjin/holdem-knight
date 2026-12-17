@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.17.15": [
+    "Insurance: with rounding on, no cover pays a smallest chip or more over the share of the pot, or over what a tie costs. A premium rounded up could pay a dozen smallest chips over; it is now one smallest chip less. A very small pot may have no insurance because of this. Insurance already bought does not change.",
+  ],
   "2026.12.17.14": [
     "Fixed: when setting up a game, the message about a wrong value goes away as soon as you correct it, without tapping Next again.",
   ],

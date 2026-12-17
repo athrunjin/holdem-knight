@@ -391,8 +391,105 @@ describe("quoteInsurance with rounding to the smallest chip", () => {
     expect(priced("down").stake).toMatchObject({ premiumChips: 285, payoutChips: 995 });
     expect(priced("down").fullPot).toMatchObject({ premiumChips: 855, payoutChips: 2990 });
     expect(priced("up").stake).toMatchObject({ premiumChips: 290, payoutChips: 1015 });
-    // Rounding up can pay a little over the pot share: the rule's rounding has the last word
-    expect(priced("up").fullPot).toMatchObject({ premiumChips: 860, payoutChips: 3010 });
+    // 860 would pay 3,010, two smallest chips over the share: the most on sale is a chip less
+    expect(priced("up").fullPot).toMatchObject({ premiumChips: 855, payoutChips: 2995 });
+    expect(priced("up").maxPremiumChips).toBe(855);
+  });
+
+  it("sells no premium whose payout is a smallest chip or more over the ceiling", () => {
+    const rule = (mode: "nearest" | "down" | "up", chips: number): InsuranceRule => ({
+      ...RULE_30,
+      rounding: { mode, smallBlinds: 1, chips },
+    });
+    // A tie that costs 150 of a share of 300, one card at 30: 150 ÷ 30 is 5, which rounds to a
+    // chip of 10, and that would pay 300
+    const tie = { potChips: 300, shareChips: 300, stakeChips: 150, capChips: 150, outs: 1 };
+    expect(quoteInsurance(input({ ...tie, rule: rule("nearest", 10) }))).toEqual({
+      ok: false,
+      block: "pot-too-small",
+    });
+    // A share of 1,070 at 30: 35.67 rounds to 40, which would pay 1,200. 30 pays 900
+    const full = quoteInsurance(
+      input({ rule: rule("nearest", 10), potChips: 1070, shareChips: 1070, outs: 1 }),
+    );
+    if (!full.ok) throw new Error("Expected a quote");
+    expect(full.fullPot).toMatchObject({ premiumChips: 30, payoutChips: 900 });
+    expect(full.maxPremiumChips).toBe(30);
+    // Rounding up: 107 at 6 is 17.83, so 20, which pays 120. 15 pays 90
+    const up = quoteInsurance(
+      input({ rule: rule("up", 5), potChips: 107, shareChips: 107, stakeChips: 50, outs: 5 }),
+    );
+    if (!up.ok) throw new Error("Expected a quote");
+    expect(up.fullPot).toMatchObject({ premiumChips: 15, payoutChips: 90 });
+    // A ceiling between two chips may be passed to the chip above it: 33 at 3.5 is 9.43, so
+    // 10, which pays 35, less than a chip of 5 over 33
+    const between = quoteInsurance(
+      input({ rule: rule("nearest", 5), potChips: 33, shareChips: 33, stakeChips: 10, outs: 8 }),
+    );
+    if (!between.ok) throw new Error("Expected a quote");
+    expect(between.fullPot).toMatchObject({ premiumChips: 10, payoutChips: 35 });
+  });
+
+  it("property: no cover and no typed premium pays a smallest chip over the ceiling", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 200_000 }),
+        fc.integer({ min: 1, max: 15 }),
+        fc.constantFrom(1, 5, 10, 25, 100),
+        fc.constantFrom("nearest", "down", "up"),
+        fc.boolean(),
+        fc.option(fc.integer({ min: 2, max: 6 }), { nil: undefined }),
+        fc.integer({ min: 1, max: 1_000_000 }),
+        (shareChips, outs, chips, mode, refundPremium, winners, typed) => {
+          const rule: InsuranceRule = {
+            ...RULE_30,
+            refundPremium,
+            rounding: { mode, smallBlinds: 1, chips },
+          };
+          const capChips =
+            winners === undefined ? undefined : shareChips - Math.floor(shareChips / winners);
+          const ceiling = capChips ?? shareChips;
+          const quoteInput = input({
+            rule,
+            potChips: shareChips,
+            shareChips,
+            stakeChips: Math.ceil(shareChips / 3),
+            outs,
+            ...(capChips === undefined ? {} : { capChips }),
+          });
+          const quote = quoteInsurance(quoteInput);
+          const oddsHundredths = RULE_30.oddsHundredths[outs - 1] as number;
+          if (!quote.ok) {
+            // Refused only when a single smallest chip of premium would pay a chip over
+            expect(quote.block).toBe("pot-too-small");
+            const one = priceOption(quoteInput, oddsHundredths, chips);
+            const exact = (ceiling * 100) / (refundPremium ? oddsHundredths + 100 : oddsHundredths);
+            expect(
+              one.payoutChips - ceiling >= chips || roundToChip(exact, chips, mode) < chips,
+            ).toBe(true);
+            return;
+          }
+          const custom = customPremium(rule, typed, quote.maxPremiumChips);
+          for (const option of [
+            quote.stake,
+            quote.fullPot,
+            ...(quote.halfPot ? [quote.halfPot] : []),
+            priceOption(quoteInput, oddsHundredths, custom),
+          ]) {
+            expect(option.payoutChips - ceiling).toBeLessThan(chips);
+            expect(option.premiumChips).toBeGreaterThanOrEqual(chips);
+            expect(option.premiumChips).toBeLessThanOrEqual(quote.maxPremiumChips);
+          }
+          // Only ever a step down from the rule's own rounding, never a premium of its own
+          const perChip = refundPremium ? oddsHundredths + 100 : oddsHundredths;
+          const ruled = roundToChip((ceiling * 100) / perChip, chips, mode);
+          expect(quote.fullPot.premiumChips).toBeLessThanOrEqual(ruled);
+          if (priceOption(quoteInput, oddsHundredths, ruled).payoutChips - ceiling < chips) {
+            expect(quote.fullPot.premiumChips).toBe(ruled);
+          }
+        },
+      ),
+    );
   });
 
   it("prices in whole chips as before until the smallest chip is known", () => {

@@ -1,6 +1,6 @@
 # 0037. Insurance prices rounded to the smallest chip
 
-- Status: Accepted
+- Status: Accepted, superseded in part by [0065](0065-no-insurance-payout-a-smallest-chip-over-its-ceiling.md) (how far 满池 may pay over the pot share)
 - Date: 2026-11-20
 
 ## Context
@@ -26,5 +26,5 @@ Insurance priced in whole chips. [ADR 0032](0032-insurance-covers-priced-by-payo
 
 ## Consequences
 
-- With rounding on, 保本 can pay a little less or more than the stake, and 满池, rounded up, a little more than the pot share. The info mark by 超出部分 says so.
+- With rounding on, 保本 can pay a little less or more than the stake, and 满池, rounded up, a little more than the pot share. The info mark by 超出部分 says so. Since [ADR 0065](0065-no-insurance-payout-a-smallest-chip-over-its-ceiling.md) no cover pays a smallest chip or more over the pot share.
 - A config saved in the tools carries no chips; a config saved at a game with a smallest chip of 2 SB brings 2 SB to the next game, whatever its blinds.
