@@ -55,7 +55,7 @@ export interface SettledBooks {
   readonly chargeRecipientId: string;
   /** What everyone receives or pays in the end: insurance, rake and charges with whoever takes them. */
   readonly nets: readonly PlayerNet[];
-  /** Who collects, or `undefined` for the plan with the fewest transfers. */
+  /** Who collects, or `undefined` where players pay each other. */
   readonly collectorId: string | undefined;
   readonly transfers: readonly Transfer[];
 }

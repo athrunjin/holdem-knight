@@ -182,6 +182,10 @@ Every file is drawn by a script, so one change can be exported everywhere:
 
 It needs Python 3, `fonttools`, `brotli`, `rsvg-convert` (librsvg) and ImageMagick, with the fonts from npm: `@fontsource/cinzel` and `@fontsource/noto-serif-sc`. The font folder is set at the top of `textpath.py` and the output folder at the top of `build_brand.py`; change both to local paths first.
 
+- **The output folder is a new or empty folder outside `docs/brand/`.** A build stops when the folder holds anything, and deletes nothing.
+- **A build writes only to that folder.** Copy what changed by hand: the SVGs to the folders of the same name here, and the files under `for-repo/apps/web/public/` to the app's `apps/web/public/`.
+- **The scripts do not make `00-preview/brand-sheet.png`.** After a change to the artwork or the colors it has to be redone separately.
+
 To change a colour, change `apps/web/src/styles.css` first, then `06-color/` and the constants in `icons.py`, and rebuild.
 
 ## 15. Open questions

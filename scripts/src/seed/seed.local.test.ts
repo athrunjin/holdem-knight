@@ -6,7 +6,7 @@
 import { afterAll, describe, expect, it } from "vitest";
 
 import { localClients } from "../local/guard";
-import { clean, countSeed, seed } from "./seed";
+import { clean, countSeed, seed, seedFuture } from "./seed";
 
 const clients = localClients();
 
@@ -67,5 +67,35 @@ describe("pnpm seed:local", () => {
     expect(removed).toEqual(first.counts);
     expect(Object.values(left).every((count) => count === 0)).toBe(true);
     expect(Object.values(await countSeed(clients.admin)).every((count) => count === 0)).toBe(true);
+  });
+
+  it("adds the newer version's records once, at the times they were first given", async () => {
+    const { accounts } = await seed(clients);
+    const rowsOf = async (table: string, column: string) => {
+      const { data, error } = await clients.admin
+        .from(table)
+        .select("id, data")
+        .eq("organizer_id", accounts.a.space)
+        .in(column, ["f1", "f2"])
+        .order("id");
+      expect(error).toBeNull();
+      return data ?? [];
+    };
+    const all = async () => ({
+      games: await rowsOf("games", "id"),
+      events: await rowsOf("ledger_events", "game_id"),
+      hands: await rowsOf("insurance_hands", "game_id"),
+    });
+
+    const now = Date.now();
+    const added = await seedFuture(clients, now);
+    const first = await all();
+    expect(first.games.map(({ id }) => id)).toEqual(["f1", "f2"]);
+    expect(first.events).toHaveLength(5);
+    expect(first.hands).toHaveLength(1);
+
+    const again = await seedFuture(clients, now + 2 * 60 * 60_000);
+    expect(await all()).toEqual(first);
+    expect(again).toEqual(added);
   });
 });

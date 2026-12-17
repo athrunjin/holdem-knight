@@ -112,6 +112,7 @@ For a change to what the app shows that needs data in accounts. Local Supabase o
 3. `pnpm capture:before` before the first change. It runs the Google Chrome installed on the machine, and writes
    `gan-harness/screenshots/before-<who>-<page>-<width>.png` and `gan-harness/seed/before.local.json` (each page's `main` text and each row's text, accessible name and link).
    `--pages a:/players/p-ajie,/me` and `--widths 360,393,412` narrow it. Read the JSON; open a screenshot only to check one.
+   A run that fails leaves the last capture as it was; one that finishes replaces all of it.
 4. At the end, `pnpm seed:local --clean`: it prints what it removed and 0 left.
 
 A scenario the spec needs beyond this one goes in `scripts/src/seed/scenario.ts`, built with `core`'s functions.

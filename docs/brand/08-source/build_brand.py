@@ -7,9 +7,16 @@ import subprocess
 import icons as I
 from textpath import text_path
 
+# A folder of its own outside docs/brand. Nothing in it is ever deleted: see fresh_output
 OUT = pathlib.Path("/home/claude/brand/holdem-knight-brand")
-if OUT.exists():
-    shutil.rmtree(OUT)
+
+
+def fresh_output():
+    """Make OUT for a build. Stops when it holds anything, so a build never replaces files."""
+    if OUT.exists() and (not OUT.is_dir() or any(OUT.iterdir())):
+        raise SystemExit(f"{OUT} is not empty. Set OUT to a new folder, or empty it first.")
+    OUT.mkdir(parents=True, exist_ok=True)
+
 
 BONE, GOLD, GOLD_DEEP = I.BONE, I.GOLD, I.GOLD_DEEP
 F950, F900, F800, F700 = I.FELT950, I.FELT900, I.FELT800, I.FELT700
@@ -306,6 +313,7 @@ def repo_files():
 
 
 if __name__ == "__main__":
+    fresh_output()
     app_icon_files()
     emblem_files()
     mark_files()
