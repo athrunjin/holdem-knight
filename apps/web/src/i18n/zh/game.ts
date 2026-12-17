@@ -70,7 +70,7 @@ export const game = {
     leftover: "超出部分",
     rounding: "取整方式",
     steppedRates: "分段薪资",
-    withBothOnWhicheverHigherRate: "两项都开启时，取先到来的较大值。",
+    withBothOnWhicheverHigherRate: "两项同时生效时，按较高的时薪算。",
     byTimeOfDay: "根据时间",
     byTheTimeWhereTheGame:
       "按开局所在地的时间。开局时已在有结束时间的时段内，从开局起就按该时段算；没有结束时间的时段（如 0 点后），要等开局后第一次到达开始时间才算。",

@@ -72,7 +72,8 @@ export const game: Messages["game"] = {
     leftover: "Leftover",
     rounding: "Round",
     steppedRates: "Stepped rates",
-    withBothOnWhicheverHigherRate: "With both on, whichever higher rate comes first applies.",
+    withBothOnWhicheverHigherRate:
+      "With both on, the higher rate applies wherever the two overlap.",
     byTimeOfDay: "By time of day",
     byTheTimeWhereTheGame:
       "By the time where the game started. A game that starts inside a period with an end is charged at its rate from the start. A period with no end, such as from midnight, counts only from the first time the game reaches its start.",

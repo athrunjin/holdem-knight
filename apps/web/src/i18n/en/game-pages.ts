@@ -50,7 +50,7 @@ export const gamePages: Messages["gamePages"] = {
         `The ledger changed after settling. Still at the table (${a}): ${b}. Edit the result, then settle again.`,
     },
     collector: (a) => `Collector ${a}`,
-    fewestTransfers: "Fewest transfers",
+    fewestTransfers: "Direct transfers",
     share: "Share",
     splitTheDifferenceInsurance: "Split the difference - insurance",
     splitTheDifferenceRake: "Split the difference - rake",
