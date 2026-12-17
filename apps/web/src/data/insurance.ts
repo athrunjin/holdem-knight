@@ -14,6 +14,7 @@ import {
   latestCashOut,
   playerHandResults,
   premiumBuyIns,
+  type Repository,
   type SavedInsuranceRule,
   type SavedOddsTable,
   summarizeByPlayer,
@@ -244,7 +245,7 @@ function belongsToHand(event: LedgerEvent, handId: string) {
   return "handId" in event && event.handId === handId;
 }
 
-interface FinishInput {
+export interface FinishInput {
   readonly hand: InsuranceHand;
   readonly handChips: number;
   /**
@@ -264,137 +265,152 @@ interface FinishInput {
   readonly syncSeatChips: boolean;
 }
 
+/**
+ * Writes a finished hand to the given books: its money in one write, unless the ledger has it
+ * already, then the hand as done.
+ */
+export async function finishInsuranceHand(
+  books: Repository,
+  gameId: string,
+  {
+    hand,
+    handChips,
+    syncPlayerIds,
+    seatExtraChips,
+    seatStackChips,
+    syncSeatBuyIns,
+    syncSeatChips,
+  }: FinishInput,
+  occurredAt = Date.now(),
+) {
+  const events = await books.ledger.listByGame(gameId);
+  const written = events.some((e) => belongsToHand(e, hand.id));
+  if (!written) {
+    const ledger = summarizeByPlayer(events);
+    // A player not synced has no stack set, and so no premium found short against one
+    const results = playerHandResults(hand).filter(
+      ({ playerId }) =>
+        syncPlayerIds.includes(playerId) && ledger.some((p) => p.playerId === playerId && p.seated),
+    );
+    const buyIns = premiumBuyIns(results, handChips);
+    const stackEvents = results.flatMap(({ playerId, stackChips }) => {
+      const chips = buyIns.find((b) => b.playerId === playerId)?.stackChips ?? stackChips;
+      return chips === null ? [] : [{ playerId, chips }];
+    });
+    const seat = ledger.find((p) => p.playerId === INSURANCE_PLAYER_ID);
+    const cashOut = latestCashOut(events, INSURANCE_PLAYER_ID);
+    const stack = (seat?.stackChips ?? 0) + (cashOut?.chips ?? 0);
+    const { premiumChips, payoutChips } = handResult(hand);
+    const topUp = syncSeatBuyIns
+      ? insuranceTopUp(stack + premiumChips, payoutChips, handChips) + seatExtraChips
+      : 0;
+    const handId = hand.id;
+    // Each record under an ID worked out from the hand and what the record is for, the same on
+    // any device: a hand finished on two of them before either was sent is kept once by the
+    // account, which leaves a record it has as it is (ADR 0066)
+    const part = (name: string) => `${handId}:${name}`;
+    const meta = (name: string, later = 0) => ({
+      ...newEventMeta(gameId, occurredAt + later),
+      id: part(name),
+    });
+    // Buy-ins given back are taken from the seat's own, latest first, as on the game's page
+    const given =
+      topUp < 0
+        ? adjustHands(events, INSURANCE_PLAYER_ID, handChips, { by: topUp / handChips })
+        : undefined;
+    const givenChips = given
+      ? given.reversedEventIds.reduce(
+          (total, id) => total + (chipsOf(events.find((e) => e.id === id)) ?? 0),
+          0,
+        ) - (given.buy?.chips ?? 0)
+      : 0;
+    const seatBuy = given
+      ? given.buy
+      : topUp > 0
+        ? { type: "rebuy" as const, chips: topUp }
+        : undefined;
+    const seatAfter = stack + premiumChips - payoutChips + (given ? -givenChips : topUp);
+    // Never below nothing, should fewer Buy-ins be left than the hand pays out
+    const seatTarget = syncSeatChips ? (seatStackChips ?? Math.max(0, seatAfter)) : stack;
+    await books.ledger.appendAll([
+      ...reseat(gameId, events, occurredAt).map((event) => ({ ...event, id: part("reseat") })),
+      ...(given?.reversedEventIds ?? []).map(
+        (reversedEventId): LedgerEvent => ({
+          ...meta(`given:${reversedEventId}`),
+          type: "reversal",
+          reversedEventId,
+        }),
+      ),
+      ...(seatBuy ? [{ ...meta("seat-buy"), ...seatBuy, playerId: INSURANCE_PLAYER_ID }] : []),
+      ...buyIns.map(
+        ({ playerId, buyInChips }): LedgerEvent => ({
+          ...meta(`buy-in:${playerId}`),
+          type: "rebuy",
+          handId,
+          playerId,
+          chips: buyInChips,
+        }),
+      ),
+      // A moment later: a stack typed in the same change as a buy-in would add to it
+      ...stackEvents.map(
+        (stack): LedgerEvent => ({
+          ...meta(`stack:${stack.playerId}`, 1),
+          type: "stack_set",
+          handId,
+          ...stack,
+        }),
+      ),
+      // The seat's chips as the organizer counted them or left them, over what the hand works out
+      ...(given || seatTarget !== seatAfter
+        ? [
+            {
+              ...meta(`stack:${INSURANCE_PLAYER_ID}`, 1),
+              type: "stack_set" as const,
+              handId,
+              playerId: INSURANCE_PLAYER_ID,
+              chips: seatTarget,
+            },
+          ]
+        : []),
+      ...hand.purchases.flatMap((purchase): LedgerEvent[] => {
+        const { playerId, street, oddsHundredths } = purchase;
+        const bought = {
+          ...meta(`premium:${purchase.id}`),
+          type: "insurance_buy" as const,
+          handId,
+          playerId,
+          chips: purchase.premiumChips,
+          payoutChips: purchase.payoutChips,
+          outs: purchase.outsCount ?? purchase.outs.length,
+          ...(purchase.tie && { tie: true }),
+          oddsHundredths,
+          street,
+        };
+        const hit = purchase.hit === true;
+        return [
+          bought,
+          {
+            ...meta(`result:${purchase.id}`),
+            type: "insurance_settle",
+            handId,
+            purchaseId: bought.id,
+            playerId,
+            hit,
+            chips: hit ? purchase.payoutChips : 0,
+          },
+        ];
+      }),
+    ]);
+  }
+  await books.insuranceHands.save({ ...hand, status: "done" });
+}
+
 /** The hand's money reaches the ledger in one write, and only here. */
 export function useFinishInsuranceHand(gameId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     scope: ledgerScope(gameId),
-    mutationFn: async ({
-      hand,
-      handChips,
-      syncPlayerIds,
-      seatExtraChips,
-      seatStackChips,
-      syncSeatBuyIns,
-      syncSeatChips,
-    }: FinishInput) => {
-      const events = await repository.ledger.listByGame(gameId);
-      const written = events.some((e) => belongsToHand(e, hand.id));
-      if (!written) {
-        const ledger = summarizeByPlayer(events);
-        // A player not synced has no stack set, and so no premium found short against one
-        const results = playerHandResults(hand).filter(
-          ({ playerId }) =>
-            syncPlayerIds.includes(playerId) &&
-            ledger.some((p) => p.playerId === playerId && p.seated),
-        );
-        const buyIns = premiumBuyIns(results, handChips);
-        const stackEvents = results.flatMap(({ playerId, stackChips }) => {
-          const chips = buyIns.find((b) => b.playerId === playerId)?.stackChips ?? stackChips;
-          return chips === null ? [] : [{ playerId, chips }];
-        });
-        const seat = ledger.find((p) => p.playerId === INSURANCE_PLAYER_ID);
-        const cashOut = latestCashOut(events, INSURANCE_PLAYER_ID);
-        const stack = (seat?.stackChips ?? 0) + (cashOut?.chips ?? 0);
-        const { premiumChips, payoutChips } = handResult(hand);
-        const topUp = syncSeatBuyIns
-          ? insuranceTopUp(stack + premiumChips, payoutChips, handChips) + seatExtraChips
-          : 0;
-        const occurredAt = Date.now();
-        const handId = hand.id;
-        // Buy-ins given back are taken from the seat's own, latest first, as on the game's page
-        const given =
-          topUp < 0
-            ? adjustHands(events, INSURANCE_PLAYER_ID, handChips, { by: topUp / handChips })
-            : undefined;
-        const givenChips = given
-          ? given.reversedEventIds.reduce(
-              (total, id) => total + (chipsOf(events.find((e) => e.id === id)) ?? 0),
-              0,
-            ) - (given.buy?.chips ?? 0)
-          : 0;
-        const seatBuy = given
-          ? given.buy
-          : topUp > 0
-            ? { type: "rebuy" as const, chips: topUp }
-            : undefined;
-        const seatAfter = stack + premiumChips - payoutChips + (given ? -givenChips : topUp);
-        // Never below nothing, should fewer Buy-ins be left than the hand pays out
-        const seatTarget = syncSeatChips ? (seatStackChips ?? Math.max(0, seatAfter)) : stack;
-        await repository.ledger.appendAll([
-          ...reseat(gameId, events, occurredAt),
-          ...(given?.reversedEventIds ?? []).map(
-            (reversedEventId): LedgerEvent => ({
-              ...newEventMeta(gameId, occurredAt),
-              type: "reversal",
-              reversedEventId,
-            }),
-          ),
-          ...(seatBuy
-            ? [{ ...newEventMeta(gameId, occurredAt), ...seatBuy, playerId: INSURANCE_PLAYER_ID }]
-            : []),
-          ...buyIns.map(
-            ({ playerId, buyInChips }): LedgerEvent => ({
-              ...newEventMeta(gameId, occurredAt),
-              type: "rebuy",
-              handId,
-              playerId,
-              chips: buyInChips,
-            }),
-          ),
-          // A moment later: a stack typed in the same change as a buy-in would add to it
-          ...stackEvents.map(
-            (stack): LedgerEvent => ({
-              ...newEventMeta(gameId, occurredAt + 1),
-              type: "stack_set",
-              handId,
-              ...stack,
-            }),
-          ),
-          // The seat's chips as the organizer counted them or left them, over what the hand works out
-          ...(given || seatTarget !== seatAfter
-            ? [
-                {
-                  ...newEventMeta(gameId, occurredAt + 1),
-                  type: "stack_set" as const,
-                  handId,
-                  playerId: INSURANCE_PLAYER_ID,
-                  chips: seatTarget,
-                },
-              ]
-            : []),
-          ...hand.purchases.flatMap((purchase): LedgerEvent[] => {
-            const { playerId, street, oddsHundredths } = purchase;
-            const bought = {
-              ...newEventMeta(gameId, occurredAt),
-              type: "insurance_buy" as const,
-              handId,
-              playerId,
-              chips: purchase.premiumChips,
-              payoutChips: purchase.payoutChips,
-              outs: purchase.outsCount ?? purchase.outs.length,
-              ...(purchase.tie && { tie: true }),
-              oddsHundredths,
-              street,
-            };
-            const hit = purchase.hit === true;
-            return [
-              bought,
-              {
-                ...newEventMeta(gameId, occurredAt),
-                type: "insurance_settle",
-                handId,
-                purchaseId: bought.id,
-                playerId,
-                hit,
-                chips: hit ? purchase.payoutChips : 0,
-              },
-            ];
-          }),
-        ]);
-      }
-      await repository.insuranceHands.save({ ...hand, status: "done" });
-    },
+    mutationFn: (input: FinishInput) => finishInsuranceHand(repository, gameId, input),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["ledger", gameId] });
       queryClient.invalidateQueries({ queryKey: handsKey(gameId) });
