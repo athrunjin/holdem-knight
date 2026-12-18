@@ -21,7 +21,14 @@ import {
   type WageRule,
   withSettingsSources,
 } from "@holdem-knight/core";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  type Dispatch,
+  type FormEvent,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useState,
+} from "react";
 import { ChipStack } from "@/components/ChipStack";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import {
@@ -296,7 +303,10 @@ export function GameSettingsForm({
       : undefined;
   /** A change to an option from its block; turned off, its details close. */
   const closingOff =
-    <Choice extends { readonly enabled: boolean }>(option: Option, set: (c: Choice) => void) =>
+    <Choice extends { readonly enabled: boolean }>(
+      option: Option,
+      set: Dispatch<SetStateAction<Choice>>,
+    ) =>
     (choice: Choice) => {
       set(choice);
       if (!choice.enabled && opened.has(option)) {

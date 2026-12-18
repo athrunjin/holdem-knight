@@ -18,8 +18,8 @@ export const ui: Messages["ui"] = {
     gotIt: "Got it",
   },
   optionRow: {
-    showDetails: (option) => `Show ${option.toLowerCase()} details`,
-    hideDetails: (option) => `Hide ${option.toLowerCase()} details`,
+    showDetails: (option) => `Show ${String(option).toLowerCase()} details`,
+    hideDetails: (option) => `Hide ${String(option).toLowerCase()} details`,
   },
   roleSwitch: {
     host: "Host",
