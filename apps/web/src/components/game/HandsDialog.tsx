@@ -46,6 +46,9 @@ export function HandsDialog({
   const by = valid && review ? hands - review.currentHands : 0;
   const chips = (count: number) => count.toLocaleString("zh-CN");
   const money = (count: number) => formatGameMoney(chipsToCents(count, ratio), currency);
+  // With the same minus sign as the chips beside it
+  const signedCash = (count: number) =>
+    formatGameAmount(chipsToCents(count, ratio), currency, "exceptZero").replace("-", "−");
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -90,7 +93,6 @@ export function HandsDialog({
     );
   }
 
-  const shown = valid ? hands : review.currentHands;
   const signedHands = `${by > 0 ? "+" : "−"}${Math.abs(by)}`;
   // Green for more chips on the table, red for fewer
   const tone = by > 0 ? "text-win" : "text-loss";
@@ -109,30 +111,57 @@ export function HandsDialog({
     >
       <div>
         {stepper}
-        {/* One line in one place: why a value cannot be taken replaces what a hand is */}
-        <p
-          role={valid ? undefined : "alert"}
-          className={cn("mt-1 text-xs", valid ? "text-muted" : "text-highlight")}
-        >
-          {valid
-            ? t.game.handsDialog.wholeHands(chips(handChips))
-            : t.game.handsDialog.notWholeHands(chips(handChips))}
-        </p>
+        {/*
+          One line in one place: why a value cannot be taken replaces what a hand is. Both are laid
+          in one cell, the one not said kept unseen, so the line holds the taller one's height and
+          nothing under it moves.
+        */}
+        <div className="mt-1 grid text-xs">
+          <p
+            aria-hidden={!valid}
+            className={cn("col-start-1 row-start-1 text-muted", !valid && "invisible")}
+          >
+            {t.game.handsDialog.wholeHands(chips(handChips))}
+          </p>
+          <p
+            role={valid ? undefined : "alert"}
+            aria-hidden={valid}
+            className={cn("col-start-1 row-start-1 text-highlight", valid && "invisible")}
+          >
+            {t.game.handsDialog.notWholeHands}
+          </p>
+        </div>
         <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
           <dt className="text-muted">{t.game.handsDialog.thisChange}</dt>
-          <dd className={cn("text-right tabular-nums", by === 0 ? "text-muted" : tone)}>
-            {by === 0
-              ? "—"
-              : t.game.handsDialog.change(
-                  signedHands,
-                  formatSignedChips(by * handChips),
-                  formatGameAmount(chipsToCents(by * handChips, ratio), currency, "exceptZero"),
-                  Math.abs(by),
-                )}
+          {/* Breaks only between its two parts, never inside a figure */}
+          <dd
+            className={cn(
+              "flex flex-wrap justify-end text-right tabular-nums",
+              by === 0 ? "text-muted" : tone,
+            )}
+          >
+            {by === 0 ? (
+              "—"
+            ) : (
+              <>
+                <span className="whitespace-nowrap">
+                  {t.game.handsDialog.change(
+                    signedHands,
+                    formatSignedChips(by * handChips),
+                    Math.abs(by),
+                  )}
+                </span>
+                <span className="whitespace-nowrap">
+                  {t.common.openParen}
+                  {signedCash(by * handChips)}
+                  {t.common.closeParen}
+                </span>
+              </>
+            )}
           </dd>
           <dt className="text-muted">{t.game.handsDialog.after}</dt>
-          <dd className="text-right tabular-nums">
-            {t.game.handsDialog.result(shown, chips(shown * handChips), shown)}
+          <dd className={cn("text-right tabular-nums", !valid && "text-muted")}>
+            {valid ? t.game.handsDialog.result(hands, chips(hands * handChips), hands) : "—"}
           </dd>
         </dl>
         {onRemove && <RemoveButton onRemove={onRemove} />}

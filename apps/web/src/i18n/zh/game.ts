@@ -192,12 +192,11 @@ export const game = {
     enterAWholeNumberOfBuy: "请输入大于 0 的整数 Buy-in",
     thisChange: "本次",
     after: "调整后",
-    change: (hands: string, chips: string, cash: string, _count: number) =>
-      `${hands} 手 · ${chips} 筹码（${cash}）`,
+    change: (hands: string, chips: string, _count: number) => `${hands} 手 · ${chips} 筹码`,
     result: (hands: string | number, chips: string, _count: number) =>
       `${hands} 手 · ${chips} 筹码`,
     wholeHands: (a: string | number) => `按整手记，1 手 = ${a} 筹码`,
-    notWholeHands: (a: string | number) => `只能按整手记，请输入大于 0 的整数（1 手 = ${a} 筹码）`,
+    notWholeHands: "只能按整手记，请输入大于 0 的整数",
     confirmBy: (a: string, _count: number) => `确认 ${a} 手`,
     chips2: (a: string | number, b: string | number) => `${a} 筹码，${b}`,
     removeFromThisGame: "移出这局",

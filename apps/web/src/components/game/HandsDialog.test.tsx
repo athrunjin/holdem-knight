@@ -82,6 +82,9 @@ describe("adjusting Buy-ins in one dialog", () => {
     const onSubmit = open(3);
     fireEvent.click(screen.getByRole("button", { name: "减 1 个 Buy-in" }));
     expect(confirm().textContent).toBe("确认 −1 手");
+    // One minus sign for the hands, the chips and the cash
+    expect(screen.getByText("−1 手 · −200 筹码")).toBeTruthy();
+    expect(screen.getByText("（−¥200.00）")).toBeTruthy();
     fireEvent.click(confirm());
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith(2);
@@ -105,7 +108,8 @@ describe("adjusting Buy-ins in one dialog", () => {
   it("shows the change and the result as the number changes", () => {
     open(2);
     fireEvent.click(screen.getByRole("button", { name: "加 1 个 Buy-in" }));
-    expect(screen.getByText("+1 手 · +200 筹码（+¥200.00）")).toBeTruthy();
+    expect(screen.getByText("+1 手 · +200 筹码")).toBeTruthy();
+    expect(screen.getByText("（+¥200.00）")).toBeTruthy();
     expect(screen.getByText("3 手 · 600 筹码")).toBeTruthy();
   });
 
@@ -123,8 +127,9 @@ describe("adjusting Buy-ins in one dialog", () => {
     const onSubmit = open(2);
     fireEvent.change(field(), { target: { value } });
     expect(confirm().disabled).toBe(true);
-    expect(screen.getByText("只能按整手记，请输入大于 0 的整数（1 手 = 200 筹码）")).toBeTruthy();
-    expect(screen.queryByText("按整手记，1 手 = 200 筹码")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toBe("只能按整手记，请输入大于 0 的整数");
+    // The note stays laid out, unseen, so the line keeps its height
+    expect(screen.getByText("按整手记，1 手 = 200 筹码").getAttribute("aria-hidden")).toBe("true");
     fireEvent.submit(field());
     expect(onSubmit).not.toHaveBeenCalled();
   });
