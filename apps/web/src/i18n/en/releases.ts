@@ -5,6 +5,9 @@ export const releases: Messages["releases"] = {
   "2026.12.18.2": [
     "Improved: in a new game's setup, insurance, wage, fee and rake each take one row: the switch at the left, and at the right the settings in use and an arrow. Tap the name to switch saved settings, or the arrow to open the details in place. With all four on, the setup fits on one screen.",
   ],
+  "2026.12.18.1": [
+    "Improved: changing a player’s buy-ins takes one dialog and two taps. The change and the result show as you change the number, the button says what it confirms, such as Confirm +1, and a number that isn’t a whole buy-in says why.",
+  ],
   "2026.12.17.15": [
     "Insurance: with rounding on, no cover pays a smallest chip or more over the share of the pot, or over what a tie costs. A premium rounded up could pay a dozen smallest chips over; it is now one smallest chip less. A very small pot may have no insurance because of this. Insurance already bought does not change.",
   ],

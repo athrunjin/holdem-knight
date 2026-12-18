@@ -100,7 +100,7 @@ type PendingEntry = {
   kind: "buy" | "join" | "edit";
   playerId: string;
   name: string;
-  /** Hands changed from a Buy-in on the page, which shows the change before it is applied */
+  /** Hands changed from a Buy-in on the page, whose dialog shows the change and names it */
   review?: boolean;
 };
 
@@ -492,10 +492,7 @@ function GameLedger({ game, locked }: { game: Game; locked: boolean }) {
             initialHands={pending.kind === "edit" ? boughtHands(pending.playerId) : 1}
             review={
               pending.review
-                ? {
-                    name: pending.name,
-                    currentHands: pending.kind === "edit" ? boughtHands(pending.playerId) : 0,
-                  }
+                ? { currentHands: pending.kind === "edit" ? boughtHands(pending.playerId) : 0 }
                 : undefined
             }
             handChips={handChips}
