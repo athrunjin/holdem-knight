@@ -52,6 +52,8 @@ export function HandsDialog({
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    // Enter in the field submits the form even while the button is dimmed for a save under way
+    if (saving) return;
     if (!valid) {
       if (!review) setIssue(t.game.handsDialog.enterAWholeNumberOfBuy);
     } else if (!review || by !== 0) {

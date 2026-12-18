@@ -36,16 +36,21 @@ function boughtTo(hands: number): LedgerEvent[] {
   );
 }
 
-function open(currentHands: number, onSubmit = vi.fn(), onRemove?: () => void) {
+function open(
+  currentHands: number,
+  onSubmit = vi.fn(),
+  onRemove?: () => void,
+  { initialHands = currentHands, saving = false } = {},
+) {
   render(
     <HandsDialog
       title="调整 Buy-in · 阿杰"
-      initialHands={currentHands}
+      initialHands={initialHands}
       review={{ currentHands }}
       handChips={HAND}
       ratio={{ chips: 1, amount: cents(100) }}
       currency="CNY"
-      saving={false}
+      saving={saving}
       saveFailed={false}
       onSubmit={onSubmit}
       onRemove={onRemove}
@@ -147,5 +152,33 @@ describe("adjusting Buy-ins in one dialog", () => {
     fireEvent.click(confirm());
     expect(screen.queryByRole("button", { name: "返回" })).toBeNull();
     expect(screen.queryByRole("button", { name: /撤销/ })).toBeNull();
+  });
+
+  it("adds the organizer's own first Buy-in in one confirm", () => {
+    const onSubmit = open(0, vi.fn(), undefined, { initialHands: 1 });
+    expect(confirm().textContent).toBe("确认 +1 手");
+    expect(confirm().disabled).toBe(false);
+    fireEvent.click(confirm());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(onSubmit).toHaveBeenCalledWith(1);
+  });
+
+  it("submits nothing while a change is being saved", () => {
+    const onSubmit = open(2, vi.fn(), undefined, { saving: true });
+    fireEvent.click(screen.getByRole("button", { name: "加 1 个 Buy-in" }));
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(confirm());
+    fireEvent.submit(field());
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it.each(["1.5", "-1", "−1"])("cannot submit %j by the button or the form", (value) => {
+    const onSubmit = open(2);
+    fireEvent.change(field(), { target: { value } });
+    expect(confirm().disabled).toBe(true);
+    fireEvent.click(confirm());
+    fireEvent.submit(field());
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("只能按整手记，请输入大于 0 的整数");
   });
 });
