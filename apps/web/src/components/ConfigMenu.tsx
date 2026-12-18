@@ -42,6 +42,8 @@ interface ConfigMenuProps {
   className?: string;
   /** In place of the chevron */
   icon?: ReactNode;
+  /** The list hangs fixed under the line, kept inside the screen's margins (`TextMenu`) */
+  floating?: boolean;
 }
 
 /**
@@ -61,6 +63,7 @@ export function ConfigMenu({
   align = "left",
   className,
   icon,
+  floating = false,
 }: ConfigMenuProps) {
   const [open, setOpen] = useState(false);
   const selected = choices.find((choice) => choice.id === selectedId);
@@ -105,6 +108,7 @@ export function ConfigMenu({
         align={align}
         {...(className !== undefined && { className })}
         {...(icon !== undefined && { icon })}
+        floating={floating}
       />
     );
   }

@@ -221,7 +221,7 @@ export function InsuranceSettings({
       onRemove={handleRemove}
       align="right"
       className="text-sm"
-      {...(row && { icon: SWITCH_MARK })}
+      {...(row && { icon: SWITCH_MARK, floating: true })}
     />
   );
 

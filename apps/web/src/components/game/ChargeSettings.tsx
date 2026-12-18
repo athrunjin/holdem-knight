@@ -283,7 +283,8 @@ export function PresetPicker<Form>({
       }}
       align="right"
       className="text-sm"
-      {...(icon !== undefined && { icon })}
+      // On a row, the list is kept inside the screen however far right the name ends
+      {...(icon !== undefined && { icon, floating: true })}
     />
   );
 }
