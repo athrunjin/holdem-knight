@@ -1,5 +1,4 @@
 import { type ChipRatio, type Currency, chipsToCents, parseChips } from "@holdem-knight/core";
-import { ArrowRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { t } from "@/i18n";
 import { formatSignedChips } from "@/lib/chips";
@@ -12,10 +11,10 @@ interface HandsDialogProps {
   title: string;
   initialHands: number;
   /**
-   * A change to someone already in view: the confirm button lights once the hands differ from
-   * `currentHands`, and a second step shows the change before it reaches the game.
+   * A change to someone already in view, made in this one dialog: it shows the change and the
+   * result as the number moves, and its confirm button names the change and lights only for one.
    */
-  review?: { readonly name: string; readonly currentHands: number } | undefined;
+  review?: { readonly currentHands: number } | undefined;
   handChips: number;
   ratio: ChipRatio;
   currency: Currency;
@@ -42,113 +41,145 @@ export function HandsDialog({
 }: HandsDialogProps) {
   const [value, setValue] = useState(String(initialHands));
   const [issue, setIssue] = useState<string>();
-  const [confirming, setConfirming] = useState(false);
   const hands = parseChips(value);
   const valid = hands !== null && hands > 0;
-  const changed = valid && hands !== review?.currentHands;
-  const money = (chips: number) => formatGameMoney(chipsToCents(chips, ratio), currency);
+  const by = valid && review ? hands - review.currentHands : 0;
+  const chips = (count: number) => count.toLocaleString("zh-CN");
+  const money = (count: number) => formatGameMoney(chipsToCents(count, ratio), currency);
+  // With the same minus sign as the chips beside it
+  const signedCash = (count: number) =>
+    formatGameAmount(chipsToCents(count, ratio), currency, "exceptZero").replace("-", "−");
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    // Enter in the field submits the form even while the button is dimmed for a save under way
+    if (saving) return;
     if (!valid) {
-      setIssue(t.game.handsDialog.enterAWholeNumberOfBuy);
-    } else if (review && !confirming) {
-      if (changed) setConfirming(true);
-    } else {
+      if (!review) setIssue(t.game.handsDialog.enterAWholeNumberOfBuy);
+    } else if (!review || by !== 0) {
       onSubmit(hands);
     }
   }
 
-  if (review && confirming && valid) {
-    const by = hands - review.currentHands;
-    // Green for more chips on the table, red for fewer
-    const tone = by > 0 ? "text-win" : "text-loss";
+  const stepper = (
+    <HandsStepper
+      value={value}
+      onChange={(next) => {
+        setIssue(undefined);
+        setValue(next);
+      }}
+    />
+  );
+
+  if (!review) {
     return (
       <FormDialog
-        title={
-          <>
-            {review.name}{" "}
-            <span className={tone}>
-              {by > 0 ? t.game.handsDialog.more : t.game.handsDialog.less}
-            </span>{" "}
-            {Math.abs(by)} {t.game.handsDialog.buyIns}
-          </>
-        }
-        submitLabel={t.common.confirm}
-        back={{ label: t.common.back, onBack: () => setConfirming(false) }}
+        title={title}
+        submitLabel={t.common.ok}
         saving={saving}
         saveFailed={saveFailed}
         onSubmit={handleSubmit}
         onClose={onClose}
       >
         <div>
-          <div
-            role="img"
-            aria-label={t.game.handsDialog.buyInsBecome(review.currentHands, hands)}
-            className="flex items-end justify-center gap-4 text-3xl font-semibold tabular-nums"
-          >
-            <span className="text-muted">{review.currentHands}</span>
-            <span className={cn("flex flex-col items-center", tone)}>
-              <span className="text-sm">
-                {by > 0 ? "+" : "−"}
-                {Math.abs(by)}
-              </span>
-              <ArrowRight className="size-7" aria-hidden />
-            </span>
-            <span className={tone}>{hands}</span>
-          </div>
-          {/* Only this change. The stack follows it too, but that is not this step's news */}
-          <p className="mt-2 text-center text-sm text-muted">
-            {t.game.handsDialog.chips}{" "}
-            <span className={cn("tabular-nums", tone)}>
-              {formatSignedChips(by * handChips)}
-              {t.common.openParen}
-              {formatGameAmount(chipsToCents(by * handChips, ratio), currency, "exceptZero")}
-              {t.common.closeParen}
-            </span>
-          </p>
+          {stepper}
+          {issue && <p className="mt-1 text-sm text-highlight">{issue}</p>}
+          {valid && (
+            <p className="mt-1 text-sm text-muted">
+              {t.game.handsDialog.chips2(chips(hands * handChips), money(hands * handChips))}
+            </p>
+          )}
+          {onRemove && <RemoveButton onRemove={onRemove} />}
         </div>
       </FormDialog>
     );
   }
 
+  const signedHands = `${by > 0 ? "+" : "−"}${Math.abs(by)}`;
+  // Green for more chips on the table, red for fewer
+  const tone = by > 0 ? "text-win" : "text-loss";
+
   return (
     <FormDialog
       title={title}
-      submitLabel={t.common.ok}
-      canSubmit={review ? changed : true}
+      submitLabel={
+        by === 0 ? t.common.confirm : t.game.handsDialog.confirmBy(signedHands, Math.abs(by))
+      }
+      canSubmit={by !== 0}
       saving={saving}
       saveFailed={saveFailed}
       onSubmit={handleSubmit}
       onClose={onClose}
     >
       <div>
-        <HandsStepper
-          value={value}
-          onChange={(next) => {
-            setIssue(undefined);
-            setValue(next);
-          }}
-        />
-        {issue && <p className="mt-1 text-sm text-highlight">{issue}</p>}
-        {valid && (
-          <p className="mt-1 text-sm text-muted">
-            {t.game.handsDialog.chips2(
-              (hands * handChips).toLocaleString("zh-CN"),
-              money(hands * handChips),
-            )}
-          </p>
-        )}
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            className="mt-1 inline-flex min-h-11 items-center text-sm text-highlight"
+        {stepper}
+        {/*
+          One line in one place: why a value cannot be taken replaces what a hand is. Both are laid
+          in one cell, the one not said kept unseen, so the line holds the taller one's height and
+          nothing under it moves.
+        */}
+        <div className="mt-1 grid text-xs">
+          <p
+            aria-hidden={!valid}
+            className={cn("col-start-1 row-start-1 text-muted", !valid && "invisible")}
           >
-            {t.game.handsDialog.removeFromThisGame}
-          </button>
-        )}
+            {t.game.handsDialog.wholeHands(chips(handChips))}
+          </p>
+          <p
+            role={valid ? undefined : "alert"}
+            aria-hidden={valid}
+            className={cn("col-start-1 row-start-1 text-highlight", valid && "invisible")}
+          >
+            {t.game.handsDialog.notWholeHands}
+          </p>
+        </div>
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+          <dt className="text-muted">{t.game.handsDialog.thisChange}</dt>
+          {/* Breaks only between its two parts, never inside a figure */}
+          <dd
+            className={cn(
+              "flex flex-wrap justify-end text-right tabular-nums",
+              by === 0 ? "text-muted" : tone,
+            )}
+          >
+            {by === 0 ? (
+              "—"
+            ) : (
+              <>
+                <span className="whitespace-nowrap">
+                  {t.game.handsDialog.change(
+                    signedHands,
+                    formatSignedChips(by * handChips),
+                    Math.abs(by),
+                  )}
+                </span>
+                <span className="whitespace-nowrap">
+                  {t.common.openParen}
+                  {signedCash(by * handChips)}
+                  {t.common.closeParen}
+                </span>
+              </>
+            )}
+          </dd>
+          <dt className="text-muted">{t.game.handsDialog.after}</dt>
+          <dd className={cn("text-right tabular-nums", !valid && "text-muted")}>
+            {valid ? t.game.handsDialog.result(hands, chips(hands * handChips), hands) : "—"}
+          </dd>
+        </dl>
+        {onRemove && <RemoveButton onRemove={onRemove} />}
       </div>
     </FormDialog>
+  );
+}
+
+function RemoveButton({ onRemove }: { onRemove: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onRemove}
+      className="mt-1 inline-flex min-h-11 items-center text-sm text-highlight"
+    >
+      {t.game.handsDialog.removeFromThisGame}
+    </button>
   );
 }

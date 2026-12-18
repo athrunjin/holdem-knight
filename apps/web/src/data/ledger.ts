@@ -63,7 +63,7 @@ export function useAppendEvent(gameId: string) {
 }
 
 /** Events that bring a player to the new hand count. They share a timestamp so they count as one change. */
-function handEvents(gameId: string, events: readonly LedgerEvent[], input: HandsInput) {
+export function handEvents(gameId: string, events: readonly LedgerEvent[], input: HandsInput) {
   const { playerId, handChips, change } = input;
   const occurredAt = Date.now();
   const { reversedEventIds, buy } = adjustHands(events, playerId, handChips, change);
@@ -79,7 +79,7 @@ function handEvents(gameId: string, events: readonly LedgerEvent[], input: Hands
   ];
 }
 
-interface HandsInput {
+export interface HandsInput {
   readonly playerId: string;
   readonly handChips: number;
   readonly change: HandChange;
