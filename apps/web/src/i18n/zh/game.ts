@@ -190,17 +190,21 @@ export const game = {
   },
   handsDialog: {
     enterAWholeNumberOfBuy: "请输入大于 0 的整数 Buy-in",
-    more: "增加",
-    less: "减少",
-    buyIns: "个Buy-in",
-    buyInsBecome: (a: string | number, b: string | number) => `${a} 个 Buy-in 变为 ${b} 个`,
-    chips: "筹码量",
+    thisChange: "本次",
+    after: "调整后",
+    change: (hands: string, chips: string, cash: string, _count: number) =>
+      `${hands} 手 · ${chips} 筹码（${cash}）`,
+    result: (hands: string | number, chips: string, _count: number) =>
+      `${hands} 手 · ${chips} 筹码`,
+    wholeHands: (a: string | number) => `按整手记，1 手 = ${a} 筹码`,
+    notWholeHands: (a: string | number) => `只能按整手记，请输入大于 0 的整数（1 手 = ${a} 筹码）`,
+    confirmBy: (a: string, _count: number) => `确认 ${a} 手`,
     chips2: (a: string | number, b: string | number) => `${a} 筹码，${b}`,
     removeFromThisGame: "移出这局",
   },
   handsStepper: {
     oneBuyInLess: "减 1 个 Buy-in",
-    buyInUnit: "个",
+    buyInUnit: "手",
     oneBuyInMore: "加 1 个 Buy-in",
   },
   imbalanceOptions: {

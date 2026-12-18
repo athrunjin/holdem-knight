@@ -198,11 +198,15 @@ export const game: Messages["game"] = {
   },
   handsDialog: {
     enterAWholeNumberOfBuy: "Enter a whole number of buy-ins above 0",
-    more: "More",
-    less: "Less",
-    buyIns: "buy-ins",
-    buyInsBecome: (a, b) => `${a} buy-ins become ${b}`,
-    chips: "Chips",
+    thisChange: "This change",
+    after: "After",
+    change: (hands, chips, cash, count) =>
+      `${hands} buy-in${count === 1 ? "" : "s"} · ${chips} chips (${cash})`,
+    result: (hands, chips, count) => `${hands} buy-in${count === 1 ? "" : "s"} · ${chips} chips`,
+    wholeHands: (a) => `Whole buy-ins only. 1 buy-in = ${a} chips`,
+    notWholeHands: (a) =>
+      `Whole buy-ins only: enter a whole number above 0 (1 buy-in = ${a} chips)`,
+    confirmBy: (a) => `Confirm ${a}`,
     chips2: (a, b) => `${a} chips, ${b}`,
     removeFromThisGame: "Remove from this game",
   },
