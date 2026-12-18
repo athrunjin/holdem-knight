@@ -21,7 +21,14 @@ import {
   type WageRule,
   withSettingsSources,
 } from "@holdem-knight/core";
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import {
+  type Dispatch,
+  type FormEvent,
+  type ReactNode,
+  type SetStateAction,
+  useEffect,
+  useState,
+} from "react";
 import { ChipStack } from "@/components/ChipStack";
 import { CurrencyIcon } from "@/components/CurrencyIcon";
 import {
@@ -166,7 +173,11 @@ interface GameSettingsFormProps {
   lastSources?: LastSources | undefined;
   /** Told whether the settings differ from the ones the form was given, at first and on each change */
   onModifiedChange?: (modified: boolean) => void;
+  /** The options as one row each, in one card, whose details open on a tap: a new game's setup */
+  optionRows?: boolean;
 }
+
+type Option = "insurance" | "wage" | "tableFee" | "rake";
 
 type LastSources = { readonly [Section in SettingsSection]?: string | undefined };
 
@@ -245,6 +256,7 @@ export function GameSettingsForm({
   onSubmit,
   onSaveConfig,
   onModifiedChange,
+  optionRows = false,
 }: GameSettingsFormProps) {
   const library = useConfigLibrary();
   const [values, setValues] = useState(initial);
@@ -276,6 +288,33 @@ export function GameSettingsForm({
   );
   const [wage, setWage] = useState(() => initialWageChoice(initialWage, lastWage));
   const [rake, setRake] = useState(() => initialRakeChoice(initialRake, lastRake));
+  // Which options' details are open under their rows; none at first, and turning one on opens none
+  const [opened, setOpened] = useState<ReadonlySet<Option>>(new Set());
+  const rowOf = (option: Option) =>
+    optionRows
+      ? {
+          open: opened.has(option),
+          onToggle: () => {
+            const next = new Set(opened);
+            if (!next.delete(option)) next.add(option);
+            setOpened(next);
+          },
+        }
+      : undefined;
+  /** A change to an option from its block; turned off, its details close. */
+  const closingOff =
+    <Choice extends { readonly enabled: boolean }>(
+      option: Option,
+      set: Dispatch<SetStateAction<Choice>>,
+    ) =>
+    (choice: Choice) => {
+      set(choice);
+      if (!choice.enabled && opened.has(option)) {
+        const next = new Set(opened);
+        next.delete(option);
+        setOpened(next);
+      }
+    };
   const ratioAmount = tryParseMoney(values.ratioAmount);
   const ratioChips = parseChips(values.ratioChips);
   const smallBlind = parseChips(values.smallBlindChips);
@@ -401,6 +440,17 @@ export function GameSettingsForm({
   function checked() {
     const settings = validate();
     setTried(settings === null);
+    // What is in the way is shown: each option that is on with something invalid opens
+    if (settings === null && optionRows) {
+      const invalid: Option[] = [];
+      if (showInsurance && insurance.enabled && !parseInsuranceRule(insurance.form).ok)
+        invalid.push("insurance");
+      if (wage.enabled && !parseWage(wage.form).ok) invalid.push("wage");
+      if (tableFee.enabled && !parseTableFee(tableFee.form).ok) invalid.push("tableFee");
+      if (rake.enabled && !parseRake(rake.form).ok) invalid.push("rake");
+      if (invalid.some((option) => !opened.has(option)))
+        setOpened(new Set([...opened, ...invalid]));
+    }
     return settings;
   }
 
@@ -409,6 +459,19 @@ export function GameSettingsForm({
     const settings = checked();
     if (settings) onSubmit(settings);
   }
+
+  const insuranceBlock = (
+    <InsuranceSettings
+      value={insurance}
+      lastRule={lastInsurance}
+      lastRuleLabel={lastInsuranceLabel}
+      lastSource={lastSources?.insurance}
+      locked={insuranceLocked}
+      stakes={{ smallBlindChips: smallBlind }}
+      row={rowOf("insurance")}
+      onChange={closingOff("insurance", setInsurance)}
+    />
+  );
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex max-w-md flex-col gap-6 pb-8">
@@ -610,28 +673,30 @@ export function GameSettingsForm({
         )}
       </div>
 
-      <div className="flex flex-col gap-3">
-        {showInsurance && (
-          // A hand is priced by the settings it began with, so they wait for it to end
-          <div inert={insuranceFrozen} className={insuranceFrozen ? "opacity-50" : "contents"}>
-            <InsuranceSettings
-              value={insurance}
-              lastRule={lastInsurance}
-              lastRuleLabel={lastInsuranceLabel}
-              lastSource={lastSources?.insurance}
-              locked={insuranceLocked}
-              stakes={{ smallBlindChips: smallBlind }}
-              onChange={setInsurance}
-            />
-          </div>
-        )}
+      <div
+        className={
+          optionRows
+            ? "flex flex-col divide-y divide-line rounded-xl border border-line bg-surface"
+            : "flex flex-col gap-3"
+        }
+      >
+        {showInsurance &&
+          (insuranceFrozen ? (
+            // A hand is priced by the settings it began with, so they wait for it to end
+            <div inert className="opacity-50">
+              {insuranceBlock}
+            </div>
+          ) : (
+            insuranceBlock
+          ))}
         <WageSettings
           value={wage}
           currency={values.currency}
           lastRule={lastWage}
           lastRuleLabel={lastWageLabel}
           lastSource={lastSources?.wage}
-          onChange={setWage}
+          row={rowOf("wage")}
+          onChange={closingOff("wage", setWage)}
         />
         <TableFeeSettings
           value={tableFee}
@@ -639,7 +704,8 @@ export function GameSettingsForm({
           lastRule={lastTableFee}
           lastRuleLabel={lastTableFeeLabel}
           lastSource={lastSources?.tableFee}
-          onChange={setTableFee}
+          row={rowOf("tableFee")}
+          onChange={closingOff("tableFee", setTableFee)}
         />
         <RakeSettings
           value={rake}
@@ -653,7 +719,8 @@ export function GameSettingsForm({
             bigBlindChips: bigBlind,
             ratio: ratioChips && ratioAmount ? { chips: ratioChips, amount: ratioAmount } : null,
           }}
-          onChange={setRake}
+          row={rowOf("rake")}
+          onChange={closingOff("rake", setRake)}
         />
       </div>
 

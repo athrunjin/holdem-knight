@@ -73,6 +73,13 @@ import { datedName } from "@/lib/dated-name";
 import { formatMoneyText, selectOnFocus, useNumberTyping } from "@/lib/number-input";
 import { useSettledChange } from "@/lib/settled-change";
 import {
+  OptionDetails,
+  OptionRow,
+  type OptionRowControl,
+  SWITCH_MARK,
+  useDetailsId,
+} from "./OptionRow";
+import {
   Caption,
   chipsText,
   FIGURE_GRID,
@@ -242,6 +249,7 @@ export function PresetPicker<Form>({
   source,
   modified = false,
   onPick,
+  icon,
 }: {
   kind: ChargeKind;
   title: string;
@@ -250,6 +258,8 @@ export function PresetPicker<Form>({
   /** The values were changed by hand since they were taken from the saved config in use */
   modified?: boolean;
   onPick: (preset: Preset<Form>) => void;
+  /** In place of the chevron */
+  icon?: ReactNode;
 }) {
   const removeRule = useRemoveChargeRule();
   const followers = useConfigFollowers();
@@ -273,6 +283,8 @@ export function PresetPicker<Form>({
       }}
       align="right"
       className="text-sm"
+      // On a row, the list is kept inside the screen however far right the name ends
+      {...(icon !== undefined && { icon, floating: true })}
     />
   );
 }
@@ -547,6 +559,72 @@ interface ChargeSettingsProps<Rule, Form> {
   /** The saved config that rule was taken from, which names it where another holds the same */
   lastSource?: string | undefined;
   onChange: (value: ChargeChoice<Form>) => void;
+  /** Drawn as one row of the setup page, whose details open under it */
+  row?: OptionRowControl | undefined;
+}
+
+/**
+ * A charge's block: as its own card, a switch with the saved setting beside it and the details
+ * under it while on; or as one row of the setup page, whose details open under it on a tap.
+ */
+function ChargeBlock({
+  label,
+  info,
+  detail,
+  checked,
+  disabled = false,
+  picker,
+  row,
+  onChange,
+  children,
+}: {
+  label: string;
+  info: string;
+  detail?: string | undefined;
+  checked: boolean;
+  disabled?: boolean;
+  /** The saved setting in use, with the mark it ends in on a row */
+  picker: (icon: ReactNode | undefined) => ReactNode;
+  row: OptionRowControl | undefined;
+  onChange: (checked: boolean) => void;
+  children: ReactNode;
+}) {
+  const detailsId = useDetailsId();
+  if (row) {
+    return (
+      <section className="flex flex-col px-4">
+        <OptionRow
+          label={label}
+          info={info}
+          {...(detail !== undefined && { detail })}
+          checked={checked}
+          disabled={disabled}
+          menu={picker(SWITCH_MARK)}
+          open={row.open}
+          onToggleOpen={row.onToggle}
+          onChange={onChange}
+          detailsId={detailsId}
+        />
+        <OptionDetails id={detailsId} open={checked && row.open}>
+          {children}
+        </OptionDetails>
+      </section>
+    );
+  }
+  return (
+    <section className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-4 py-2">
+      <Toggle
+        label={label}
+        {...(detail !== undefined && { detail })}
+        info={info}
+        checked={checked}
+        disabled={disabled}
+        accessory={checked && picker(undefined)}
+        onChange={onChange}
+      />
+      {checked && children}
+    </section>
+  );
 }
 
 /** Turns the table fee on for a game and sets its amount and minimum time. */
@@ -556,6 +634,7 @@ export function TableFeeSettings({
   lastRule,
   lastRuleLabel,
   lastSource,
+  row,
   onChange,
 }: ChargeSettingsProps<TableFeeRule, TableFeeForm>) {
   const { enabled, form } = value;
@@ -580,78 +659,71 @@ export function TableFeeSettings({
     onChange({ ...value, source: editedSource, form: { ...form, ...next } });
 
   return (
-    <section className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-4 py-2">
-      <Toggle
-        label={t.common.timeCharge}
-        info={t.game.chargeSettings.chargedOncePerPlayerPerGame}
-        checked={enabled}
-        accessory={
-          enabled && (
-            <PresetPicker
-              kind="table_fee"
-              title={t.game.chargeSettings.timeChargeSettings}
-              choices={choices}
-              source={selectedId}
-              modified={modified}
-              onPick={(preset) => onChange({ ...value, source: preset.id, form: preset.form })}
-            />
-          )
-        }
-        onChange={(checked) => onChange({ ...value, enabled: checked })}
-      />
-      {enabled && (
-        <>
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <span className="flex items-center gap-2">
-              <label htmlFor="table-fee-amount" className="font-medium">
-                {t.game.chargeSettings.baseCharge}
-              </label>
-              {minutes === 0 && (
-                <span className="text-xs text-highlight">
-                  {t.game.chargeSettings.chargedOnSittingDown}
-                </span>
-              )}
-            </span>
-            <InlineNumber
-              id="table-fee-amount"
-              label={t.game.chargeSettings.baseCharge}
-              value={form.amount}
-              invalid={shown.amount !== undefined}
-              prefix={CURRENCY_INFO[currency].symbol}
-              suffix={t.game.chargeSettings.playerGame}
-              minChars={6}
-              format={formatMoneyText}
-              onChange={(amount) => setForm({ amount })}
-            />
-          </div>
-          {shown.amount && <p className="text-sm text-highlight">{issueText(shown.amount)}</p>}
-          {/* Fixed at 5 minutes; a game set up with another time keeps it */}
-          <Toggle
-            label={t.game.chargeSettings.chargedAfterMinAtTheTable(
-              minutes > 0 ? minutes : DEFAULT_TABLE_FEE.minMinutes,
-            )}
-            detail={t.game.chargeSettings.keepsAPlayerAddedByMistake}
-            checked={minutes > 0}
-            onChange={(on) =>
-              setForm({ minMinutes: on ? String(DEFAULT_TABLE_FEE.minMinutes) : "0" })
-            }
-          />
-          <SaveChargeConfig
-            kind="table_fee"
-            takenNames={saved.map((r) => r.name)}
-            visible={isNew(form)}
-            base={base}
-            modified={modified}
-            currency={currency}
-            read={() => {
-              const parsed = parseTableFee(form);
-              return parsed.ok ? parsed.rule : null;
-            }}
-            onSaved={(id) => onChange({ ...value, source: id })}
-          />
-        </>
+    <ChargeBlock
+      label={t.common.timeCharge}
+      info={t.game.chargeSettings.chargedOncePerPlayerPerGame}
+      checked={enabled}
+      row={row}
+      picker={(icon) => (
+        <PresetPicker
+          kind="table_fee"
+          title={t.game.chargeSettings.timeChargeSettings}
+          choices={choices}
+          source={selectedId}
+          modified={modified}
+          onPick={(preset) => onChange({ ...value, source: preset.id, form: preset.form })}
+          icon={icon}
+        />
       )}
-    </section>
+      onChange={(checked) => onChange({ ...value, enabled: checked })}
+    >
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <span className="flex items-center gap-2">
+          <label htmlFor="table-fee-amount" className="font-medium">
+            {t.game.chargeSettings.baseCharge}
+          </label>
+          {minutes === 0 && (
+            <span className="text-xs text-highlight">
+              {t.game.chargeSettings.chargedOnSittingDown}
+            </span>
+          )}
+        </span>
+        <InlineNumber
+          id="table-fee-amount"
+          label={t.game.chargeSettings.baseCharge}
+          value={form.amount}
+          invalid={shown.amount !== undefined}
+          prefix={CURRENCY_INFO[currency].symbol}
+          suffix={t.game.chargeSettings.playerGame}
+          minChars={6}
+          format={formatMoneyText}
+          onChange={(amount) => setForm({ amount })}
+        />
+      </div>
+      {shown.amount && <p className="text-sm text-highlight">{issueText(shown.amount)}</p>}
+      {/* Fixed at 5 minutes; a game set up with another time keeps it */}
+      <Toggle
+        label={t.game.chargeSettings.chargedAfterMinAtTheTable(
+          minutes > 0 ? minutes : DEFAULT_TABLE_FEE.minMinutes,
+        )}
+        detail={t.game.chargeSettings.keepsAPlayerAddedByMistake}
+        checked={minutes > 0}
+        onChange={(on) => setForm({ minMinutes: on ? String(DEFAULT_TABLE_FEE.minMinutes) : "0" })}
+      />
+      <SaveChargeConfig
+        kind="table_fee"
+        takenNames={saved.map((r) => r.name)}
+        visible={isNew(form)}
+        base={base}
+        modified={modified}
+        currency={currency}
+        read={() => {
+          const parsed = parseTableFee(form);
+          return parsed.ok ? parsed.rule : null;
+        }}
+        onSaved={(id) => onChange({ ...value, source: id })}
+      />
+    </ChargeBlock>
   );
 }
 
@@ -690,6 +762,7 @@ export function WageSettings({
   lastRule,
   lastRuleLabel,
   lastSource,
+  row,
   onChange,
 }: ChargeSettingsProps<WageRule, WageForm>) {
   const { enabled, form } = value;
@@ -768,263 +841,256 @@ export function WageSettings({
   }
 
   return (
-    <section className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-4 py-2">
-      <Toggle
-        label={t.common.dealerWage}
-        info={t.game.chargeSettings.workedOutFromEachPlayersTime}
-        checked={enabled}
-        accessory={
-          enabled && (
-            <PresetPicker
-              kind="wage"
-              title={t.game.chargeSettings.dealerWageSettings}
-              choices={choices}
-              source={selectedId}
-              modified={modified}
-              onPick={(preset) => onChange({ ...value, source: preset.id, form: preset.form })}
-            />
-          )
-        }
-        onChange={(checked) => onChange({ ...value, enabled: checked })}
-      />
-      {enabled && (
-        <>
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <label htmlFor="wage-hourly" className="font-medium">
-              {t.game.chargeSettings.baseRate}
-            </label>
-            <InlineNumber
-              id="wage-hourly"
-              label={t.game.chargeSettings.baseRate}
-              value={form.hourly}
-              invalid={shown.hourly !== undefined}
-              prefix={symbol}
-              suffix={t.game.chargeSettings.hr}
-              format={formatMoneyText}
-              onChange={(hourly) => setForm({ hourly })}
-            />
-          </div>
-          {shown.hourly && <p className="text-sm text-highlight">{issueText(shown.hourly)}</p>}
+    <ChargeBlock
+      label={t.common.dealerWage}
+      info={t.game.chargeSettings.workedOutFromEachPlayersTime}
+      checked={enabled}
+      row={row}
+      picker={(icon) => (
+        <PresetPicker
+          kind="wage"
+          title={t.game.chargeSettings.dealerWageSettings}
+          choices={choices}
+          source={selectedId}
+          modified={modified}
+          onPick={(preset) => onChange({ ...value, source: preset.id, form: preset.form })}
+          icon={icon}
+        />
+      )}
+      onChange={(checked) => onChange({ ...value, enabled: checked })}
+    >
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <label htmlFor="wage-hourly" className="font-medium">
+          {t.game.chargeSettings.baseRate}
+        </label>
+        <InlineNumber
+          id="wage-hourly"
+          label={t.game.chargeSettings.baseRate}
+          value={form.hourly}
+          invalid={shown.hourly !== undefined}
+          prefix={symbol}
+          suffix={t.game.chargeSettings.hr}
+          format={formatMoneyText}
+          onChange={(hourly) => setForm({ hourly })}
+        />
+      </div>
+      {shown.hourly && <p className="text-sm text-highlight">{issueText(shown.hourly)}</p>}
 
-          <div className="-mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm">
-            <TextMenu
-              label={t.game.chargeSettings.countBy}
-              caption={t.game.chargeSettings.countBy}
-              options={UNIT_OPTIONS}
-              value={String(form.unitMinutes)}
-              onChange={(unit) => setForm({ unitMinutes: Number(unit) as WageUnitMinutes })}
-              className="font-medium"
-            />
-            <span className="flex items-center">
-              <span className="mr-1 flex items-center text-xs text-muted">
-                <InfoButton title={t.game.chargeSettings.leftover} text={ROUNDING_INFO} inline />
-                {t.game.chargeSettings.leftover}
-              </span>
-              <TextMenu
-                label={t.game.chargeSettings.rounding}
-                options={ROUNDING_OPTIONS}
-                value={form.rounding}
-                onChange={(rounding) => setForm({ rounding })}
-                align="right"
-                className="relative font-medium after:absolute after:inset-y-0 after:-inset-x-1"
-              />
-            </span>
-          </div>
+      <div className="-mt-2 flex flex-wrap items-center justify-between gap-x-3 text-sm">
+        <TextMenu
+          label={t.game.chargeSettings.countBy}
+          caption={t.game.chargeSettings.countBy}
+          options={UNIT_OPTIONS}
+          value={String(form.unitMinutes)}
+          onChange={(unit) => setForm({ unitMinutes: Number(unit) as WageUnitMinutes })}
+          className="font-medium"
+        />
+        <span className="flex items-center">
+          <span className="mr-1 flex items-center text-xs text-muted">
+            <InfoButton title={t.game.chargeSettings.leftover} text={ROUNDING_INFO} inline />
+            {t.game.chargeSettings.leftover}
+          </span>
+          <TextMenu
+            label={t.game.chargeSettings.rounding}
+            options={ROUNDING_OPTIONS}
+            value={form.rounding}
+            onChange={(rounding) => setForm({ rounding })}
+            align="right"
+            className="relative font-medium after:absolute after:inset-y-0 after:-inset-x-1"
+          />
+        </span>
+      </div>
 
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setSegmentsOpen(!expanded)}
-            className="flex min-h-11 w-full items-center justify-between font-medium"
-          >
-            {t.game.chargeSettings.steppedRates}
-            <ChevronDown
-              className={cn("size-5 text-muted transition-transform", expanded && "rotate-180")}
-              aria-hidden
-            />
-          </button>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={() => setSegmentsOpen(!expanded)}
+        className="flex min-h-11 w-full items-center justify-between font-medium"
+      >
+        {t.game.chargeSettings.steppedRates}
+        <ChevronDown
+          className={cn("size-5 text-muted transition-transform", expanded && "rotate-180")}
+          aria-hidden
+        />
+      </button>
 
-          {expanded && (
-            <div className="flex flex-col gap-1 pb-2">
-              {form.timeOn && form.afterOn && (
+      {expanded && (
+        <div className="flex flex-col gap-1 pb-2">
+          {form.timeOn && form.afterOn && (
+            <p className="text-sm text-highlight">
+              {t.game.chargeSettings.withBothOnWhicheverHigherRate}
+            </p>
+          )}
+          {shown.segments && <p className="text-sm text-highlight">{issueText(shown.segments)}</p>}
+
+          <Toggle
+            label={t.game.chargeSettings.byTimeOfDay}
+            info={t.game.chargeSettings.byTheTimeWhereTheGame}
+            checked={form.timeOn}
+            onChange={(on) => switchKind("time", on)}
+          />
+          {form.timeOn && (
+            <>
+              <ul className="flex flex-col">
+                {time.map((row, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: rows are places in a chain
+                  <li key={i} className="flex flex-wrap items-center gap-x-1 text-sm">
+                    <span className="text-muted">{t.game.chargeSettings.from}</span>
+                    {i === 0 ? (
+                      <HourPicker
+                        title={t.game.chargeSettings.startTime}
+                        value={row.fromHour}
+                        onChange={(fromHour) => setTime(i, { fromHour })}
+                      />
+                    ) : (
+                      <span className="font-medium">{hourName(Number(row.fromHour))}</span>
+                    )}
+                    <span className="text-muted">{t.game.chargeSettings.to}</span>
+                    <HourPicker
+                      title={t.game.chargeSettings.endTime}
+                      value={row.toHour}
+                      allowNoEnd={i === time.length - 1}
+                      except={row.fromHour}
+                      onChange={(toHour) => setTime(i, { toHour })}
+                    />
+                    <span className="ml-auto flex items-center">
+                      {/* Before the rate, so every rate lines up on the right with the base rate */}
+                      {i > 0 && (
+                        <SmallButton
+                          label={t.game.chargeSettings.deleteStep(i + 1)}
+                          onClick={() => setForm({ timeSegments: time.slice(0, i) })}
+                        >
+                          <X className="size-4" aria-hidden />
+                        </SmallButton>
+                      )}
+                      <InlineNumber
+                        id={`wage-time-${i}`}
+                        label={t.game.chargeSettings.hourlyRateOfStep(i + 1)}
+                        value={row.hourly}
+                        invalid={shown[`time-${i}-hourly`] !== undefined}
+                        prefix={symbol}
+                        suffix={t.game.chargeSettings.hr}
+                        format={formatMoneyText}
+                        onChange={(hourly) => setTime(i, { hourly })}
+                      />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {(shown.time || time.some((_, i) => shown[`time-${i}-toHour`])) && (
                 <p className="text-sm text-highlight">
-                  {t.game.chargeSettings.withBothOnWhicheverHigherRate}
+                  {issueText(
+                    shown.time ?? time.map((_, i) => shown[`time-${i}-toHour`]).find(Boolean),
+                  )}
                 </p>
               )}
-              {shown.segments && (
-                <p className="text-sm text-highlight">{issueText(shown.segments)}</p>
+              {canAddTime && (
+                <SmallButton
+                  label={t.game.chargeSettings.addAPeriod}
+                  onClick={() =>
+                    setForm({
+                      timeSegments: [
+                        ...time,
+                        { fromHour: lastTime.toHour, toHour: NO_END, hourly: lastTime.hourly },
+                      ],
+                    })
+                  }
+                >
+                  <Plus className="size-5" aria-hidden />
+                </SmallButton>
               )}
-
-              <Toggle
-                label={t.game.chargeSettings.byTimeOfDay}
-                info={t.game.chargeSettings.byTheTimeWhereTheGame}
-                checked={form.timeOn}
-                onChange={(on) => switchKind("time", on)}
-              />
-              {form.timeOn && (
-                <>
-                  <ul className="flex flex-col">
-                    {time.map((row, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: rows are places in a chain
-                      <li key={i} className="flex flex-wrap items-center gap-x-1 text-sm">
-                        <span className="text-muted">{t.game.chargeSettings.from}</span>
-                        {i === 0 ? (
-                          <HourPicker
-                            title={t.game.chargeSettings.startTime}
-                            value={row.fromHour}
-                            onChange={(fromHour) => setTime(i, { fromHour })}
-                          />
-                        ) : (
-                          <span className="font-medium">{hourName(Number(row.fromHour))}</span>
-                        )}
-                        <span className="text-muted">{t.game.chargeSettings.to}</span>
-                        <HourPicker
-                          title={t.game.chargeSettings.endTime}
-                          value={row.toHour}
-                          allowNoEnd={i === time.length - 1}
-                          except={row.fromHour}
-                          onChange={(toHour) => setTime(i, { toHour })}
-                        />
-                        <span className="ml-auto flex items-center">
-                          {/* Before the rate, so every rate lines up on the right with the base rate */}
-                          {i > 0 && (
-                            <SmallButton
-                              label={t.game.chargeSettings.deleteStep(i + 1)}
-                              onClick={() => setForm({ timeSegments: time.slice(0, i) })}
-                            >
-                              <X className="size-4" aria-hidden />
-                            </SmallButton>
-                          )}
-                          <InlineNumber
-                            id={`wage-time-${i}`}
-                            label={t.game.chargeSettings.hourlyRateOfStep(i + 1)}
-                            value={row.hourly}
-                            invalid={shown[`time-${i}-hourly`] !== undefined}
-                            prefix={symbol}
-                            suffix={t.game.chargeSettings.hr}
-                            format={formatMoneyText}
-                            onChange={(hourly) => setTime(i, { hourly })}
-                          />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {(shown.time || time.some((_, i) => shown[`time-${i}-toHour`])) && (
-                    <p className="text-sm text-highlight">
-                      {issueText(
-                        shown.time ?? time.map((_, i) => shown[`time-${i}-toHour`]).find(Boolean),
-                      )}
-                    </p>
-                  )}
-                  {canAddTime && (
-                    <SmallButton
-                      label={t.game.chargeSettings.addAPeriod}
-                      onClick={() =>
-                        setForm({
-                          timeSegments: [
-                            ...time,
-                            { fromHour: lastTime.toHour, toHour: NO_END, hourly: lastTime.hourly },
-                          ],
-                        })
-                      }
-                    >
-                      <Plus className="size-5" aria-hidden />
-                    </SmallButton>
-                  )}
-                </>
-              )}
-
-              <Toggle
-                label={t.game.chargeSettings.byTimePlayed}
-                info={t.game.chargeSettings.byTheGameClockPausesDont}
-                checked={form.afterOn}
-                onChange={(on) => switchKind("after", on)}
-              />
-              {form.afterOn && (
-                <>
-                  <ul className="flex flex-col">
-                    {after.map((row, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: rows are places in a list
-                      <li key={i} className="flex items-center gap-x-1 text-sm">
-                        <span className="text-muted">{t.game.chargeSettings.start}</span>
-                        <InlineNumber
-                          id={`wage-after-hours-${i}`}
-                          label={t.game.chargeSettings.hoursIntoTheGameForStep(i + 1)}
-                          value={row.afterHours}
-                          invalid={shown[`after-${i}-afterHours`] !== undefined}
-                          wholeNumber
-                          minChars={2}
-                          onChange={(afterHours) => setAfter(i, { afterHours })}
-                        />
-                        <span className="text-muted">{t.game.chargeSettings.hrIn}</span>
-                        <span className="ml-auto flex items-center">
-                          {/* Before the rate, so every rate lines up on the right with the base rate */}
-                          {i > 0 && (
-                            <SmallButton
-                              label={t.game.chargeSettings.deleteStep(i + 1)}
-                              onClick={() =>
-                                setForm({ afterSegments: after.filter((_, j) => j !== i) })
-                              }
-                            >
-                              <X className="size-4" aria-hidden />
-                            </SmallButton>
-                          )}
-                          <InlineNumber
-                            id={`wage-after-${i}`}
-                            label={t.game.chargeSettings.hourlyRateOfStep(i + 1)}
-                            value={row.hourly}
-                            invalid={shown[`after-${i}-hourly`] !== undefined}
-                            prefix={symbol}
-                            suffix={t.game.chargeSettings.hr}
-                            format={formatMoneyText}
-                            onChange={(hourly) => setAfter(i, { hourly })}
-                          />
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {(shown.after || after.some((_, i) => shown[`after-${i}-afterHours`])) && (
-                    <p className="text-sm text-highlight">
-                      {shown.after
-                        ? issueText(shown.after)
-                        : t.game.chargeSettings.hoursMustBeAWholeNumber}
-                    </p>
-                  )}
-                  {canAddAfter && (
-                    <SmallButton
-                      label={t.game.chargeSettings.addAStep}
-                      onClick={() => {
-                        const last = after.at(-1);
-                        const hours = Number(last?.afterHours ?? DEFAULT_AFTER_HOURS);
-                        setForm({
-                          afterSegments: [
-                            ...after,
-                            { afterHours: String(hours + 1), hourly: last?.hourly ?? form.hourly },
-                          ],
-                        });
-                      }}
-                    >
-                      <Plus className="size-5" aria-hidden />
-                    </SmallButton>
-                  )}
-                </>
-              )}
-            </div>
+            </>
           )}
 
-          <SaveChargeConfig
-            kind="wage"
-            takenNames={saved.map((r) => r.name)}
-            visible={isNew(form)}
-            base={base}
-            modified={modified}
-            currency={currency}
-            read={() => (live.ok ? live.rule : null)}
-            onSaved={(id) => onChange({ ...value, source: id })}
+          <Toggle
+            label={t.game.chargeSettings.byTimePlayed}
+            info={t.game.chargeSettings.byTheGameClockPausesDont}
+            checked={form.afterOn}
+            onChange={(on) => switchKind("after", on)}
           />
-        </>
+          {form.afterOn && (
+            <>
+              <ul className="flex flex-col">
+                {after.map((row, i) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: rows are places in a list
+                  <li key={i} className="flex items-center gap-x-1 text-sm">
+                    <span className="text-muted">{t.game.chargeSettings.start}</span>
+                    <InlineNumber
+                      id={`wage-after-hours-${i}`}
+                      label={t.game.chargeSettings.hoursIntoTheGameForStep(i + 1)}
+                      value={row.afterHours}
+                      invalid={shown[`after-${i}-afterHours`] !== undefined}
+                      wholeNumber
+                      minChars={2}
+                      onChange={(afterHours) => setAfter(i, { afterHours })}
+                    />
+                    <span className="text-muted">{t.game.chargeSettings.hrIn}</span>
+                    <span className="ml-auto flex items-center">
+                      {/* Before the rate, so every rate lines up on the right with the base rate */}
+                      {i > 0 && (
+                        <SmallButton
+                          label={t.game.chargeSettings.deleteStep(i + 1)}
+                          onClick={() =>
+                            setForm({ afterSegments: after.filter((_, j) => j !== i) })
+                          }
+                        >
+                          <X className="size-4" aria-hidden />
+                        </SmallButton>
+                      )}
+                      <InlineNumber
+                        id={`wage-after-${i}`}
+                        label={t.game.chargeSettings.hourlyRateOfStep(i + 1)}
+                        value={row.hourly}
+                        invalid={shown[`after-${i}-hourly`] !== undefined}
+                        prefix={symbol}
+                        suffix={t.game.chargeSettings.hr}
+                        format={formatMoneyText}
+                        onChange={(hourly) => setAfter(i, { hourly })}
+                      />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {(shown.after || after.some((_, i) => shown[`after-${i}-afterHours`])) && (
+                <p className="text-sm text-highlight">
+                  {shown.after
+                    ? issueText(shown.after)
+                    : t.game.chargeSettings.hoursMustBeAWholeNumber}
+                </p>
+              )}
+              {canAddAfter && (
+                <SmallButton
+                  label={t.game.chargeSettings.addAStep}
+                  onClick={() => {
+                    const last = after.at(-1);
+                    const hours = Number(last?.afterHours ?? DEFAULT_AFTER_HOURS);
+                    setForm({
+                      afterSegments: [
+                        ...after,
+                        { afterHours: String(hours + 1), hourly: last?.hourly ?? form.hourly },
+                      ],
+                    });
+                  }}
+                >
+                  <Plus className="size-5" aria-hidden />
+                </SmallButton>
+              )}
+            </>
+          )}
+        </div>
       )}
-    </section>
+
+      <SaveChargeConfig
+        kind="wage"
+        takenNames={saved.map((r) => r.name)}
+        visible={isNew(form)}
+        base={base}
+        modified={modified}
+        currency={currency}
+        read={() => (live.ok ? live.rule : null)}
+        onSaved={(id) => onChange({ ...value, source: id })}
+      />
+    </ChargeBlock>
   );
 }
 
@@ -1571,49 +1637,47 @@ export function RakeSettings({
   lastSource,
   locked,
   stakes,
+  row,
   onChange,
 }: RakeSettingsProps) {
   const { enabled } = value;
   const presets = useRakePresets(value, lastRule, lastRuleLabel, lastSource, stakes, false);
 
   return (
-    <section className="flex flex-col gap-1 rounded-xl border border-line bg-surface px-4 py-2">
-      <Toggle
-        label={t.common.rake}
-        {...(locked && { detail: t.game.chargeSettings.thisGameAlreadyHasRakeRecorded })}
-        info={t.game.chargeSettings.aPercentageOfEachPotRake}
-        checked={enabled}
-        disabled={locked}
-        accessory={
-          enabled && (
-            <PresetPicker
-              kind="rake"
-              title={t.game.chargeSettings.rakeSettings}
-              choices={presets.choices}
-              source={presets.selectedId}
-              modified={presets.modified}
-              onPick={(preset) =>
-                onChange({
-                  ...value,
-                  source: preset.id,
-                  form: presets.shown(preset.form, value.form),
-                })
-              }
-            />
-          )
-        }
-        onChange={(checked) => onChange({ ...value, enabled: checked })}
-      />
-      {enabled && (
-        <RakeFields
-          value={value}
-          currency={currency}
-          stakes={stakes}
-          presets={presets}
-          onChange={onChange}
+    <ChargeBlock
+      label={t.common.rake}
+      detail={locked ? t.game.chargeSettings.thisGameAlreadyHasRakeRecorded : undefined}
+      info={t.game.chargeSettings.aPercentageOfEachPotRake}
+      checked={enabled}
+      disabled={locked}
+      row={row}
+      picker={(icon) => (
+        <PresetPicker
+          kind="rake"
+          title={t.game.chargeSettings.rakeSettings}
+          choices={presets.choices}
+          source={presets.selectedId}
+          modified={presets.modified}
+          onPick={(preset) =>
+            onChange({
+              ...value,
+              source: preset.id,
+              form: presets.shown(preset.form, value.form),
+            })
+          }
+          icon={icon}
         />
       )}
-    </section>
+      onChange={(checked) => onChange({ ...value, enabled: checked })}
+    >
+      <RakeFields
+        value={value}
+        currency={currency}
+        stakes={stakes}
+        presets={presets}
+        onChange={onChange}
+      />
+    </ChargeBlock>
   );
 }
 

@@ -2,6 +2,9 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.18.2": [
+    "Improved: in a new game's setup, insurance, wage, fee and rake each take one row: the switch at the left, and at the right the settings in use and an arrow. Tap the name to switch saved settings, or the arrow to open the details in place. With all four on, the setup fits on one screen.",
+  ],
   "2026.12.18.1": [
     "Improved: changing a player’s buy-ins takes one dialog and two taps. The change and the result show as you change the number, the button says what it confirms, such as Confirm +1, and a number that isn’t a whole buy-in says why.",
   ],

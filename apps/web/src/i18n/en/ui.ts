@@ -17,6 +17,10 @@ export const ui: Messages["ui"] = {
     about: (a) => `About ${a}`,
     gotIt: "Got it",
   },
+  optionRow: {
+    showDetails: (option) => `Show ${String(option).toLowerCase()} details`,
+    hideDetails: (option) => `Hide ${String(option).toLowerCase()} details`,
+  },
   roleSwitch: {
     host: "Host",
     player: "Player",

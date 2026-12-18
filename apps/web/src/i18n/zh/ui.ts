@@ -21,6 +21,11 @@ export const ui = {
     about: (a: string | number) => `${a}说明`,
     gotIt: "知道了",
   },
+  optionRow: {
+    // The chevron at the end of an option's row on the setup page
+    showDetails: (option: string) => `展开${option}细节`,
+    hideDetails: (option: string) => `收起${option}细节`,
+  },
   roleSwitch: {
     host: "Host",
     player: "玩家",
