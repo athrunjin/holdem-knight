@@ -176,6 +176,7 @@ function NewGamePage() {
             onSubmit={showStep}
             onSaveConfig={setSaving}
             onModifiedChange={setModified}
+            optionRows
           />
         </div>
       )}

@@ -14,6 +14,13 @@ import {
 } from "@holdem-knight/core";
 import { useState } from "react";
 import { ConfigMenu } from "@/components/ConfigMenu";
+import {
+  OptionDetails,
+  OptionRow,
+  type OptionRowControl,
+  SWITCH_MARK,
+  useDetailsId,
+} from "@/components/game/OptionRow";
 import { MiniSwitch } from "@/components/MiniSwitch";
 import { SaveNameDialog } from "@/components/SaveNameDialog";
 import { Toggle } from "@/components/Toggle";
@@ -146,6 +153,8 @@ interface InsuranceSettingsProps extends ConfigList {
    * and the odds table itself: only the settings between them, on show, with no frame.
    */
   bare?: boolean;
+  /** Drawn as one row of the setup page, whose details open under it */
+  row?: OptionRowControl | undefined;
 }
 
 /**
@@ -160,8 +169,10 @@ export function InsuranceSettings({
   locked,
   stakes,
   bare = false,
+  row,
   onChange,
 }: InsuranceSettingsProps) {
+  const detailsId = useDetailsId();
   const { form } = value;
   const enabled = bare || value.enabled;
   const { saved, rules, selectedId, base, modified, editedSource, choose } = useInsuranceConfigs({
@@ -210,6 +221,7 @@ export function InsuranceSettings({
       onRemove={handleRemove}
       align="right"
       className="text-sm"
+      {...(row && { icon: SWITCH_MARK })}
     />
   );
 
@@ -257,14 +269,115 @@ export function InsuranceSettings({
     }
   }
 
+  const details = (
+    <>
+      <div className="flex flex-wrap gap-x-4">
+        <MiniSwitch
+          label={t.insurance.insuranceSettings.refundPremiumOnAHit}
+          checked={form.refundPremium}
+          onChange={(refundPremium) => setForm({ refundPremium })}
+        />
+        <MiniSwitch
+          label={t.insurance.insuranceSettings.tieCardsCountAsOuts}
+          checked={form.tieOuts === "include"}
+          onChange={(checked) => setForm({ tieOuts: checked ? "include" : "exclude" })}
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-3 text-sm">
+        <span className="text-muted">{t.insurance.insuranceSettings.coverLimit}</span>
+        <CoverLimitPicker
+          street={t.insurance.insuranceSettings.flop}
+          value={form.turnLimit}
+          onChange={(turnLimit) => setForm({ turnLimit })}
+        />
+        <CoverLimitPicker
+          street={t.common.turn}
+          value={form.riverLimit}
+          onChange={(riverLimit) => setForm({ riverLimit })}
+        />
+        {/* Rounding's switch ends this line, wrapping when it is too narrow */}
+        <RoundingSwitch form={form} onChange={setForm} className="ml-auto" />
+      </div>
+      {(issues.turnLimit || issues.riverLimit || issues.odds) && (
+        <p role="alert" className="text-sm text-highlight">
+          {t.insurance.insuranceSettings.someRulesArentValidChooseAgain}
+        </p>
+      )}
+
+      <InsuranceRoundingLine
+        form={form}
+        stakes={stakes}
+        invalid={roundingInvalid}
+        onChange={setForm}
+      />
+
+      {(savable || updating) && (
+        <div className="flex min-w-0 justify-end gap-5">
+          {updating && (
+            <button
+              type="button"
+              disabled={saveRule.isPending}
+              onClick={handleUpdate}
+              className="min-h-11 min-w-0 truncate text-sm font-medium text-highlight disabled:opacity-60"
+            >
+              {t.insurance.insuranceSettings.update(base.name)}
+            </button>
+          )}
+          {savable && (
+            <button
+              type="button"
+              onClick={() => setNaming(true)}
+              className="min-h-11 shrink-0 text-sm font-medium text-highlight"
+            >
+              {updating
+                ? t.insurance.insuranceSettings.saveAs
+                : t.insurance.insuranceSettings.saveInsuranceSettings}
+            </button>
+          )}
+        </div>
+      )}
+      {saveRule.isError && !naming && (
+        <p role="alert" className="text-right text-sm text-highlight">
+          {t.common.couldntSaveTryAgain}
+        </p>
+      )}
+
+      {!bare && (
+        <OddsTableEditor
+          odds={form.odds}
+          tableId={form.oddsTableId}
+          // The odds are apart from the settings, so the settings keep their name
+          onApply={(odds, tableId) => onChange({ ...value, form: withOdds(form, odds, tableId) })}
+        />
+      )}
+    </>
+  );
+
   return (
     <section
       className={cn(
         "flex flex-col",
-        !bare && "gap-1 rounded-xl border border-line bg-surface px-4 py-2",
+        row ? "px-4" : !bare && "gap-1 rounded-xl border border-line bg-surface px-4 py-2",
       )}
     >
-      {!bare && (
+      {row && (
+        <OptionRow
+          label={t.common.insurance}
+          {...(locked && {
+            detail: t.insurance.insuranceSettings.thisGameAlreadyHasInsuranceRecorded,
+          })}
+          info={t.insurance.insuranceSettings.whenOnInsuranceJoinsTheGame}
+          checked={enabled}
+          disabled={locked}
+          menu={configButton}
+          open={row.open}
+          onToggleOpen={row.onToggle}
+          onChange={(checked) => onChange({ ...value, enabled: checked })}
+          detailsId={detailsId}
+        />
+      )}
+      {!bare && !row && (
         <Toggle
           label={t.common.insurance}
           {...(locked && {
@@ -278,91 +391,11 @@ export function InsuranceSettings({
         />
       )}
 
-      {enabled && (
-        <>
-          <div className="flex flex-wrap gap-x-4">
-            <MiniSwitch
-              label={t.insurance.insuranceSettings.refundPremiumOnAHit}
-              checked={form.refundPremium}
-              onChange={(refundPremium) => setForm({ refundPremium })}
-            />
-            <MiniSwitch
-              label={t.insurance.insuranceSettings.tieCardsCountAsOuts}
-              checked={form.tieOuts === "include"}
-              onChange={(checked) => setForm({ tieOuts: checked ? "include" : "exclude" })}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center gap-x-3 text-sm">
-            <span className="text-muted">{t.insurance.insuranceSettings.coverLimit}</span>
-            <CoverLimitPicker
-              street={t.insurance.insuranceSettings.flop}
-              value={form.turnLimit}
-              onChange={(turnLimit) => setForm({ turnLimit })}
-            />
-            <CoverLimitPicker
-              street={t.common.turn}
-              value={form.riverLimit}
-              onChange={(riverLimit) => setForm({ riverLimit })}
-            />
-            {/* Rounding's switch ends this line, wrapping when it is too narrow */}
-            <RoundingSwitch form={form} onChange={setForm} className="ml-auto" />
-          </div>
-          {(issues.turnLimit || issues.riverLimit || issues.odds) && (
-            <p role="alert" className="text-sm text-highlight">
-              {t.insurance.insuranceSettings.someRulesArentValidChooseAgain}
-            </p>
-          )}
-
-          <InsuranceRoundingLine
-            form={form}
-            stakes={stakes}
-            invalid={roundingInvalid}
-            onChange={setForm}
-          />
-
-          {(savable || updating) && (
-            <div className="flex min-w-0 justify-end gap-5">
-              {updating && (
-                <button
-                  type="button"
-                  disabled={saveRule.isPending}
-                  onClick={handleUpdate}
-                  className="min-h-11 min-w-0 truncate text-sm font-medium text-highlight disabled:opacity-60"
-                >
-                  {t.insurance.insuranceSettings.update(base.name)}
-                </button>
-              )}
-              {savable && (
-                <button
-                  type="button"
-                  onClick={() => setNaming(true)}
-                  className="min-h-11 shrink-0 text-sm font-medium text-highlight"
-                >
-                  {updating
-                    ? t.insurance.insuranceSettings.saveAs
-                    : t.insurance.insuranceSettings.saveInsuranceSettings}
-                </button>
-              )}
-            </div>
-          )}
-          {saveRule.isError && !naming && (
-            <p role="alert" className="text-right text-sm text-highlight">
-              {t.common.couldntSaveTryAgain}
-            </p>
-          )}
-
-          {!bare && (
-            <OddsTableEditor
-              odds={form.odds}
-              tableId={form.oddsTableId}
-              // The odds are apart from the settings, so the settings keep their name
-              onApply={(odds, tableId) =>
-                onChange({ ...value, form: withOdds(form, odds, tableId) })
-              }
-            />
-          )}
-        </>
+      {enabled && !row && details}
+      {row && (
+        <OptionDetails id={detailsId} open={enabled && row.open}>
+          {details}
+        </OptionDetails>
       )}
 
       {naming && (
