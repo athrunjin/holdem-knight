@@ -144,3 +144,27 @@ describe("TextMenu by keyboard", () => {
     expect(screen.getByRole("menu")).toBeTruthy();
   });
 });
+
+describe("a floating TextMenu", () => {
+  /** Opens the list from a line whose bottom is at `lineBottom`, on an 852px phone screen. */
+  function openAt(lineBottom: number) {
+    vi.spyOn(window, "innerHeight", "get").mockReturnValue(852);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(100, lineBottom - 44, 120, 44),
+    );
+    render(<Menu floating />);
+    fireEvent.click(line());
+    return screen.getByRole("menu");
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("hangs under its line where there is room", () => {
+    expect(openAt(300).style.top).toBe("300px");
+  });
+
+  it("opens upward, ending at its line, where it would run under the bottom navigation", () => {
+    expect(openAt(700).style.top).toBe(`${700 - 44 - 200}px`);
+  });
+});

@@ -53,7 +53,8 @@ interface TextMenuProps<T extends string> {
   faceClassName?: string;
   /**
    * The list hangs fixed under the line, from the edge `align` says, kept inside the screen's 16px
-   * margins, so a row that scrolls sideways does not cut it off. It is as wide as its lines need and
+   * margins, so a row that scrolls sideways does not cut it off. Low on a phone's screen, where it
+   * would run under the bottom navigation and there is more room over the line, it opens upward. It is as wide as its lines need and
    * at least as wide as the line.
    */
   floating?: boolean;
@@ -68,6 +69,10 @@ interface TextMenuProps<T extends string> {
 
 /** The screen's side margins, which a floating list keeps inside. */
 const MARGIN = 16;
+/** The phone's bottom navigation, as `AppShell` lays out the page's foot under it (`4.5rem`). */
+const NAV = 72;
+/** From this width the navigation is at the side (`md`), and nothing covers the foot. */
+const WIDE = "(min-width: 48rem)";
 
 const readerText = ({ label, name }: TextMenuOption<string>) =>
   name ?? (typeof label === "string" ? label : "");
@@ -116,7 +121,13 @@ export function TextMenu<T extends string>({
       // Hung from the line's own edge, as `align` says, then kept inside the margins
       const edge = align === "right" ? rect.right - width : rect.left;
       const left = Math.max(MARGIN, Math.min(edge, window.innerWidth - MARGIN - width));
-      setPlace({ top: rect.bottom, left });
+      // Under the line, unless it would run under the phone's bottom navigation where there is
+      // more room over the line: then it opens upward, ending at the line
+      const height = list.current?.offsetHeight ?? 0;
+      const bottom = window.innerHeight - (window.matchMedia?.(WIDE).matches ? 0 : NAV) - MARGIN;
+      const roomBelow = bottom - rect.bottom;
+      const upward = height > roomBelow && rect.top - MARGIN > roomBelow;
+      setPlace({ top: upward ? Math.max(MARGIN, rect.top - height) : rect.bottom, left });
     };
     update();
     // A line that changes width while its list is open, as a count does, takes the list with it
