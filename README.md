@@ -66,6 +66,18 @@ pnpm test          # Run unit tests
 pnpm check         # Full pre-commit check: lint + types + tests + build
 ```
 
+### Mobile ledger test
+
+The Playwright test runs as a guest in a fresh Chromium profile at widths of 360, 393 and
+412 px. It starts a local preview of the web build on port 4173 and stops it afterwards.
+No account or local Supabase is needed.
+
+```bash
+pnpm --filter @holdem-knight/scripts exec playwright install --only-shell chromium
+pnpm build         # Rebuild after changing the app
+pnpm test:e2e
+```
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for branch names, commit message format and coding standards.
