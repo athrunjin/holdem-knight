@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Tools for working on the app against the local Supabase: a standard seed and a before-capture of its pages.",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "seed": "tsx src/seed/main.ts",

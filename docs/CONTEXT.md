@@ -43,7 +43,7 @@ It should work on phones and tablets and be quick to open. The code should be ex
 | Offline       | Almost never without a network. Offline or signed out, a plain ledger and calculator is enough               |
 | Monetization  | Likely, probably a monthly plan for all features or a per-game fee, but not a priority. Prepare, don't build |
 | Mainland China | Likely. The China version is deployed separately, see ADR 0003                                              |
-| Repository    | Public with all rights reserved: others can look but not use                                                 |
+| Repository    | Open source under AGPL-3.0-only since 2026-12, without the brand (ADR 0067)                                  |
 
 ## Confirmed rules (2026-11-04)
 

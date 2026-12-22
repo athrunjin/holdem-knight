@@ -3,7 +3,7 @@
   "private": true,
   "description": "Assistant for organizers of live Texas Hold'em games: buy-in ledger, settlement, insurance, rake, timing and player reports",
   "author": "Cheng Jin",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {

@@ -1,5 +1,15 @@
 # Contributing
 
+## Contributions from others
+
+Issues are welcome: bugs, questions and ideas. Leave out the names, results and backups of real games, since issues are public.
+
+**Pull requests with code from others are not accepted for now.** One person holds the copyright in the code, which keeps it
+possible to change its license later or to offer it under a second one. Code from others would need an agreement for that
+first. The license lets you change the code in a fork of your own.
+
+The rest of this page is for work on this repository itself.
+
 ## Branches
 
 - `main` is always releasable. It only changes through pull requests, and CI must pass.

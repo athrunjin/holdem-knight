@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The Supabase database: SQL migrations, and tests of its row-level security.",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
     "./local": "./src/local/stack.ts"

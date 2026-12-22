@@ -3,6 +3,7 @@
 > Final: 2026-11-07. Source: **D4, the diamond knight helmet**, from round three ("knights and kings") of the logo canvas.
 > v1.1 replaces v1, which used the knight card (E4) and the crowned shield (D5) by mistake.
 > The decision is recorded in [ADR 0021](../adr/0021-brand-identity.md).
+> The brand is not under the repository's open-source license; all rights are reserved, see [NOTICE.md](../../NOTICE.md).
 
 ## 1. The mark: D4 diamond knight helmet
 
