@@ -5,4 +5,4 @@
  * Each published text has a new version: the month it is for, then its number. Accounts that
  * agreed before the first text was written hold `0`.
  */
-export const TERMS_VERSION = "2026-12_1.0";
+export const TERMS_VERSION = "2026-12_1.1";

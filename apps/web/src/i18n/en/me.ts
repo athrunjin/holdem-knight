@@ -58,6 +58,7 @@ export const me: Messages["me"] = {
   settings: {
     data: "Data",
     about: "About",
+    source: "Source code",
   },
   update: {
     title: "Updates",

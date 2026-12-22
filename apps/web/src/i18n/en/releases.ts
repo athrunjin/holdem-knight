@@ -2,6 +2,10 @@ import type { Messages } from "../zh";
 
 /** What each version changed, newest first: the same versions as the Chinese, in the same order. */
 export const releases: Messages["releases"] = {
+  "2026.12.23.1": [
+    "The app’s code is now open source (AGPL-3.0): see Source code under About in the settings. The name and the logo are not included.",
+    "Sections 7 and 8 of the terms of use changed with it: they no longer forbid copying or changing the code. The text of the privacy policy has not changed.",
+  ],
   "2026.12.18.2": [
     "Improved: in a new game's setup, insurance, wage, fee and rake each take one row: the switch at the left, and at the right the settings in use and an arrow. Tap the name to switch saved settings, or the arrow to open the details in place. With all four on, the setup fits on one screen.",
   ],
