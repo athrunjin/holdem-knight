@@ -5,6 +5,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { configDefaults, defineConfig } from "vitest/config";
 
+import { LICENSES_FILE, thirdPartyLicenses } from "./build/third-party-licenses.ts";
 import pkg from "./package.json" with { type: "json" };
 
 export default defineConfig({
@@ -18,6 +19,7 @@ export default defineConfig({
     tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     tailwindcss(),
+    thirdPartyLicenses(),
     VitePWA({
       registerType: "prompt",
       includeAssets: ["favicon.svg", "favicon.ico", "apple-touch-icon.png", "og-image.png"],
@@ -39,6 +41,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        // A file of its own, not a page of the app
+        navigateFallbackDenylist: [new RegExp(`^/${LICENSES_FILE.replace(".", "\\.")}$`)],
       },
     }),
   ],

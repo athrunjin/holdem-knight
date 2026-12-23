@@ -32,4 +32,6 @@ A version you change, or a service you run for others, needs a name and a logo o
 | Outlines of Cinzel and Noto Serif SC in the wordmarks | `docs/brand/` | The fonts are under the SIL Open Font License 1.1, [texts](docs/brand/08-source/fonts-licenses/) |
 | The evaluator agent, adapted from ECC | `.claude/agents/gan-evaluator.md` | MIT, [notice](.claude/ECC-NOTICE.md) |
 
-The packages the app is built from are listed in `pnpm-lock.yaml` and keep their own licenses.
+The packages the app is built from are listed in `pnpm-lock.yaml` and keep their own licenses. The build puts the licenses
+of those it contains next to the app, in `/third-party-licenses.txt`, and stops when a package has none or one that is not
+on the list in `apps/web/build/third-party-licenses.ts`.
