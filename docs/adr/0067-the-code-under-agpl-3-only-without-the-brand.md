@@ -1,6 +1,6 @@
 # 0067. The code under AGPL-3.0-only, without the brand
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-23
 
 ## Context
