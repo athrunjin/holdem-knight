@@ -2,7 +2,7 @@ import type { Messages } from "../zh";
 
 export const legal: Messages["legal"] = {
   terms: {
-    effective: "Effective date: 27 November 2026",
+    effective: "Effective date: 23 December 2026",
     version: (version: string) => `Version: ${version}`,
     sections: [
       {
@@ -64,7 +64,6 @@ export const legal: Messages["legal"] = {
             "organise, run, promote or assist any unlawful gambling, or engage in any other unlawful activity;",
             "impersonate any person, or enter false or misleading information about another person;",
             "enter sensitive personal information, including identity document numbers, bank account or payment card details, health information, or anyone's contact details or address;",
-            "reverse engineer or decompile the App, except to the extent that applicable law expressly permits;",
             "scrape or harvest data from the App by automated means, or create accounts in bulk;",
             "attack, interfere with or disrupt the App or its servers, circumvent any access restriction, or access data that does not belong to you.",
           ],
@@ -73,9 +72,10 @@ export const legal: Messages["legal"] = {
       {
         heading: "8. Licence and intellectual property",
         blocks: [
-          "Subject to your compliance with these Terms, we grant you a personal, limited, non-exclusive, non-transferable and revocable licence to access and use the App for the purpose of keeping records of private games.",
-          'All rights in the App, including its software, interface design, text, logo and the names "Hold’em Knight" and "有局", belong to us or our licensors. Except for the licence expressly granted in this section, these Terms do not transfer or grant you any other right.',
-          "Except as applicable law expressly permits or as we agree in writing, you must not copy, modify or distribute the App or any part of it, or create derivative works based on the App.",
+          "Subject to your compliance with these Terms, we grant you a personal, limited, non-exclusive, non-transferable and revocable licence to access and use the App, as we operate it, for the purpose of keeping records of private games.",
+          "The source code of the App is published at https://github.com/athrunjin/holdem-knight under the GNU Affero General Public License, version 3 (AGPL-3.0-only). That licence, and not these Terms, governs the use, copying, modification and distribution of the source code, and nothing in these Terms restricts the rights it gives you.",
+          'The names "Hold’em Knight" and "有局", the logo, the icons and the share images are not covered by that licence. Except as applicable law expressly permits or as we agree in writing, you must not use them for a modified version of the App or for a service of your own.',
+          "All rights in the App that are not granted by this section or by that licence belong to us or our licensors.",
         ],
       },
       {

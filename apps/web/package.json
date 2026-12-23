@@ -1,9 +1,9 @@
 {
   "name": "@holdem-knight/web",
   "version": "0.1.0",
-  "appVersion": "2026.12.18.2",
+  "appVersion": "2026.12.23.1",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",

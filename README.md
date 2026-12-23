@@ -70,8 +70,12 @@ pnpm check         # Full pre-commit check: lint + types + tests + build
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for branch names, commit message format and coding standards.
 
-## Copyright
+Issues are welcome: bugs, questions and ideas. Code from others is not accepted for now, see [CONTRIBUTING.md](CONTRIBUTING.md#contributions-from-others).
 
-Copyright © 2026 Cheng Jin. All rights reserved.
+## License
 
-This repository is public only so that the development process can be viewed. **No license is granted to use, copy, modify or distribute it.** See [LICENSE](LICENSE).
+Copyright © 2026 Cheng Jin.
+
+The code is open source under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). You may use it, commercially as well, change it and pass it on. If you pass on a changed version, or let others use one over a network, you have to offer them its source code under the same license.
+
+The name, the logo and the icons are not included: a changed version needs its own. [NOTICE.md](NOTICE.md) lists them, and the third-party material in this repository.

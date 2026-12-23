@@ -56,6 +56,7 @@ export const me = {
   settings: {
     data: "数据",
     about: "关于",
+    source: "源代码",
   },
   /** The 版本更新 and 更新内容 rows of the settings' 关于 card (ADR 0059) */
   update: {

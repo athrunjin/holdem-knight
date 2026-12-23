@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
+import { ArrowUpRight, ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { AccountCard, GuestAccountCard, SignOutCard } from "@/components/account/AccountCard";
 import { MyRecords } from "@/components/account/MyRecords";
@@ -11,6 +11,7 @@ import { TextMenu } from "@/components/TextMenu";
 import { useSession } from "@/data/session";
 import { LANGUAGES, type LanguageChoice, languageChoice, setLanguageChoice, t } from "@/i18n";
 import { cn } from "@/lib/cn";
+import { SOURCE_LICENSE, SOURCE_URL } from "@/lib/source";
 
 export const Route = createFileRoute("/me_/settings")({
   component: SettingsPage,
@@ -79,9 +80,25 @@ function LinkRow({
   );
 }
 
+/** The row to the app's source, which opens in a new tab: its license at the right, and an arrow out. */
+function SourceRow({ className }: { className?: string }) {
+  return (
+    <a
+      href={SOURCE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn("flex min-h-12 items-center gap-3 px-4 font-medium", className)}
+    >
+      <span className="flex-1">{t.me.settings.source}</span>
+      <span className="text-sm font-normal text-muted">{SOURCE_LICENSE}</span>
+      <ArrowUpRight className="size-4 shrink-0 text-muted" aria-hidden />
+    </a>
+  );
+}
+
 /**
  * What used to be at the foot of 我的, reached from the gear in its header: the account, the data
- * kept and its backups, the language, the terms, updates and what they changed (the version shows
+ * kept and its backups, the language, the terms, the source, updates and what they changed (the version shows
  * under 版本更新), and the way out. The emblem leads back to 我的, whose tab stays lit.
  */
 function SettingsPage() {
@@ -127,6 +144,7 @@ function SettingsPage() {
           <LinkRow to="/me/privacy" className="border-t border-line">
             {t.account.privacy}
           </LinkRow>
+          <SourceRow className="border-t border-line" />
           <UpdateRow className="border-t border-line" />
           <WhatsNewRow className="border-t border-line" />
         </Group>
