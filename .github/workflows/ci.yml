@@ -43,6 +43,12 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Install Chromium for the mobile ledger test
+        run: pnpm --filter @holdem-knight/scripts exec playwright install --with-deps --only-shell chromium
+
+      - name: Mobile ledger and settlement
+        run: pnpm test:e2e
+
   database:
     name: Database · Local Supabase
     runs-on: ubuntu-latest
