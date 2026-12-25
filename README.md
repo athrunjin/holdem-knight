@@ -61,7 +61,7 @@ AI coding agents write most of the code of Hold'em Knight. I decide what gets bu
 
 The rules the AI coding agents work under are public in the repository, in [AGENTS.md](AGENTS.md), as one text for every agent client.
 
-On 25 December 2026 the repository held 67 [architecture decision records](docs/adr/), 145 merged pull requests and more than 1,400 tests. These are the numbered files in `docs/adr`, the merged pull requests on GitHub, and the tests the test runner lists.
+On 25 December 2026 the repository held 67 [architecture decision records](docs/adr/), more than 140 merged pull requests and more than 1,400 tests. These are the numbered files in `docs/adr`, the merged pull requests on GitHub, and the tests the test runner lists.
 
 Some of the larger user-interface changes went through a generator and evaluator loop: one agent writes the code, a second agent tests the running pages in a browser, scores them against the project's [design checklist](docs/design/review.md) and sends back what failed, for at most 3 rounds.
 
