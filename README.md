@@ -55,6 +55,18 @@ docs/
 Dependencies only point from `apps` to `packages`, and `packages/core` depends on no other package.
 All money logic lives in `core`, so a future server, player app or native app can reuse it.
 
+## How this project is built
+
+AI coding agents write most of the code of Hold'em Knight. I decide what gets built, and I approve every push and every pull-request merge. Before I approve, I read the agent's summary and the test results, and I read the diff when a change touches money, security or core rules.
+
+The rules the AI coding agents work under are public in the repository, in [AGENTS.md](AGENTS.md), as one text for every agent client.
+
+On 25 December 2026 the repository held 67 [architecture decision records](docs/adr/), 145 merged pull requests and more than 1,400 tests. These are the numbered files in `docs/adr`, the merged pull requests on GitHub, and the tests the test runner lists.
+
+Some of the larger user-interface changes went through a generator and evaluator loop: one agent writes the code, a second agent tests the running pages in a browser, scores them against the project's [design checklist](docs/design/review.md) and sends back what failed, for at most 3 rounds.
+
+A sign-out bug went live with pull request [#118](https://github.com/athrunjin/holdem-knight/pull/118): the sign-out call had been written as the argument of an optional callback, so on the two screens that pass no callback it never ran. It was fixed in [#119](https://github.com/athrunjin/holdem-knight/pull/119) the same day, with new tests that fail without the fix. No record was lost or changed.
+
 ## Local development
 
 Requires Node.js 22.22.2 or later (`.nvmrc` has the version CI uses) and pnpm 10 (run `corepack enable` to get it).
