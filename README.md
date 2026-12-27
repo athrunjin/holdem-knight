@@ -14,6 +14,17 @@ An assistant for organizers of live Texas Hold'em games. It handles these jobs a
 - **Regular player list**: pick a player quickly by name or pinyin initials
 - **Reports**: what the games brought in, what is still owed, and each player's games, winnings and losses over a period
 
+<p align="center">
+  <img src="docs/screenshots/ledger-phone.png" alt="The ledger of a game in progress on a phone: five seated players with their buy-ins, chips and results so far, and one player who has cashed out" width="250" />
+  <img src="docs/screenshots/settlement-phone.png" alt="The settlement of a finished game on a phone: the result of each of six players, and five transfers that say who pays whom, two of them ticked as received" width="250" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/player-desktop.png" alt="One player's page on a computer: a bar chart of the results of the last seven games, a payment still open, and the list of those games" width="800" />
+</p>
+
+The screens show the ledger of a game in progress, the settlement of a finished game, and one player's results by game. The data is sample data.
+
 It works on phones, tablets and computers, and can be added to the home screen to open like an app. Its interface is in Simplified Chinese and English. It can be used as a guest, with the records on the device, or with an account, whose records are kept in the cloud as well.
 
 > Live site: <https://holdem-knight.pages.dev/>, used by a small group of acquaintances. The ledger, timing, insurance and rake are in use, and accounts (M6) are being built in steps; see the [roadmap](docs/ROADMAP.md).
